@@ -69,5 +69,5 @@ AICut = Shotcut fork（`third_party\shotcut`，分支 `aicut`）+ Python sidecar
 4. 中文翻译修正（见上表）
 
 ### P3：其他
-- 推送到私有远程仓库（需要地址）
+- ~~推送到私有远程仓库~~ 已完成：https://github.ibm.com/xiangwu/aicut （私有；fork 以补丁形式保存在 `patches/`）
 - 便携打包（把 MSYS2 运行库收进 `dist`，不依赖 `C:\msys64`）
