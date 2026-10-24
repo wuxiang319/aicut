@@ -11,6 +11,11 @@ rejects browser requests (Origin header) and exits when Shotcut exits.
     POST /tasks                  {name, params} -> {id}
     GET  /tasks/{id}             {state, progress, message, result, error}
     POST /tasks/{id}/cancel
+    POST /chat/sessions                      AI 助手 panel (see agent.py)
+    POST /chat/{sid}/messages {text}
+    GET  /chat/{sid}/events?after=N
+    POST /chat/{sid}/confirm {id, approve}
+    POST /chat/{sid}/cancel
 """
 
 from __future__ import annotations
@@ -30,6 +35,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from . import __version__
+from .agent import ChatManager
 from .ai.voices import list_voices
 from .config import Config
 from .pipelines import PIPELINES, runner
@@ -85,6 +91,43 @@ def create_app(token: str, cfg: Config, tasks: TaskManager) -> Starlette:
         except KeyError as e:
             return error(str(e), 404)
 
+    chats = ChatManager(cfg)
+
+    async def chat_new(_: Request):
+        return JSONResponse({"session": chats.new().id})
+
+    def with_session(fn):
+        async def handler(request: Request):
+            try:
+                session = chats.get(request.path_params["sid"])
+            except KeyError as e:
+                return error(str(e), 404)
+            try:
+                return await fn(request, session)
+            except RuntimeError as e:
+                return error(str(e), 409)
+        return handler
+
+    async def chat_message(request: Request, session):
+        text = ((await request.json()).get("text") or "").strip()
+        if not text:
+            return error("empty message", 400)
+        session.start(text)
+        return JSONResponse({"ok": True})
+
+    async def chat_events(request: Request, session):
+        after = int(request.query_params.get("after") or 0)
+        return JSONResponse({"events": session.events_after(after), "running": session.running})
+
+    async def chat_confirm(request: Request, session):
+        body = await request.json()
+        session.answer(body.get("id", ""), bool(body.get("approve")))
+        return JSONResponse({"ok": True})
+
+    async def chat_cancel(_: Request, session):
+        session.cancel()
+        return JSONResponse({"ok": True})
+
     def guarded(handler):
         async def endpoint(request: Request):
             if request.headers.get("origin"):
@@ -103,6 +146,11 @@ def create_app(token: str, cfg: Config, tasks: TaskManager) -> Starlette:
         Route("/tasks", guarded(start_task), methods=["POST"]),
         Route("/tasks/{id}", guarded(get_task)),
         Route("/tasks/{id}/cancel", guarded(cancel_task), methods=["POST"]),
+        Route("/chat/sessions", guarded(chat_new), methods=["POST"]),
+        Route("/chat/{sid}/messages", guarded(with_session(chat_message)), methods=["POST"]),
+        Route("/chat/{sid}/events", guarded(with_session(chat_events))),
+        Route("/chat/{sid}/confirm", guarded(with_session(chat_confirm)), methods=["POST"]),
+        Route("/chat/{sid}/cancel", guarded(with_session(chat_cancel)), methods=["POST"]),
     ])
 
 

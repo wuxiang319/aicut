@@ -128,7 +128,16 @@
   - fork 改动：`meltjob.cpp` 支持 `AICUT_MELT`（原版导出和语音转字幕需要 melt.exe 在 Shotcut 旁边）；遥控接口和 AI 服务改为在初始 open() 之前启动；编译脚本安装中文翻译
 - 测试：`smoke_remote.py` 23/23、`smoke_mcp.py` 通过、`test_units.py` 8 项、`smoke_ai.py` 9/9（本地 GPU Whisper 识别 17 秒中文旁白约 4 秒 + 模型加载 13 秒；Edge 配音；导出 MP4）
 
+- M3.1：Azure TTS 修复（门户“终结点”不是 TTS 地址，改用 `<区域>.tts.speech.microsoft.com`）；音色/风格下拉框（`/voices`，Azure 287 个、Edge 41 个，按方言·性别分组，可筛选）
+- M5（提前做）：AI 助手面板 `src/remote/aichatdock.*` + `sidecar/agent.py`
+  - 大模型（OpenAI 兼容 + tool calling）调用与 MCP 相同的工具；每轮最多 30 步；snapshot 的截帧作为图片回传给模型（只保留最近 2 张）
+  - 破坏性操作（删除片段、丢弃工程、打开工程、含删除的批量）需要用户在弹窗里确认
+  - 服务接口：`/chat/sessions`、`/chat/{sid}/messages|events|confirm|cancel`，面板 400ms 轮询事件
+  - 测试：`smoke_chat.py`（gemini-3.7-flash：加素材+标题+截帧；拒绝删除后片段保留）；面板内实测“放素材+加标题+截帧”成功
+- 代码已提交：aicut 仓库（main）+ Shotcut fork（aicut 分支），`patches/shotcut-aicut.patch` 为 fork 补丁备份
+
 已知限制：
+- AI 助手的回复不是流式输出（整段返回）；长任务（字幕、导出）期间只显示状态
 - AI 菜单里的对话框已编译、菜单已出现在菜单栏，但没有用鼠标逐个点过；后台 HTTP 路径已由 `smoke_ai.py` 验证
 - 大模型 API、Azure 语音、OpenAI 兼容的识别/配音接口没有密钥，未实测
 - 本地 Whisper 偶有错字（如“语音”识别成“与音”），可在 AI 设置的提示词里写入专有名词，或换 large-v3-turbo

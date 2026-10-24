@@ -11,6 +11,7 @@
 
 | 菜单项 | 作用 |
 |---|---|
+| AI 助手（对话剪辑） | 右侧面板，用中文下指令，大模型调用剪辑工具直接改工程；删除/覆盖前会弹窗确认 |
 | AI 字幕（语音识别） | 导出时间线音频 → 本地 GPU Whisper 或 API 识别 → 新字幕轨，可显示在画面上 |
 | AI 配音（文本转语音） | 文案逐句合成（Azure / Edge / OpenAI 兼容）→ 空闲音频轨 + 配音字幕 |
 | 快速导出 MP4 | H.264 + AAC，进度在 Jobs 面板 |
@@ -55,7 +56,15 @@ uv run python tests\smoke_remote.py  # 以下需要 Shotcut 在运行（会清�
 uv run python tests\smoke_mcp.py
 uv run python tests\smoke_ai.py
 uv run python tests\smoke_voices.py
+uv run python tests\smoke_chat.py    # 调用配置的大模型
 ```
+
+## AI 助手怎么用
+
+- AI → AI 助手 打开右侧面板；Enter 发送，Shift+Enter 换行；下方的“加字幕 / 加标题 / 看看画面 / 导出”是常用指令模板
+- 助手会先看时间线再动手，改完画面会自己截帧检查，截图显示在对话里（点击可看大图）
+- 删除片段、关闭工程等操作会弹窗确认；所有修改都在撤销历史里，Ctrl+Z 可撤销
+- 需要大模型支持 OpenAI 格式的工具调用（function calling）和图片输入；“新对话”清空上下文
 
 目录：`third_party\shotcut`（Shotcut fork，分支 `aicut`，独立 git 仓库；`patches\` 有一份补丁备份）、
 `sidecar\`（Python：遥控客户端、MCP、AI 服务）、`scripts\`、`docs\design.md`（设计与进度）。

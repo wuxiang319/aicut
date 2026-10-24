@@ -1,0 +1,309 @@
+"""Chat agent for Shotcut's "AI 助手" panel.
+
+Uses the configured OpenAI-compatible model with tool calling over the same tools
+the MCP server exposes (mcp_server.py), so Kiro and the in-app panel behave alike.
+
+The panel talks to it through service.py:
+    POST /chat/sessions                    -> {session}
+    POST /chat/{sid}/messages {text}       start a turn
+    GET  /chat/{sid}/events?after=N        {events, running}  (polled)
+    POST /chat/{sid}/confirm {id, approve} answer a confirmation request
+    POST /chat/{sid}/cancel                stop the running turn
+"""
+
+from __future__ import annotations
+
+import asyncio
+import copy
+import itertools
+import json
+import logging
+import time
+from typing import Any
+
+import httpx
+
+from .ai.llm import _endpoint
+from .config import Config
+
+log = logging.getLogger("aicut.agent")
+
+MAX_STEPS = 30
+KEEP_IMAGES = 2
+# Tools hidden from the chat model.
+HIDDEN = {"call_method"}
+# Long-running AI tools: wait for completion inside the turn.
+LONG = {"auto_subtitle": 900, "voiceover": 600, "export_video": 1800, "task_status": 900}
+
+SYSTEM_PROMPT = """你是 AICut 视频剪辑器（基于 Shotcut）里的剪辑助手，用中文和用户交流，通过工具直接修改用户正在编辑的工程。
+
+工作方式：
+- 编辑前先调用 get_timeline 了解时间线；片段用 clip_uuid 指定，时间单位都是秒。轨道 0 在最上层。
+- 多步修改尽量用 batch 合成一步，用户可以一次撤销；做错了可以用 undo。
+- 改完画面相关的内容（文字、位置、裁剪）后，用 snapshot 截一帧自己检查效果。
+- 字幕用 auto_subtitle（语音识别）或 import_subtitles（你自己写的 SRT）；配音用 voiceover，音色可先用 list_voices 查。
+- 用户没指定的细节（时长、位置、样式）自己选合理的值，并在回复里说明。
+- 回复简洁：说明做了什么、结果如何，有问题时给出下一步建议。不要编造工具没有返回的信息。
+"""
+
+_tools_cache: list[dict[str, Any]] | None = None
+
+
+def _clean_schema(node: Any) -> Any:
+    """Simplifies pydantic JSON schemas for picky providers (drop titles, Optional -> type)."""
+    if isinstance(node, dict):
+        node = {k: v for k, v in node.items() if k != "title"}
+        any_of = node.get("anyOf")
+        if isinstance(any_of, list):
+            non_null = [s for s in any_of if s.get("type") != "null"]
+            if len(non_null) == 1:
+                merged = {k: v for k, v in node.items() if k != "anyOf"}
+                merged.update(non_null[0])
+                node = merged
+        return {k: _clean_schema(v) for k, v in node.items()}
+    if isinstance(node, list):
+        return [_clean_schema(v) for v in node]
+    return node
+
+
+async def tool_specs() -> list[dict[str, Any]]:
+    global _tools_cache
+    if _tools_cache is None:
+        from .mcp_server import mcp
+
+        _tools_cache = [{"type": "function", "function": {
+            "name": t.name, "description": (t.description or "").strip(),
+            "parameters": _clean_schema(t.inputSchema)}}
+            for t in await mcp.list_tools() if t.name not in HIDDEN]
+    return _tools_cache
+
+
+def needs_confirmation(name: str, args: dict[str, Any]) -> str | None:
+    """Returns a question for the user if this tool call is destructive."""
+    if name == "remove_clip":
+        return "删除一个片段" + ("，后面的片段会前移" if args.get("ripple", True) else "")
+    if name == "new_project" and args.get("discard_unsaved"):
+        return "关闭当前工程并丢弃未保存的修改"
+    if name == "open_project":
+        return f"打开工程 {args.get('path')}（当前工程会被关闭）"
+    if name == "batch" and any(c.get("method") == "timeline.remove" for c in args.get("calls", [])):
+        return "批量操作中包含删除片段"
+    return None
+
+
+class ChatSession:
+    _ids = itertools.count(1)
+
+    def __init__(self, cfg: Config):
+        self.id = f"c{next(self._ids)}"
+        self.cfg = cfg
+        self.messages: list[dict[str, Any]] = []
+        self.events: list[dict[str, Any]] = []
+        self._seq = itertools.count(1)
+        self.task: asyncio.Task | None = None
+        self._confirm: dict[str, asyncio.Future] = {}
+        self.last_used = time.time()
+
+    # -- events ------------------------------------------------------------
+    def emit(self, type_: str, **data: Any) -> None:
+        self.events.append({"seq": next(self._seq), "type": type_, "time": time.time(), **data})
+        if len(self.events) > 2000:
+            del self.events[:500]
+
+    def events_after(self, after: int) -> list[dict[str, Any]]:
+        self.last_used = time.time()
+        return [e for e in self.events if e["seq"] > after]
+
+    @property
+    def running(self) -> bool:
+        return self.task is not None and not self.task.done()
+
+    # -- control -----------------------------------------------------------
+    def start(self, text: str) -> None:
+        if self.running:
+            raise RuntimeError("上一条消息还在处理中")
+        self.emit("user", text=text)
+        self.task = asyncio.create_task(self._turn(text))
+
+    def cancel(self) -> None:
+        if self.running and self.task:
+            self.task.cancel()
+
+    def answer(self, confirm_id: str, approve: bool) -> None:
+        fut = self._confirm.get(confirm_id)
+        if fut and not fut.done():
+            fut.set_result(approve)
+
+    # -- the agent loop ----------------------------------------------------
+    async def _llm(self, client: httpx.AsyncClient, tools: list[dict[str, Any]]) -> dict[str, Any]:
+        payload = {"model": self.cfg.get("llm", "chat_model"),
+                   "messages": [{"role": "system", "content": SYSTEM_PROMPT + await self._context()}]
+                   + self.messages,
+                   "tools": tools}
+        resp = await client.post("/chat/completions", json=payload)
+        if resp.status_code >= 400:
+            raise RuntimeError(f"大模型接口 HTTP {resp.status_code}: {resp.text[:400]}")
+        choice = resp.json()["choices"][0]
+        return choice["message"]
+
+    async def _context(self) -> str:
+        from .mcp_server import _call
+
+        try:
+            info = await _call("project.info")
+            return (f"\n当前工程：{info.get('file') or '未保存'}，{info['profile']['width']}x{info['profile']['height']} "
+                    f"{info['profile']['fps']:.3g}fps，时长 {info.get('duration', {}).get('sec', 0)} 秒，"
+                    f"{info['tracks']} 条轨道，播放头 {info['position']['sec']} 秒，"
+                    f"{'有未保存修改' if info['modified'] else '已保存'}。")
+        except Exception as e:
+            return f"\n（无法读取工程状态：{e}）"
+
+    def _trim_images(self) -> None:
+        image_msgs = [m for m in self.messages if m.get("role") == "user" and isinstance(m.get("content"), list)]
+        for m in image_msgs[:-KEEP_IMAGES]:
+            m["content"] = "[较早的截帧已省略]"
+
+    async def _run_tool(self, name: str, args: dict[str, Any]) -> tuple[str, list[str], bool]:
+        """Returns (text for the model, image data URLs, is_error)."""
+        from .mcp_server import mcp
+
+        if name in LONG:
+            args = {**args, "wait_sec": max(float(args.get("wait_sec") or 0), LONG[name])}
+        try:
+            result = await mcp.call_tool(name, args)
+        except Exception as e:
+            return f"错误：{e}", [], True
+        # FastMCP returns (content, structured) for plain results, or a content list
+        # for tools that return mixed blocks (snapshot: image + text).
+        if isinstance(result, tuple) and len(result) == 2 and isinstance(result[1], dict):
+            content = result[0]
+        else:
+            content = result
+        texts, images = [], []
+        for block in content:
+            if getattr(block, "type", "") == "text":
+                texts.append(block.text)
+            elif getattr(block, "type", "") == "image":
+                images.append(f"data:{block.mimeType};base64,{block.data}")
+        return "\n".join(texts) or "(无输出)", images, False
+
+    async def _turn(self, text: str) -> None:
+        self.messages.append({"role": "user", "content": text})
+        base, key = _endpoint(self.cfg, "llm")
+        timeout = float(self.cfg.get("llm", "timeout") or 120)
+        tools = await tool_specs()
+        try:
+            async with httpx.AsyncClient(base_url=base, headers={"Authorization": f"Bearer {key}"},
+                                         timeout=httpx.Timeout(timeout, connect=15)) as client:
+                for step in range(MAX_STEPS):
+                    self.emit("status", text="思考中…")
+                    msg = await self._llm(client, tools)
+                    # Keep the message as returned (Gemini needs its thought signatures back).
+                    msg = {k: v for k, v in msg.items() if v is not None}
+                    msg.setdefault("role", "assistant")
+                    self.messages.append(msg)
+                    if msg.get("content"):
+                        self.emit("assistant", text=msg["content"])
+                    calls = msg.get("tool_calls") or []
+                    if not calls:
+                        break
+                    pending_images: list[str] = []
+                    for call in calls:
+                        name = call["function"]["name"]
+                        try:
+                            args = json.loads(call["function"].get("arguments") or "{}")
+                        except json.JSONDecodeError:
+                            args = {}
+                        self.emit("tool_call", id=call["id"], name=name, args=args)
+                        question = needs_confirmation(name, args)
+                        if question:
+                            approved = await self._ask(question, name, args)
+                            if not approved:
+                                result, images, is_error = "用户拒绝了这个操作，请询问用户想怎么做。", [], True
+                                self.emit("tool_result", id=call["id"], name=name, ok=False, text="已拒绝")
+                                self.messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
+                                continue
+                        self.emit("status", text=f"执行 {name}…")
+                        result, images, is_error = await self._run_tool(name, args)
+                        image_paths = []
+                        if images and name == "snapshot":
+                            try:
+                                image_paths = [json.loads(result)["path"]]
+                            except (ValueError, KeyError, TypeError):
+                                image_paths = []
+                        self.emit("tool_result", id=call["id"], name=name, ok=not is_error,
+                                  text=result[:1500], images=image_paths)
+                        self.messages.append({"role": "tool", "tool_call_id": call["id"], "content": result[:20000]})
+                        pending_images.extend(images)
+                    if pending_images:
+                        self.messages.append({"role": "user", "content": [
+                            {"type": "text", "text": "（上面 snapshot 工具返回的截帧画面）"},
+                            *({"type": "image_url", "image_url": {"url": u}} for u in pending_images)]})
+                        self._trim_images()
+                else:
+                    self.emit("assistant", text=f"（已达到单轮最多 {MAX_STEPS} 步工具调用，先停在这里。）")
+            self.emit("done")
+        except asyncio.CancelledError:
+            self.emit("done", cancelled=True)
+            # Drop a dangling assistant tool request so the next turn is valid.
+            self._repair_history()
+        except Exception as e:
+            log.exception("chat turn failed")
+            self.emit("error", text=str(e))
+            self.emit("done")
+            self._repair_history()
+
+    async def _ask(self, question: str, name: str, args: dict[str, Any]) -> bool:
+        confirm_id = f"q{next(self._seq)}"
+        fut = asyncio.get_running_loop().create_future()
+        self._confirm[confirm_id] = fut
+        self.emit("confirm", id=confirm_id, text=question, name=name, args=args)
+        try:
+            return await fut
+        finally:
+            self._confirm.pop(confirm_id, None)
+            self.emit("confirmed", id=confirm_id, approved=fut.result() if fut.done() else False)
+
+    def _repair_history(self) -> None:
+        """Every assistant tool call needs a tool reply; add placeholders for interrupted ones."""
+        answered = {m.get("tool_call_id") for m in self.messages if m.get("role") == "tool"}
+        for i in range(len(self.messages) - 1, -1, -1):
+            m = self.messages[i]
+            if m.get("role") == "assistant" and m.get("tool_calls"):
+                missing = [c for c in m["tool_calls"] if c["id"] not in answered]
+                for c in missing:
+                    self.messages.append({"role": "tool", "tool_call_id": c["id"], "content": "（已中断）"})
+                break
+
+
+class ChatManager:
+    def __init__(self, cfg: Config):
+        self.cfg = cfg
+        self.sessions: dict[str, ChatSession] = {}
+
+    def new(self) -> ChatSession:
+        self.cfg.reload()
+        s = ChatSession(self.cfg)
+        self.sessions[s.id] = s
+        # Forget idle sessions after a day.
+        for sid, old in list(self.sessions.items()):
+            if time.time() - old.last_used > 86400 and not old.running:
+                self.sessions.pop(sid, None)
+        return s
+
+    def get(self, sid: str) -> ChatSession:
+        if sid not in self.sessions:
+            raise KeyError(f"unknown chat session '{sid}'")
+        return self.sessions[sid]
+
+
+def history_snapshot(session: ChatSession) -> list[dict[str, Any]]:
+    """Debug helper: messages without image payloads."""
+    out = copy.deepcopy(session.messages)
+    for m in out:
+        if isinstance(m.get("content"), list):
+            m["content"] = "[image]"
+    return out
+
+
+__all__ = ["ChatManager", "ChatSession", "tool_specs", "needs_confirmation", "history_snapshot"]
