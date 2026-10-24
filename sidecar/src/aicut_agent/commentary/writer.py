@@ -1,0 +1,239 @@
+"""LLM writing stages: dossier + outline, per-act Scene-First lines, anchor repair, rewrites."""
+
+from __future__ import annotations
+
+import json
+import re
+from typing import Any
+
+import httpx
+
+from ..ai.llm import _endpoint
+from ..config import Config
+
+HOOK_STYLES = {
+    "auto": "从下面 6 种里选最适合本片的一种",
+    "suspense_question": "悬念问句：抛出一个具体问题，答案后面兑现",
+    "result_first": "结果前置：先给结局的一个切面，再回头讲过程",
+    "counter_intuitive": "反常识：说一个与直觉相反、但片中成立的事实",
+    "ask_audience": "直问观众：把观众拉进情境，问题要具体",
+    "detail_mystery": "细节悬念：点出一个观众现在看不懂的细节，承诺后面揭晓",
+    "quote_open": "原声开场：用片中最炸的一句台词开口（hook 后紧跟一条原声 quote）",
+}
+ENDING_STYLES = {
+    "auto": "按题材选择",
+    "landing": "落点式：一句话收住主角命运，回扣主线",
+    "question": "命题追问：从具体事件抽出一个问题，冷静地留给观众",
+    "warm": "温柔余韵：用一个具体的小动作代替大道理",
+    "reflect": "冷静反思：代价与信念，赢了什么、失去什么",
+    "light": "轻松收尾：轻盈带笑，温暖一句，不说教",
+    "echo": "首尾呼应：回扣开头的画面、台词或物件",
+}
+
+COMMON_RULES = """写作硬规则（来自电影深度解说 / 剧集解说 SOP，必须遵守）：
+1. Scene-First：每一句解说只绑定一句真正出现在该场景里的台词（anchor）。anchor 必须从给出的场景台词里**逐字复制**连续的一段（英文 ≥4 个词，中文 ≥6 个字），并且写对场景编号。
+2. 解说只描述“这句台词所在的画面正在发生的事”，不要把前后剧情、片外信息、你自己的记忆写进来。拿不准就转述这句台词的意思。
+3. 具体事实（人名、数字、日期、因果）只能来自台词或 dossier；没有出处就不写具体事实。
+4. 说话人要对：写“X说/问”时这句台词必须真是 X 说的；分不清就写中性句（“两人坦白：……”）。全幕带“X说/问”的句子不超过 18%，不要连续两句都以“他/她说”开头；点名，不用“他/她”开头。
+5. 对话多的场景：一句概括 + 至多一两句关键原话，不要逐轮转述。
+6. 时间只往前走：后一句的 anchor 不早于前一句（钩子前 2 句除外）；相邻两句尽量用不同台词。
+7. 每句 12~28 个汉字，一句讲一件事，口语化，不堆形容词，不用“其实”“可以说”凑字。数字和外文人名写成中文读法。
+8. 每一段至少落到一层：关键细节（凭什么看出来）、动机与反差、核心戏剧问题。每 60~90 秒要有一个小钩子（反转、新疑问、原声）。
+9. 原声插句（type=quote）：在反转、摊牌、告白、怒斥、金句处，挑一句清晰的完整台词（2~5 秒，有头有尾），anchor 写整句原文，subtitle 写忠实的中文译文（≤16 字；原片是中文就照抄）。quote 前一句解说做铺垫（不预告台词内容），后一句说后果/反应；前后解说不能依赖原声一定播出（不写“他说道：”）。两条 quote 之间至少隔 3 句解说。
+"""
+
+
+class LlmError(RuntimeError):
+    pass
+
+
+def _extract_json(text: str) -> Any:
+    text = text.strip()
+    fence = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
+    if fence:
+        text = fence.group(1).strip()
+    for opener, closer in (("{", "}"), ("[", "]")):
+        a, b = text.find(opener), text.rfind(closer)
+        if a >= 0 and b > a:
+            try:
+                return json.loads(text[a:b + 1])
+            except json.JSONDecodeError:
+                continue
+    raise LlmError(f"大模型没有返回有效的 JSON：{text[:300]}")
+
+
+class Writer:
+    def __init__(self, cfg: Config):
+        self.cfg = cfg
+        self.base, self.key = _endpoint(cfg, "llm")
+        self.model = cfg.get("llm", "chat_model")
+        self.vision_model = cfg.get("llm", "vision_model") or self.model
+        self.calls = 0
+
+    async def ask_json(self, system: str, user: Any, *, vision: bool = False, retries: int = 2,
+                       max_tokens: int | None = None) -> Any:
+        payload: dict[str, Any] = {
+            "model": self.vision_model if vision else self.model,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            "temperature": 0.6,
+        }
+        if max_tokens:
+            payload["max_tokens"] = max_tokens
+        last = None
+        timeout = max(180.0, float(self.cfg.get("llm", "timeout") or 120))
+        async with httpx.AsyncClient(base_url=self.base, headers={"Authorization": f"Bearer {self.key}"},
+                                     timeout=httpx.Timeout(timeout, connect=20)) as client:
+            for attempt in range(retries + 1):
+                self.calls += 1
+                try:
+                    resp = await client.post("/chat/completions", json=payload)
+                except httpx.HTTPError as e:
+                    last = LlmError(f"大模型接口连接失败：{e}")
+                    continue
+                if resp.status_code >= 400:
+                    last = LlmError(f"大模型接口 HTTP {resp.status_code}: {resp.text[:300]}")
+                    if resp.status_code in (400, 401, 403, 404):
+                        break
+                    continue
+                content = resp.json()["choices"][0]["message"].get("content") or ""
+                try:
+                    return _extract_json(content)
+                except LlmError as e:
+                    last = e
+                    payload["messages"] = payload["messages"][:2] + [
+                        {"role": "assistant", "content": content[:4000]},
+                        {"role": "user", "content": "上面的输出不是有效 JSON。请只输出 JSON，不要任何解释。"}]
+        raise last or LlmError("大模型调用失败")
+
+    # ------------------------------------------------------------------
+    async def outline(self, scenes_text: str, s: dict[str, Any], total_lines: int,
+                      scene_ids: list[str]) -> dict[str, Any]:
+        kind = "电影深度解说" if s["kind"] == "film" else "剧集解说"
+        system = f"你是资深的中文影视解说编剧，正在为一部影片做{kind}的取证和结构规划。只输出 JSON。"
+        user = f"""下面是原片按场景整理的台词转写（场景编号 [起止时间]，每行“时间 台词”）。
+
+{scenes_text}
+
+任务：
+1. 通读全部场景，整理 dossier：人物（中文译名，统一全片用名）、按时间顺序的关键情节点（每条写清发生在哪些场景、证据是谁说了什么/做了什么）、主题。
+2. 规划四幕结构（{"一幕建置、二幕对抗、三幕高潮与反转、四幕收束" if s["kind"] == "film" else "开场钩子与铺垫、发展、高潮反转、结尾悬念或收束"}），每幕对应一段连续的场景区间，四幕覆盖全片且不重叠；按剧情分量分配解说句数，合计约 {total_lines} 句（四幕一般各占 20%/30%/30%/20%）。
+3. 选钩子：全片最强的一拍（冲突爆发、反转、崩溃、摊牌），给出它所在场景和一句逐字复制的台词 anchor。开场白基调：{HOOK_STYLES.get(s["hook_style"], HOOK_STYLES["auto"])}。{("用户对开场白的要求：" + s["hook_note"]) if s.get("hook_note") else ""}
+4. 给每一幕一个配乐情绪（如 紧张、悬疑、温情、激昂、忧伤、史诗、轻快），以及全片题材标签。
+
+场景编号只能用这些：{scene_ids[0]} ~ {scene_ids[-1]}。
+
+输出 JSON：
+{{"title": "片名（能从台词或画面推断就写，推断不出写“本片”）",
+  "logline": "一句话剧情",
+  "genre": ["悬疑", "剧情"],
+  "theme": "这部片真正在问什么",
+  "characters": [{{"name": "中文名", "orig": "原文名", "note": "身份/关系"}}],
+  "events": [{{"event": "…", "scenes": ["S010", "S012"], "evidence": "…"}}],
+  "acts": [{{"act": 1, "title": "…", "first_scene": "S001", "last_scene": "S030", "lines": 60, "bgm_mood": "悬疑"}}],
+  "hook": {{"scene": "S120", "anchor": "逐字台词", "text": "≤14 字的钩子解说", "style": "所用钩子类型"}}}}"""
+        return await self.ask_json(system, user)
+
+    async def act_lines(self, act: dict[str, Any], scenes_text: str, dossier: dict[str, Any],
+                        s: dict[str, Any], is_first: bool, is_last: bool,
+                        prev_tail: list[str]) -> list[dict[str, Any]]:
+        kind = "电影深度解说" if s["kind"] == "film" else "剧集解说"
+        n = int(act.get("lines") or 40)
+        cast = "；".join(f"{c.get('name')}（{c.get('orig', '')}）{c.get('note', '')}"
+                        for c in dossier.get("characters", [])[:20])
+        events = "\n".join(f"- {e.get('event')}（{','.join(e.get('scenes', []))}）：{e.get('evidence', '')}"
+                           for e in dossier.get("events", [])[:60])
+        mode = ("视听拉片（essay）：叙事之外，每幕至少 2 句点评画面里字面可见/可闻的视听证据（构图、色彩、道具、声音、镜头运动、母题）。"
+                if s.get("mode") == "essay" else "剧情解说（story）：叙事密度高，围绕冲突、博弈、反转推进。")
+        hook_part = ""
+        if is_first:
+            hk = dossier.get("hook") or {}
+            hook_part = f"""
+本幕最前面先写“钩子”章节（chapter 写“钩子”）：第 1 句就是钩子，≤14 字，用全片最强的一拍：场景 {hk.get('scene')}，anchor “{hk.get('anchor')}”，参考钩子文案“{hk.get('text')}”。
+钩子类型：{HOOK_STYLES.get(s['hook_style'], HOOK_STYLES['auto'])}。{('用户对开场白的要求：' + s['hook_note']) if s.get('hook_note') else ''}
+钩子只有前 2 句可以用后面的场景（闪前），第 3 句用一句话把观众带回故事开头（“而这一切，要从……说起。”），之后严格按时间顺序。不要写“大家好”“今天我们讲”“这部电影讲述”。前 3 句每句 ≤14 字。8 秒内要有爆点（反转、利害揭晓，或一条原声 quote）。"""
+        outro_part = ""
+        if is_last:
+            if s["kind"] == "film" or s.get("finale"):
+                closing = "本片终，感谢观赏。" if s["kind"] == "film" else "全剧终，感谢观赏。"
+                outro_part = f"""
+本幕最后写“终章”（每句加 "role": "outro"，chapter 写“终章”），4~6 句：落点 → 命题 → 呼应开头 → 转向观众 → 金句（≤16 字）→ 最后一句固定为“{closing}”。
+结束语基调：{ENDING_STYLES.get(s['ending_style'], ENDING_STYLES['auto'])}。{('用户对结束语的要求：' + s['ending_note']) if s.get('ending_note') else ''}
+终章每句同样要绑定 anchor（用片尾附近、片尾字幕之前的场景），不要放 quote，不新增剧情，不说教，不喊口号。"""
+            else:
+                outro_part = "\n本幕（本集）结尾落在最有悬念或最有情绪的一拍上，给下一集留钩子；不要写“全剧终”。"
+                if s.get("ending_note"):
+                    outro_part += f"用户对结尾的要求：{s['ending_note']}"
+        user = f"""你在写一部影片的{kind}，现在写第 {act['act']} 幕《{act.get('title', '')}》，约 {n} 句解说（其中可含 {max(1, n // 25)}~{max(2, n // 15)} 条原声 quote 候选）。
+模式：{mode}
+人物：{cast}
+已核实的情节点：
+{events}
+主题：{dossier.get('theme', '')}
+{('上一幕最后几句解说：' + ' / '.join(prev_tail)) if prev_tail else ''}
+{('用户的额外要求：' + s['extra']) if s.get('extra') else ''}
+
+{COMMON_RULES}{hook_part}{outro_part}
+
+本幕的场景台词（只能从这里选 anchor）：
+{scenes_text}
+
+输出 JSON：{{"lines": [
+  {{"scene": "S012", "anchor": "逐字复制的台词片段", "text": "解说", "chapter": "小标题"}},
+  {{"type": "quote", "scene": "S015", "anchor": "完整的一句原台词", "subtitle": "中文译文", "priority": "high"}},
+  {{"role": "outro", "scene": "S200", "anchor": "…", "text": "…", "chapter": "终章"}}
+]}}"""
+        data = await self.ask_json(f"你是资深的中文影视解说编剧，擅长{kind}。只输出 JSON。", user)
+        lines = data.get("lines") if isinstance(data, dict) else data
+        return [ln for ln in (lines or []) if isinstance(ln, dict) and ln.get("anchor")]
+
+    async def repair_anchors(self, bad: list[dict[str, Any]], scenes_text: str) -> dict[int, dict[str, Any]]:
+        if not bad:
+            return {}
+        items = "\n".join(f"{b['_i']}. 场景 {b.get('scene')} | anchor「{b.get('anchor')}」| 解说「{b.get('text') or b.get('subtitle')}」"
+                          for b in bad)
+        user = f"""下面这些解说句的 anchor 在原片台词里找不到（不是逐字复制的，或场景写错了）。
+请为每一句重新从对应场景（或相邻场景）里**逐字复制**一段最贴合解说内容的台词（英文 ≥4 词，中文 ≥6 字），必要时把解说改得和这句台词一致。
+
+{items}
+
+可用的场景台词：
+{scenes_text}
+
+输出 JSON：{{"fixes": [{{"i": 编号, "scene": "S0xx", "anchor": "逐字台词", "text": "解说（可不变）"}}]}}"""
+        data = await self.ask_json("你是影视解说编辑，负责把解说和原片台词对齐。只输出 JSON。", user)
+        out = {}
+        for f in (data.get("fixes") if isinstance(data, dict) else data) or []:
+            try:
+                out[int(f["i"])] = f
+            except (KeyError, TypeError, ValueError):
+                continue
+        return out
+
+    async def review_frames(self, batch: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """batch: [{id, text, dialogue, image (data url)}] -> [{id, verdict, seen}]"""
+        content: list[dict[str, Any]] = [{"type": "text", "text": (
+            "你在审查影视解说的声画是否对得上。每个镜头给出：解说词、该时刻原片的台词、以及该镜头中间的一帧画面。\n"
+            "判断画面是否支撑这句解说：主体/场景/动作对得上为 ok；画面是黑场、片头字幕、职员表、水印挡画面、"
+            "明显是别的场景、或解说写的说话人不在画面里为 mismatch。拿不准时，只要画面与台词情境一致就判 ok。\n"
+            "seen 用 12~40 字写你在画面里看到的：谁、在哪、在做什么、景别。只输出 JSON："
+            '{"results": [{"id": "u_001", "verdict": "ok", "seen": "…"}]}')}]
+        for b in batch:
+            content.append({"type": "text", "text": f"镜头 {b['id']}｜解说：{b['text']}｜台词：{b.get('dialogue') or '（无）'}"})
+            content.append({"type": "image_url", "image_url": {"url": b["image"]}})
+        data = await self.ask_json("你是严谨的影视剪辑审片员。只输出 JSON。", content, vision=True)
+        return (data.get("results") if isinstance(data, dict) else data) or []
+
+    async def rewrite_mismatches(self, items: list[dict[str, Any]]) -> dict[str, str]:
+        if not items:
+            return {}
+        lines = "\n".join(f"{it['id']} | 原解说「{it['text']}」| 画面上看到：{it['seen']} | 该时刻台词：{it.get('dialogue') or '（无）'}"
+                          for it in items)
+        user = f"""下面这些解说句和画面对不上。请按“画面上看到的内容 + 该时刻的台词”重写每一句，让它描述此刻画面正在发生的事，
+同时尽量保留它在故事里的作用（推进剧情/铺垫/反应）。12~28 字，不写画面和台词里没有的具体事实。
+
+{lines}
+
+输出 JSON：{{"rewrites": [{{"id": "u_001", "text": "新解说"}}]}}"""
+        data = await self.ask_json("你是影视解说编辑。只输出 JSON。", user)
+        return {r["id"]: r["text"] for r in ((data.get("rewrites") if isinstance(data, dict) else data) or [])
+                if isinstance(r, dict) and r.get("id") and r.get("text")}

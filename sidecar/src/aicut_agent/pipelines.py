@@ -259,11 +259,18 @@ async def test_services(ctx: TaskContext, cfg: Config, sc: ShotcutClient) -> dic
     return {"summary": "\n".join(lines), "checks": lines}
 
 
+async def commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **params: Any) -> dict[str, Any]:
+    from .commentary.pipeline import make_commentary
+
+    return await make_commentary(ctx, cfg, sc, **params)
+
+
 PIPELINES = {
     "auto_subtitle": auto_subtitle,
     "voiceover": voiceover,
     "export": export_video,
     "test": test_services,
+    "commentary": commentary,
 }
 
 

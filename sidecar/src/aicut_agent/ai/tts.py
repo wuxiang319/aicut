@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import random
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -56,8 +58,21 @@ async def azure_synthesize(cfg: Config, text: str, voice: str, rate: float,
     }
     ssml = azure_ssml(text, voice, rate, cfg.get("tts", "azure_style") if style is None else style)
     async with httpx.AsyncClient(timeout=60) as client:
-        resp = await client.post(f"{_azure_base(cfg)}/cognitiveservices/v1",
-                                 content=ssml.encode("utf-8"), headers=headers)
+        # 429 (throttled, common on the free tier) and 5xx: back off and retry.
+        for attempt in range(8):
+            try:
+                resp = await client.post(f"{_azure_base(cfg)}/cognitiveservices/v1",
+                                         content=ssml.encode("utf-8"), headers=headers)
+            except httpx.TransportError:
+                if attempt == 7:
+                    raise
+                await asyncio.sleep(min(30, 2 ** attempt))
+                continue
+            if resp.status_code != 429 and resp.status_code < 500:
+                break
+            retry_after = resp.headers.get("retry-after", "")
+            delay = float(retry_after) if retry_after.replace(".", "", 1).isdigit() else min(30, 2 ** attempt)
+            await asyncio.sleep(delay + random.random())
     if resp.status_code >= 400:
         raise RuntimeError(f"Azure TTS HTTP {resp.status_code}: {resp.text[:300] or resp.reason_phrase}")
     return resp.content

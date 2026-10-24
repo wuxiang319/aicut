@@ -39,6 +39,9 @@ SYSTEM_PROMPT = """你是 AICut 视频剪辑器（基于 Shotcut）里的剪辑�
 
 工作方式：
 - 编辑前先调用 get_timeline 了解时间线；片段用 clip_uuid 指定，时间单位都是秒。轨道 0 在最上层。
+- 用户说“这个视频 / 当前视频”时，指的通常是“源播放器里打开的素材”（见下方工程状态）。如果时间线是空的，
+  先用 add_media 把这个素材放到时间线，再继续操作，并告诉用户你这样做了；不要让用户自己去拖。
+- 素材路径只能来自用户消息、源播放器、播放列表或时间线，不要猜测路径。
 - 多步修改尽量用 batch 合成一步，用户可以一次撤销；做错了可以用 undo。
 - 改完画面相关的内容（文字、位置、裁剪）后，用 snapshot 截一帧自己检查效果。
 - 字幕用 auto_subtitle（语音识别）或 import_subtitles（你自己写的 SRT）；配音用 voiceover，音色可先用 list_voices 查。
@@ -151,12 +154,23 @@ class ChatSession:
 
         try:
             info = await _call("project.info")
-            return (f"\n当前工程：{info.get('file') or '未保存'}，{info['profile']['width']}x{info['profile']['height']} "
-                    f"{info['profile']['fps']:.3g}fps，时长 {info.get('duration', {}).get('sec', 0)} 秒，"
-                    f"{info['tracks']} 条轨道，播放头 {info['position']['sec']} 秒，"
-                    f"{'有未保存修改' if info['modified'] else '已保存'}。")
         except Exception as e:
             return f"\n（无法读取工程状态：{e}）"
+        prof = info["profile"]
+        size = "（分辨率由第一个素材决定）" if prof.get("automatic") and not info["tracks"] else \
+            f"{prof['width']}x{prof['height']} {prof['fps']:.3g}fps"
+        lines = [f"\n工程状态：文件 {info.get('file') or '未保存'}，{size}，"
+                 f"时间线 {info['tracks']} 条轨道、时长 {(info.get('duration') or {}).get('sec', 0)} 秒，"
+                 f"播放头 {info['position']['sec']} 秒，{'有未保存修改' if info['modified'] else '无未保存修改'}。"]
+        if not info["tracks"]:
+            lines.append("时间线是空的。")
+        src = info.get("source_clip")
+        if src:
+            rng = f"，选取范围 {src['in']['sec']}~{src['out']['sec']} 秒" if "in" in src else ""
+            lines.append(f"源播放器里打开的素材：{src['path']}（{src['length']['sec']} 秒{rng}）。")
+        for item in (info.get("playlist") or [])[:20]:
+            lines.append(f"播放列表 #{item['index']}：{item['path']}（{item['duration']['sec']} 秒）")
+        return "\n".join(lines)
 
     def _trim_images(self) -> None:
         image_msgs = [m for m in self.messages if m.get("role") == "user" and isinstance(m.get("content"), list)]

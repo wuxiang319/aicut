@@ -56,6 +56,13 @@ def _detect_whisper_python() -> str:
     return ""
 
 
+def _detect_bgm_library() -> str:
+    for p in (Path(r"C:\WuXiang\Dev\OpenMontage\music_library"), Path.home() / "Music"):
+        if p.is_dir():
+            return str(p)
+    return ""
+
+
 SCHEMA: tuple[Section, ...] = (
     Section("llm", "大模型", help="OpenAI 兼容接口（/v1/chat/completions），用于文案、粗剪决策和画面理解。", fields=(
         Field("base_url", "Base URL", "https://api.openai.com/v1",
@@ -121,6 +128,17 @@ SCHEMA: tuple[Section, ...] = (
         Field("outline", "描边粗细", 3, type="number"),
         Field("bg_color", "背景颜色", "#00000000"),
         Field("geometry", "位置区域", "5%/78%:90%x18%", help="x/y:宽x高，按画面百分比"),
+    )),
+    Section("commentary", "一键解说", help="AI > 一键生成解说 的默认值，每次生成时还可以在对话框里改。", fields=(
+        Field("bgm_library", "BGM 曲库目录", _detect_bgm_library(), type="path",
+              help="自动选配乐时从这里挑（支持 OpenMontage 的 catalog.json，或任意含音频文件的文件夹）"),
+        Field("voice", "默认解说音色（Azure）", "zh-CN-YunxiNeural", type="voice:azure"),
+        Field("rate", "解说语速（%）", 22, type="number", help="SOP 基准为 +22%（1.22 倍）"),
+        Field("whisper_model", "全片转写模型", "", placeholder="留空 = 同语音识别设置",
+              help="整部电影转写较慢：medium 更准，small 更快"),
+        Field("bgm_gap_db", "BGM 低于人声（dB）", 17, type="number", help="SOP 目标 14~20 dB"),
+        Field("visual_review", "AI 看图审查", True, type="bool",
+              help="用视觉模型逐镜核对画面与解说，对不上的句子自动改写"),
     )),
     Section("tools", "工具", fields=(
         Field("ffmpeg", "ffmpeg 路径", "", type="path", placeholder="留空 = 自动查找"),

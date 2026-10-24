@@ -67,7 +67,7 @@ async def main() -> int:
                                      headers={"Authorization": f"Bearer {TOKEN}"}) as http:
             schema = (await http.get("/config/schema")).json()
             ids = [s["id"] for s in schema["sections"]]
-            check("config schema", ids == ["llm", "asr", "tts", "subtitle_style", "tools"], schema["path"])
+            check("config schema", ids == ["llm", "asr", "tts", "subtitle_style", "commentary", "tools"], schema["path"])
 
             test = await run_task(http, "test", {})
             print("    " + test["result"]["summary"].replace("\n", "\n    "))

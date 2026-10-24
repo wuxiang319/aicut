@@ -59,6 +59,7 @@ def main():
     language = req.get("language") or None
     if language == "auto":
         language = None
+    words_wanted = bool(req.get("word_timestamps", False))
     segments, info = model.transcribe(
         req["audio"],
         language=language,
@@ -66,16 +67,29 @@ def main():
         vad_filter=bool(req.get("vad_filter", True)),
         initial_prompt=req.get("initial_prompt") or None,
         condition_on_previous_text=False,
+        word_timestamps=words_wanted,
     )
     duration = float(info.duration or 0) or 1.0
     out = []
     for seg in segments:
         text = seg.text.strip()
         if text:
-            out.append({"start": round(seg.start, 3), "end": round(seg.end, 3), "text": text})
+            item = {"start": round(seg.start, 3), "end": round(seg.end, 3), "text": text,
+                    "avg_logprob": round(seg.avg_logprob, 3), "no_speech_prob": round(seg.no_speech_prob, 3)}
+            if words_wanted and seg.words:
+                item["words"] = [{"w": w.word, "s": round(w.start, 3), "e": round(w.end, 3),
+                                  "p": round(w.probability, 3)} for w in seg.words]
+            out.append(item)
         emit({"event": "progress", "value": min(1.0, seg.end / duration)})
-    emit({"event": "result", "language": info.language, "duration": info.duration,
-          "device": device, "segments": out, "elapsed_sec": round(time.time() - t0, 1)})
+    result = {"event": "result", "language": info.language, "duration": info.duration,
+              "device": device, "segments": out, "elapsed_sec": round(time.time() - t0, 1)}
+    if req.get("output"):
+        # Full-length films produce MBs of JSON: hand it over through a file, not stdout.
+        with open(req["output"], "w", encoding="utf-8") as fh:
+            json.dump(result, fh, ensure_ascii=False)
+        emit({"event": "result_file", "path": req["output"]})
+    else:
+        emit(result)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,114 @@
+"""Transcript -> tokens with times -> scenes (dialogue blocks split at long silences)."""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from dataclasses import dataclass, field
+from typing import Any
+
+_CJK = re.compile(r"[\u3400-\u9fff\uf900-\ufaff]")
+_LATIN = re.compile(r"[a-z0-9']+")
+
+
+def tokenize(text: str) -> list[str]:
+    """Lowercase latin words and single CJK characters; punctuation dropped."""
+    text = unicodedata.normalize("NFKC", text).lower().replace("’", "'")
+    out: list[str] = []
+    for chunk in re.findall(r"[\u3400-\u9fff\uf900-\ufaff]|[a-z0-9']+", text):
+        out.append(chunk.strip("'") if not _CJK.match(chunk) else chunk)
+    return [t for t in out if t]
+
+
+@dataclass
+class Token:
+    text: str
+    start: float
+    end: float
+    seg: int
+
+
+@dataclass
+class Scene:
+    id: str
+    start: float
+    end: float
+    segs: list[int] = field(default_factory=list)
+    tok_from: int = 0
+    tok_to: int = 0  # exclusive
+
+
+def build_tokens(segments: list[dict[str, Any]]) -> list[Token]:
+    tokens: list[Token] = []
+    for si, seg in enumerate(segments):
+        words = seg.get("words") or []
+        if words:
+            for w in words:
+                parts = tokenize(w["w"])
+                if not parts:
+                    continue
+                span = (w["e"] - w["s"]) / len(parts)
+                for k, p in enumerate(parts):
+                    tokens.append(Token(p, w["s"] + k * span, w["s"] + (k + 1) * span, si))
+        else:  # no word timings: spread the segment evenly
+            parts = tokenize(seg["text"])
+            if parts:
+                span = (seg["end"] - seg["start"]) / len(parts)
+                for k, p in enumerate(parts):
+                    tokens.append(Token(p, seg["start"] + k * span, seg["start"] + (k + 1) * span, si))
+    return tokens
+
+
+def build_scenes(segments: list[dict[str, Any]], tokens: list[Token], gap: float = 12.0,
+                 max_len: float = 150.0, cutoff: float | None = None) -> list[Scene]:
+    scenes: list[Scene] = []
+    cur: Scene | None = None
+    for si, seg in enumerate(segments):
+        if cutoff is not None and seg["start"] >= cutoff:
+            break
+        if cur is None or seg["start"] - cur.end > gap or seg["end"] - cur.start > max_len:
+            cur = Scene(id=f"S{len(scenes) + 1:03d}", start=seg["start"], end=seg["end"])
+            scenes.append(cur)
+        cur.segs.append(si)
+        cur.end = max(cur.end, seg["end"])
+    # token ranges
+    ti = 0
+    for sc in scenes:
+        while ti < len(tokens) and tokens[ti].seg < sc.segs[0]:
+            ti += 1
+        sc.tok_from = ti
+        while ti < len(tokens) and tokens[ti].seg <= sc.segs[-1]:
+            ti += 1
+        sc.tok_to = ti
+    return scenes
+
+
+def hms(sec: float) -> str:
+    sec = max(0.0, sec)
+    h, rem = divmod(int(sec), 3600)
+    m, s = divmod(rem, 60)
+    return f"{h:02d}:{m:02d}:{s:02d}" if h else f"{m:02d}:{s:02d}"
+
+
+def scene_text(scenes: list[Scene], segments: list[dict[str, Any]],
+               only: set[str] | None = None) -> str:
+    """One block per scene: header line, then '  mm:ss text' per dialogue line."""
+    out = []
+    for sc in scenes:
+        if only is not None and sc.id not in only:
+            continue
+        out.append(f"{sc.id} [{hms(sc.start)}-{hms(sc.end)}]")
+        for si in sc.segs:
+            out.append(f"  {hms(segments[si]['start'])} {segments[si]['text'].strip()}")
+    return "\n".join(out)
+
+
+def scene_ids_between(scenes: list[Scene], first: str, last: str) -> list[str]:
+    ids = [s.id for s in scenes]
+    try:
+        a, b = ids.index(first), ids.index(last)
+    except ValueError:
+        return []
+    if a > b:
+        a, b = b, a
+    return ids[a:b + 1]

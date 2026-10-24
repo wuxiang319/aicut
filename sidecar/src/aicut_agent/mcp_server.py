@@ -396,6 +396,33 @@ async def export_video(path: str, vcodec: str = "libx264", crf: int = 20,
 
 
 @mcp.tool()
+async def make_commentary(source: str, kind: Literal["film", "recap"] = "film",
+                          target_minutes: float | None = None, mode: Literal["story", "essay"] = "story",
+                          title: str | None = None, hook_style: str = "auto", hook_note: str = "",
+                          ending_style: str = "auto", ending_note: str = "",
+                          bgm_files: list[str] | None = None, no_bgm: bool = False,
+                          voice: str | None = None, rate_percent: float | None = None,
+                          start_sec: float | None = None, credits_start_sec: float | None = None,
+                          finale: bool = True, extra: str = "", visual_review: bool | None = None,
+                          wait_sec: float = 50) -> str:
+    """One-click commentary video (电影深度解说 / 剧集解说) from a movie or episode file: full-film
+    GPU transcription -> LLM dossier and 4-act plan -> Scene-First narration bound to real dialogue
+    -> Azure narration at 1.22x -> original-audio quote inserts -> per-act BGM -> AI visual check
+    -> a new editable timeline with subtitles, saved as a project. Takes many minutes; poll task_status.
+    It REPLACES the open project (fails if it has unsaved changes) - ask the user first.
+    hook_style: auto|suspense_question|result_first|counter_intuitive|ask_audience|detail_mystery|quote_open.
+    ending_style: auto|landing|question|warm|reflect|light|echo. bgm_files: one per act (cycled);
+    omit for automatic picks from the BGM library."""
+    params = {"source": source, "kind": kind, "target_minutes": target_minutes, "mode": mode,
+              "title": title, "hook_style": hook_style, "hook_note": hook_note, "ending_style": ending_style,
+              "ending_note": ending_note, "voice": voice, "rate": rate_percent, "start_sec": start_sec,
+              "cutoff_sec": credits_start_sec, "finale": finale, "extra": extra,
+              "visual_review": visual_review,
+              "bgm": {"mode": "none"} if no_bgm else ({"mode": "files", "files": bgm_files} if bgm_files else {"mode": "auto"})}
+    return await _run_task("commentary", params, wait_sec)
+
+
+@mcp.tool()
 async def task_status(task_id: str, wait_sec: float = 30) -> str:
     """Status of a background AI task; waits up to wait_sec for it to finish."""
     return _text((await _tasks.wait(task_id, wait_sec)).to_dict())

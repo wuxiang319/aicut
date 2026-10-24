@@ -6,6 +6,7 @@ import asyncio
 import json
 import subprocess
 import tempfile
+import uuid
 from pathlib import Path
 from typing import Any, Callable
 
@@ -18,13 +19,15 @@ WORKER = Path(__file__).with_name("whisper_worker.py")
 
 
 async def transcribe_local(cfg: Config, audio: Path, language: str | None,
-                           progress: Progress) -> dict[str, Any]:
+                           progress: Progress, word_timestamps: bool = False,
+                           model: str | None = None) -> dict[str, Any]:
     python = cfg.get("asr", "local_python")
     if not python or not Path(python).exists():
         raise RuntimeError("未找到本地 Whisper 的 Python（AI 设置 > 语音识别 > Whisper 的 Python）")
     request = {
         "audio": str(audio),
-        "model": cfg.get("asr", "local_model"),
+        "model": model or cfg.get("asr", "local_model"),
+        "word_timestamps": word_timestamps,
         "device": cfg.get("asr", "local_device"),
         "compute_type": cfg.get("asr", "local_compute_type"),
         "language": language,
@@ -32,6 +35,8 @@ async def transcribe_local(cfg: Config, audio: Path, language: str | None,
         "beam_size": 5,
         "vad_filter": bool(cfg.get("asr", "vad_filter")),
     }
+    out_path = Path(tempfile.gettempdir()) / f"aicut-whisper-{uuid.uuid4().hex}.json"
+    request["output"] = str(out_path)
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as fh:
         json.dump(request, fh, ensure_ascii=False)
         req_path = fh.name
@@ -59,6 +64,9 @@ async def transcribe_local(cfg: Config, audio: Path, language: str | None,
                 progress(float(msg["value"]) * 100, f"识别中（{device}）… {msg['value'] * 100:.0f}%")
             elif event == "result":
                 result = msg
+            elif event == "result_file":
+                result = json.loads(Path(msg["path"]).read_text(encoding="utf-8"))
+                Path(msg["path"]).unlink(missing_ok=True)
             elif event == "error":
                 error = msg.get("message", "")
         stderr = (await proc.stderr.read()).decode("utf-8", "replace") if proc.stderr else ""
