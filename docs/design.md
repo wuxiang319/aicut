@@ -1,0 +1,148 @@
+# AICut 设计文档 v0.1（基于 Shotcut 的可定制 AI 剪辑器）
+
+> 目标：自用的 Windows 视频剪辑器。底座是 Shotcut，在它上面加 AI 能力（调用 OpenAI 兼容 API）和给智能体用的控制接口（MCP），可以通过对话完成剪辑。
+
+## 1. 调研结论
+
+调研对象：Shotcut master `34dde4f`（2026-10-22），本地路径 `aicut/third_party/shotcut`。
+
+| 项 | 结论 |
+|---|---|
+| 技术栈 | Qt 6.4+（官方用 6.10）、MLT++ ≥ 7.36、FFmpeg、FFTW、Frei0r、SDL2；CMake + Ninja |
+| 数据流 | UI → `Actions["key"]` → `src/commands/` 里的 `QUndoCommand` → 修改 MLT → Qt 信号 → Model → QML 重绘 |
+| 时间线 API | `TimelineDock` 的 public slots 已覆盖 `append/insert/overwrite/split/trimClipIn/trimClipOut/moveClip/remove/lift/fadeIn/fadeOut/addVideoTrack/addAudioTrack/...`，`insert/overwrite` 可以直接接收 MLT XML 字符串 |
+| 撤销/重做 | `MainWindow::undoStack()`，所有命令都会进撤销栈 |
+| 状态查询 | `MLT.XML()` 导出整个工程；`MainWindow::timelineClipUuid()` 给片段一个稳定 ID |
+| 截帧 | `MLT.image(producer, frame, w, h)` 返回 QImage |
+| 现有 IPC | 只有 `QLocalServer`（单实例打开文件、Glaxnimate 联动），**没有**通用控制接口 |
+| 网络依赖 | `Qt6::WebSockets` 已经链接进来，加 `QWebSocketServer` 不会引入新依赖 |
+| 已有 AI | 语音转字幕（whisper.cpp，Windows 上只跑 CPU）；文本转语音（Kokoro，`KokorodokiJob`，依赖 Docker） |
+| 素材 | Elements 面板，约 22MB 免版税素材 |
+| 测试 | 没有 C++ 单测 |
+
+## 2. 总体架构
+
+```
+┌──────────────────── Shotcut (fork, 分支 aicut) ────────────────────┐
+│  原有 UI / TimelineDock / FilterController / MLT Controller        │
+│                         ▲                                         │
+│  新增 src/remote/  RemoteServer (QWebSocketServer, 127.0.0.1)      │
+│                    RemoteApi    (JSON-RPC 2.0 → 主线程调用现有 slots) │
+└─────────────────────────▲─────────────────────────────────────────┘
+                          │ ws://127.0.0.1:<port>  + token
+┌─────────────────────────┴─────────────────────────────────────────┐
+│  sidecar: aicut-agent (Python, uv 管理)                             │
+│   ├─ shotcut_client   JSON-RPC 客户端                               │
+│   ├─ mcp_server       MCP stdio 服务（给 Kiro / Claude 等用）         │
+│   ├─ ai/              OpenAI 兼容：chat / vision / asr / tts / image │
+│   └─ pipelines/       自动字幕、去静音、按文稿粗剪、卡点…              │
+└───────────────────────────────────────────────────────────────────┘
+```
+
+设计原则：
+1. **fork 改动最小**：C++ 侧只新增 `src/remote/` 目录，加一个 CMake 开关 `AICUT_REMOTE`，在 `MainWindow` 里加一行初始化。这样合并上游更新时冲突最少。
+2. **复用命令层**：遥控接口只调用现有的 slots 和命令，不直接改 MLT，保证撤销/重做和界面刷新都正常。
+3. **线程安全**：WebSocket 回调统一通过 `QMetaObject::invokeMethod(..., Qt::QueuedConnection)` 交给主线程执行。
+4. **AI 逻辑放在 sidecar 里**：换模型、加流程都不需要重新编译 C++。
+
+## 3. 遥控接口 v1（JSON-RPC 2.0）
+
+时间参数可以传帧号（int）、秒（float）或 `"HH:MM:SS.mmm"`，返回值同时给出帧号和秒。片段同时支持 `uuid` 和 `(track, index)` 两种定位方式。
+
+| 方法 | 映射到 Shotcut | 说明 |
+|---|---|---|
+| `project.info` | `MLT.profile()`、`MAIN` | 分辨率、帧率、时长、文件名、是否有未保存修改 |
+| `project.open/save/new` | `MainWindow::open/saveXML/newProject` | |
+| `project.xml` | `MLT.XML()` | 完整工程（调试用） |
+| `timeline.state` | `MultitrackModel` | 轨道、片段（uuid、起点、入点/出点、素材路径、滤镜） |
+| `timeline.add_track` | `addVideoTrack/addAudioTrack` | |
+| `timeline.insert` / `append` / `overwrite` | `insert/append/overwrite(xml)` | 由 sidecar 生成 producer XML |
+| `timeline.split` | `split` | |
+| `timeline.trim` | `trimClipIn/trimClipOut` | 支持 ripple |
+| `timeline.move` | `moveClip` | |
+| `timeline.remove` | `remove`（ripple）/ `lift` | 破坏性操作，sidecar 侧做确认 |
+| `timeline.fade` | `fadeIn/fadeOut` | |
+| `filter.catalog` | `FilterController` 元数据 | 可用滤镜和参数 |
+| `filter.add/set/remove` | `FilterController` + `filtercommands` | 包括文字（`Text: Rich`）等 |
+| `subtitles.import/list` | `SubtitlesDock` / `subtitlecommands` | 导入 SRT |
+| `player.seek/play/pause/position` | `MLT` / `Player` | |
+| `preview.snapshot` | `MLT.image` | 返回 PNG 路径，给智能体"看画面" |
+| `export.start/status` | `EncodeDock` / Jobs | |
+| `edit.undo/redo/history` | `undoStack()` | |
+| 事件推送 `event.*` | Qt 信号 | 选择变化、位置变化、任务完成 |
+
+安全：只监听 `127.0.0.1`，启动时生成随机 token 写到 `%APPDATA%\Meltytech\Shotcut\aicut-remote.json`，客户端连接时必须带上；默认关闭，在设置里开启。
+
+## 4. Sidecar MCP 工具（面向智能体）
+
+- 基础：直接透传第 3 节的方法，用更友好的参数（文件路径、秒）
+- `auto_subtitle(track?, language?)`：ffmpeg 抽音频 → `/v1/audio/transcriptions` → SRT → `subtitles.import`
+- `remove_silence(clip, threshold)`：本地静音检测 → 批量 split + remove
+- `rough_cut_by_script(script)`：根据转写稿和 LLM 决策保留哪些段落
+- `voiceover(text, voice)`：`/v1/audio/speech` → 插入音频轨
+- `describe_timeline(samples)`：抽帧 → vision 模型 → 场景描述
+- `beat_sync(music, clips)`：节拍检测 → 自动卡点（后续）
+
+模型配置是一个 `config.toml`：每种能力单独配 `base_url / api_key / model`，可以分别指向不同服务商。
+
+## 5. 编译方案（Windows）
+
+官方脚本 `scripts/build-shotcut-msys2.sh` 会从源码编译 MLT、FFmpeg 等全部依赖，占用空间和耗时都太大。改用 **MSYS2 UCRT64 现成的包**：
+
+- `mingw-w64-ucrt-x86_64-mlt` 7.42.0（满足 ≥ 7.36），以及 qt6-*、fftw、SDL2、frei0r、ffmpeg、toolchain、cmake、ninja
+- 只编译 Shotcut 本体，用 Release 或 RelWithDebInfo（Debug 体积大）
+- 已知差异：MSYS2 的 MLT 不带 movit（GPU 特效），Shotcut 现在默认就是 CPU 模式，影响不大
+- **磁盘估算**：MSYS2 加依赖约 5–7GB，编译输出约 1–2GB（估算值，未实测）。目前 C 盘只剩约 11.8GB，比较紧张
+
+## 6. 里程碑
+
+| 阶段 | 内容 | 验收 |
+|---|---|---|
+| M0 | 装 MSYS2，编译原版 Shotcut 并跑起来 | 编出来的 shotcut.exe 能打开、剪辑、导出 |
+| M1 | `src/remote/` 遥控接口和核心方法；Python 测试脚本 | 脚本能导入素材、分割、截帧、撤销，界面实时同步 |
+| M2 | sidecar MCP Server，接到 Kiro | 在 Kiro 里用对话完成一次完整剪辑 |
+| M3 | AI 字幕（API 版）+ 字幕样式预设 | 一句话生成带样式的字幕 |
+| M4 | 配音、画面理解、去静音、按文稿粗剪 | |
+| M5 | 内置对话面板（QML Dock）、素材面板、模板系统 | |
+
+## 6.1 进度（2026-10-24）
+
+- M0 完成：MSYS2 UCRT64（Qt 6.12、MLT 7.42）编译 Shotcut，`scripts/build-shotcut.ps1` / `scripts/run-shotcut.ps1`
+  - fork 改动 1：`mltcontroller.cpp` 支持 `MLT_REPOSITORY` 环境变量（Windows 版 MLT 只按 exe 位置找插件）
+- M1 完成：`src/remote/`（RemoteServer + RemoteApi，25 个方法），`main.cpp` 一处初始化
+  - `ws://127.0.0.1:47821/?token=…`，连接信息在 `%LOCALAPPDATA%\Meltytech\Shotcut\aicut-remote.json`
+  - 拒绝错误 token 和带浏览器 Origin 的连接；`AICUT_REMOTE=0` 关闭
+  - 每次编辑都走 Shotcut 的 QUndoCommand，界面实时刷新，可撤销；`edit.batch` 把多步合成一个撤销步骤，出错整体回滚
+  - 时间参数：帧数、`"2.5s"`、`"00:01:02.5"` 或 `*_sec`；`out` 为开区间
+- M2 完成：`sidecar/` MCP Server（22 个工具，`aicut-mcp.exe`），`snapshot` 直接返回图片给模型
+- 测试：`sidecar/tests/smoke_remote.py`（23 项）、`sidecar/tests/smoke_mcp.py`，均通过
+
+- M3 完成（AI 集成）：
+  - Shotcut 菜单栏新增“AI”：AI 字幕、AI 配音、快速导出 MP4、AI 设置（按配置结构自动生成的设置对话框）、测试连接、打开配置文件、重启 AI 服务
+  - Shotcut 启动时自动拉起 sidecar `aicut-service`（127.0.0.1 随机端口 + 随机 token，拒绝浏览器 Origin；Shotcut 退出后 sidecar 自动退出）
+  - 配置文件 `%APPDATA%\aicut\config.toml`（带中文注释，可手改）；密钥留空时读环境变量 `AICUT_LLM_API_KEY` / `AZURE_SPEECH_KEY` / `AZURE_SPEECH_REGION`
+  - 语音识别：本地 faster-whisper 子进程（用用户自己的 Python + CUDA，默认 medium / int8_float16）或 OpenAI 兼容 `/audio/transcriptions`（超过 10 分钟自动分段上传）
+  - 配音：Azure 语音 REST（SSML、语速、情感风格、支持中国区自定义地址）、OpenAI 兼容 `/audio/speech`、Edge 在线语音（免费、非官方）；逐句合成，自动放到空闲音频轨，同步生成配音字幕
+  - 遥控接口新增 `subtitles.list/import/burn_in/remove_track`、`export.start/status/cancel`（走 Shotcut 的 Jobs 面板）
+  - MCP 新增工具：auto_subtitle、voiceover、export_video、import_subtitles、list_subtitles、task_status、cancel_task、ai_status（共 30 个）
+  - fork 改动：`meltjob.cpp` 支持 `AICUT_MELT`（原版导出和语音转字幕需要 melt.exe 在 Shotcut 旁边）；遥控接口和 AI 服务改为在初始 open() 之前启动；编译脚本安装中文翻译
+- 测试：`smoke_remote.py` 23/23、`smoke_mcp.py` 通过、`test_units.py` 8 项、`smoke_ai.py` 9/9（本地 GPU Whisper 识别 17 秒中文旁白约 4 秒 + 模型加载 13 秒；Edge 配音；导出 MP4）
+
+已知限制：
+- AI 菜单里的对话框已编译、菜单已出现在菜单栏，但没有用鼠标逐个点过；后台 HTTP 路径已由 `smoke_ai.py` 验证
+- 大模型 API、Azure 语音、OpenAI 兼容的识别/配音接口没有密钥，未实测
+- 本地 Whisper 偶有错字（如“语音”识别成“与音”），可在 AI 设置的提示词里写入专有名词，或换 large-v3-turbo
+- `preview.snapshot` 会克隆整个时间线来渲染，工程很大时会慢
+- 还没有：滤镜增删改、转场、字幕轨导入、导出（M3 起）
+
+## 7. 目录结构
+
+```
+aicut/
+├─ docs/design.md
+├─ scripts/                  # build-shotcut.ps1 / run-shotcut.ps1 / 诊断脚本
+├─ third_party/shotcut/      # 上游 clone，aicut 分支（新增 src/remote/）
+├─ sidecar/                  # Python 包 aicut_agent：client.py、mcp_server.py、tests/
+├─ samples/                  # ffmpeg 生成的测试素材
+├─ build/ dist/              # 编译输出（dist/shotcut/shotcut.exe）
+```

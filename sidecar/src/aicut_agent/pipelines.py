@@ -1,0 +1,281 @@
+"""End-to-end AI operations on the open AICut project.
+
+Each pipeline is ``async def name(ctx, cfg, sc, **params) -> dict`` and returns a
+dict with at least a human-readable ``summary`` (shown in Shotcut's message box).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import subprocess
+import time
+from pathlib import Path
+from typing import Any
+
+from .ai import asr, tts
+from .ai.audio import concat_wavs, find_ffmpeg
+from .ai.llm import OpenAICompat
+from .client import ShotcutClient
+from .config import Config, work_dir
+from .subtitles import ISO639_2, segments_to_cues, split_sentences, to_srt
+from .tasks import TaskContext
+
+
+def _stamp() -> str:
+    return time.strftime("%Y%m%d-%H%M%S")
+
+
+async def _media_dir(cfg: Config, sc: ShotcutClient, kind: str) -> Path:
+    """Generated media goes next to the project (so it travels with it) when saved."""
+    info = await sc.call("project.info")
+    project = info.get("file") or ""
+    base = Path(project).parent / "aicut-media" if project else work_dir(cfg)
+    out = base / f"{kind}-{_stamp()}"
+    out.mkdir(parents=True, exist_ok=True)
+    return out
+
+
+def subtitle_style(cfg: Config) -> dict[str, Any]:
+    style = {k: cfg.get("subtitle_style", k)
+             for k in ("font", "color", "outline_color", "outline", "bg_color", "geometry")}
+    size = int(cfg.get("subtitle_style", "size") or 0)
+    if size > 0:
+        style["size"] = size
+    style["outline"] = int(style["outline"])
+    return style
+
+
+async def wait_export(ctx: TaskContext, sc: ShotcutClient, job: int, lo: float, hi: float,
+                      label: str) -> dict[str, Any]:
+    try:
+        while True:
+            st = await sc.call("export.status", job=job)
+            if st["state"] == "done":
+                return st
+            if st["state"] in ("failed", "cancelled"):
+                raise RuntimeError(f"{label}失败：{st.get('log', st['state'])[-600:]}")
+            ctx.progress(lo + (hi - lo) * st["percent"] / 100.0, f"{label}… {st['percent']}%")
+            await asyncio.sleep(0.5)
+    except asyncio.CancelledError:
+        try:
+            await sc.call("export.cancel", job=job)
+        finally:
+            raise
+
+
+async def _require_timeline(sc: ShotcutClient) -> dict[str, Any]:
+    state = await sc.call("timeline.state", blanks=False, verbose=False)
+    if not state["tracks"] or not state.get("duration", {}).get("frames"):
+        raise RuntimeError("时间线是空的：请先放入视频或音频")
+    return state
+
+
+# ---------------------------------------------------------------------------
+
+async def auto_subtitle(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *,
+                        engine: str | None = None, language: str | None = None,
+                        track_name: str | None = None, burn_in: bool = True,
+                        tracks: list[int] | None = None) -> dict[str, Any]:
+    """Timeline audio -> speech recognition -> new subtitle track (+ shown on video)."""
+    await _require_timeline(sc)
+    t0 = time.time()
+    work = work_dir(cfg) / f"subtitle-{_stamp()}"
+    work.mkdir(parents=True, exist_ok=True)
+    wav = work / "audio.wav"
+    params: dict[str, Any] = {"path": str(wav), "kind": "audio", "ar": 16000, "ac": 1}
+    if tracks:
+        params["tracks"] = tracks
+    ctx.progress(0, "导出时间线音频…")
+    job = await sc.call("export.start", params)
+    await wait_export(ctx, sc, job["job"], 0, 10, "导出时间线音频")
+
+    def on_progress(p: float, msg: str) -> None:
+        ctx.progress(-1 if p < 0 else 10 + 0.85 * p, msg)
+
+    result = await asr.transcribe(cfg, wav, engine, language, on_progress)
+    cues = segments_to_cues(result["segments"], float(cfg.get("asr", "max_line_chars") or 18))
+    if not cues:
+        raise RuntimeError("没有识别到语音（时间线音频是静音，或语言设置不对）")
+    srt = work / "subtitles.srt"
+    srt.write_text(to_srt(cues), encoding="utf-8", newline="\n")
+
+    ctx.progress(96, "导入字幕轨…")
+    lang = language or cfg.get("asr", "language")
+    if lang == "auto":
+        lang = result.get("language") or "und"
+    imported = await sc.call("subtitles.import", path=str(srt), name=track_name or "AI 字幕",
+                             language=ISO639_2.get(lang, "und"))
+    if burn_in:
+        await sc.call("subtitles.burn_in", name=imported["name"], **subtitle_style(cfg))
+    preview = "\n".join(f"{c['start']:6.1f}s  {c['text']}" for c in cues[:5])
+    return {
+        "summary": (f"识别完成：{len(cues)} 条字幕，已导入字幕轨“{imported['name']}”"
+                    f"{'并显示在画面上' if burn_in else ''}。\n"
+                    f"引擎：{result.get('device', engine)}，用时 {time.time() - t0:.0f} 秒。\n\n{preview}"),
+        "track": imported["name"], "items": len(cues), "srt": str(srt),
+        "language": lang, "engine": result.get("device"),
+        "cues": [{"start": round(c["start"], 2), "end": round(c["end"], 2), "text": c["text"]}
+                 for c in cues[:200]],
+    }
+
+
+async def _free_audio_track(sc: ShotcutClient, start: float, end: float) -> int:
+    state = await sc.call("timeline.state", blanks=False, verbose=False)
+    for t in state["tracks"]:
+        if t["type"] != "audio":
+            continue
+        if all(c["end"]["sec"] <= start or c["start"]["sec"] >= end for c in t["clips"]):
+            return t["index"]
+    added = await sc.call("timeline.add_track", type="audio")
+    return added["track"]
+
+
+async def voiceover(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *, text: str,
+                    engine: str | None = None, voice: str | None = None, rate: float | None = None,
+                    style: str | None = None, position_sec: float | None = None, subtitles: bool = True,
+                    burn_in: bool = True, track_name: str | None = None) -> dict[str, Any]:
+    """Script -> TTS per sentence -> one WAV on a free audio track (+ matching subtitles)."""
+    await _require_timeline(sc)
+    sentences = split_sentences(text)
+    if not sentences:
+        raise RuntimeError("文案是空的")
+    engine = engine or cfg.get("tts", "engine")
+    voice = voice or tts.default_voice(cfg, engine)
+    rate = float(cfg.get("tts", "rate") or 0) if rate is None else float(rate)
+    if position_sec is None:
+        position_sec = (await sc.call("project.info"))["position"]["sec"]
+
+    out_dir = await _media_dir(cfg, sc, "voiceover")
+    parts: list[Path] = []
+    for i, sentence in enumerate(sentences):
+        ctx.progress(i * 80.0 / len(sentences), f"合成第 {i + 1}/{len(sentences)} 句（{engine} / {voice}）…")
+        parts.append(await tts.synthesize_to_wav(cfg, engine, sentence, voice, rate,
+                                                 out_dir / f"s{i:03d}.wav", style))
+    wav = out_dir / "voiceover.wav"
+    spans = concat_wavs(parts, wav, int(cfg.get("tts", "sentence_gap_ms") or 0))
+    for p in parts:
+        p.unlink(missing_ok=True)
+    duration = spans[-1][1]
+
+    ctx.progress(85, "放到音频轨…")
+    track = await _free_audio_track(sc, position_sec, position_sec + duration)
+    clip = await sc.call("timeline.insert", path=str(wav), track=track,
+                         position_sec=position_sec, mode="overwrite")
+    result: dict[str, Any] = {"audio": str(wav), "track": track, "clip_uuid": clip.get("uuid"),
+                              "start_sec": round(position_sec, 2), "duration_sec": round(duration, 2),
+                              "sentences": len(sentences), "engine": engine, "voice": voice}
+    if subtitles:
+        cues = segments_to_cues([{"start": s, "end": e, "text": t} for (s, e), t in zip(spans, sentences)],
+                                float(cfg.get("asr", "max_line_chars") or 18))
+        srt = out_dir / "voiceover.srt"
+        srt.write_text(to_srt(cues, offset=position_sec), encoding="utf-8", newline="\n")
+        lang = "chi" if voice.lower().startswith("zh") else "und"
+        imported = await sc.call("subtitles.import", path=str(srt), name=track_name or "配音字幕", language=lang)
+        if burn_in:
+            await sc.call("subtitles.burn_in", name=imported["name"], **subtitle_style(cfg))
+        result.update(subtitle_track=imported["name"], subtitle_items=len(cues), srt=str(srt))
+    result["summary"] = (f"配音完成：{len(sentences)} 句，{duration:.1f} 秒，放在音频轨 {track}，"
+                         f"从 {position_sec:.1f} 秒开始（{engine} / {voice}）。"
+                         + (f"\n字幕轨“{result['subtitle_track']}”：{result['subtitle_items']} 条。"
+                            if subtitles else ""))
+    return result
+
+
+async def export_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *, path: str,
+                       **options: Any) -> dict[str, Any]:
+    await _require_timeline(sc)
+    t0 = time.time()
+    job = await sc.call("export.start", {"path": path, "kind": "video", **options})
+    st = await wait_export(ctx, sc, job["job"], 0, 100, "导出视频")
+    size = st.get("size_bytes", 0) / 1024 / 1024
+    return {"summary": f"导出完成：{st['path']}（{size:.1f} MB，用时 {time.time() - t0:.0f} 秒）",
+            "path": st["path"], "size_mb": round(size, 1)}
+
+
+async def _check(name: str, coro) -> str:
+    try:
+        detail = await asyncio.wait_for(coro, 40)
+        return f"[正常] {name}：{detail}"
+    except asyncio.TimeoutError:
+        return f"[失败] {name}：超时"
+    except Exception as e:
+        msg = str(e)
+        tag = "未配置" if msg.startswith("未配置") or "未找到" in msg else "失败"
+        return f"[{tag}] {name}：{msg[:300]}"
+
+
+async def test_services(ctx: TaskContext, cfg: Config, sc: ShotcutClient) -> dict[str, Any]:
+    async def shotcut():
+        ping = await sc.call("system.ping")
+        return f"Shotcut {ping['version']}，pid {ping['pid']}"
+
+    async def ffmpeg():
+        exe, env = find_ffmpeg(cfg)
+        proc = await asyncio.create_subprocess_exec(exe, "-version", stdout=asyncio.subprocess.PIPE,
+                                                    env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        out, _ = await proc.communicate()
+        return out.decode("utf-8", "replace").splitlines()[0][:60]
+
+    async def whisper():
+        py = cfg.get("asr", "local_python")
+        if not py or not Path(py).exists():
+            raise RuntimeError("未找到 Whisper 的 Python")
+        code = ("import torch, ctranslate2, faster_whisper;"
+                "print(faster_whisper.__version__, ctranslate2.get_cuda_device_count(),"
+                " torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'CPU')")
+        proc = await asyncio.create_subprocess_exec(py, "-c", code, stdout=asyncio.subprocess.PIPE,
+                                                    stderr=asyncio.subprocess.PIPE,
+                                                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        out, err = await proc.communicate()
+        if proc.returncode != 0:
+            raise RuntimeError(err.decode("utf-8", "replace").strip().splitlines()[-1])
+        ver, gpus, name = out.decode().strip().split(" ", 2)
+        return (f"faster-whisper {ver}，{name}，模型 {cfg.get('asr', 'local_model')}"
+                f"（{cfg.get('asr', 'local_device')}/{cfg.get('asr', 'local_compute_type')}）")
+
+    async def llm():
+        async with OpenAICompat(cfg, "llm") as api:
+            reply = await api.chat([{"role": "user", "content": "回复“好”"}],
+                                   cfg.get("llm", "chat_model"), max_tokens=5)
+        return f"{api.base}，{cfg.get('llm', 'chat_model')} 回复：{reply.strip()[:20]}"
+
+    async def azure():
+        voices = await tts.azure_voices(cfg)
+        zh = sum(1 for v in voices if v.get("Locale", "").startswith("zh"))
+        return f"{len(voices)} 个音色（中文 {zh} 个），默认 {cfg.get('tts', 'azure_voice')}"
+
+    async def edge():
+        import edge_tts
+        voices = await edge_tts.list_voices()
+        return f"{len(voices)} 个音色"
+
+    lines = []
+    checks = [("Shotcut 遥控接口", shotcut()), ("ffmpeg", ffmpeg()), ("本地 Whisper", whisper()),
+              ("大模型 API", llm()), ("Azure 语音", azure()), ("Edge 在线语音", edge())]
+    for i, (name, coro) in enumerate(checks):
+        ctx.progress(i * 100 / len(checks), f"检查 {name}…")
+        lines.append(await _check(name, coro))
+    lines.append(f"\n配置文件：{cfg.path}")
+    return {"summary": "\n".join(lines), "checks": lines}
+
+
+PIPELINES = {
+    "auto_subtitle": auto_subtitle,
+    "voiceover": voiceover,
+    "export": export_video,
+    "test": test_services,
+}
+
+
+def runner(cfg: Config, name: str, params: dict[str, Any]):
+    """Builds a TaskManager runner that opens its own editor connection."""
+    if name not in PIPELINES:
+        raise KeyError(f"unknown task '{name}' (available: {', '.join(PIPELINES)})")
+    fn = PIPELINES[name]
+
+    async def run(ctx: TaskContext) -> dict[str, Any]:
+        cfg.reload()
+        async with ShotcutClient(timeout=600) as sc:
+            return await fn(ctx, cfg, sc, **params)
+
+    return run

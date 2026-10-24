@@ -1,0 +1,17 @@
+# Build output
+build/
+dist/
+*.log
+
+# Shotcut fork is its own git repo (branch aicut); a patch copy lives in patches/
+third_party/
+
+# Python
+sidecar/.venv/
+**/__pycache__/
+.pytest_cache/
+
+# Test media (regenerate with scripts/make-samples.ps1) and scratch files
+samples/
+*.png
+*.mlt

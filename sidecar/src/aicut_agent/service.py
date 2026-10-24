@@ -1,0 +1,151 @@
+"""Local HTTP service used by Shotcut's AI menu.
+
+Shotcut starts this process with AICUT_SERVICE_PORT / AICUT_SERVICE_TOKEN /
+AICUT_PARENT_PID. It listens on 127.0.0.1 only, requires the bearer token,
+rejects browser requests (Origin header) and exits when Shotcut exits.
+
+    GET  /health
+    GET  /config/schema          settings dialog model (secrets never returned)
+    PUT  /config                 {section: {key: value}}
+    GET  /voices?engine=azure|edge|openai[&refresh=1]   voice dropdown items
+    POST /tasks                  {name, params} -> {id}
+    GET  /tasks/{id}             {state, progress, message, result, error}
+    POST /tasks/{id}/cancel
+"""
+
+from __future__ import annotations
+
+import asyncio
+import ctypes
+import hmac
+import logging
+import os
+import secrets
+import sys
+
+import uvicorn
+from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.responses import JSONResponse
+from starlette.routing import Route
+
+from . import __version__
+from .ai.voices import list_voices
+from .config import Config
+from .pipelines import PIPELINES, runner
+from .tasks import TaskManager
+
+log = logging.getLogger("aicut.service")
+
+
+def create_app(token: str, cfg: Config, tasks: TaskManager) -> Starlette:
+    def error(message: str, status: int) -> JSONResponse:
+        return JSONResponse({"error": message}, status_code=status)
+
+    async def health(_: Request):
+        return JSONResponse({"ok": True, "version": __version__, "tasks": list(PIPELINES)})
+
+    async def schema(_: Request):
+        cfg.reload()
+        return JSONResponse(cfg.schema())
+
+    async def put_config(request: Request):
+        try:
+            cfg.update(await request.json())
+        except (KeyError, ValueError, TypeError) as e:
+            return error(str(e), 400)
+        return JSONResponse(cfg.schema())
+
+    async def voices(request: Request):
+        engine = request.query_params.get("engine", "azure")
+        try:
+            cfg.reload()
+            items = await list_voices(cfg, engine, request.query_params.get("refresh") == "1")
+        except Exception as e:  # missing key, network...
+            return error(f"无法获取 {engine} 音色列表：{e}", 502)
+        return JSONResponse({"engine": engine, "voices": items})
+
+    async def start_task(request: Request):
+        body = await request.json()
+        try:
+            task = tasks.start(body.get("name", ""), runner(cfg, body.get("name", ""), body.get("params") or {}))
+        except KeyError as e:
+            return error(str(e), 400)
+        return JSONResponse({"id": task.id})
+
+    async def get_task(request: Request):
+        try:
+            return JSONResponse(tasks.get(request.path_params["id"]).to_dict())
+        except KeyError as e:
+            return error(str(e), 404)
+
+    async def cancel_task(request: Request):
+        try:
+            return JSONResponse(tasks.cancel(request.path_params["id"]).to_dict())
+        except KeyError as e:
+            return error(str(e), 404)
+
+    def guarded(handler):
+        async def endpoint(request: Request):
+            if request.headers.get("origin"):
+                return error("browser requests are not allowed", 403)
+            auth = request.headers.get("authorization", "")
+            if not hmac.compare_digest(auth.encode(), f"Bearer {token}".encode()):
+                return error("invalid token", 401)
+            return await handler(request)
+        return endpoint
+
+    return Starlette(routes=[
+        Route("/health", guarded(health)),
+        Route("/config/schema", guarded(schema)),
+        Route("/config", guarded(put_config), methods=["PUT"]),
+        Route("/voices", guarded(voices)),
+        Route("/tasks", guarded(start_task), methods=["POST"]),
+        Route("/tasks/{id}", guarded(get_task)),
+        Route("/tasks/{id}/cancel", guarded(cancel_task), methods=["POST"]),
+    ])
+
+
+async def _watch_parent(pid: int, server: uvicorn.Server) -> None:
+    """Stops the service when the Shotcut process that started it goes away."""
+    SYNCHRONIZE = 0x00100000
+    kernel32 = ctypes.windll.kernel32
+    handle = kernel32.OpenProcess(SYNCHRONIZE, False, pid)
+    if not handle:
+        return
+    try:
+        while kernel32.WaitForSingleObject(handle, 0) != 0:  # WAIT_OBJECT_0
+            await asyncio.sleep(2)
+    finally:
+        kernel32.CloseHandle(handle)
+    log.info("Shotcut (pid %s) exited; stopping AI service", pid)
+    server.should_exit = True
+
+
+async def _serve(port: int, token: str) -> None:
+    cfg = Config()
+    app = create_app(token, cfg, TaskManager())
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning",
+                                           access_log=False))
+    watcher = None
+    parent = int(os.environ.get("AICUT_PARENT_PID") or 0)
+    if parent and sys.platform == "win32":
+        watcher = asyncio.create_task(_watch_parent(parent, server))
+    print(f"AICut AI service on http://127.0.0.1:{port} config {cfg.path}", flush=True)
+    await server.serve()
+    if watcher:
+        watcher.cancel()
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    port = int(os.environ.get("AICUT_SERVICE_PORT") or 47831)
+    token = os.environ.get("AICUT_SERVICE_TOKEN") or ""
+    if not token:
+        token = secrets.token_hex(24)
+        print(f"AICUT_SERVICE_TOKEN not set; generated token {token}", flush=True)
+    asyncio.run(_serve(port, token))
+
+
+if __name__ == "__main__":
+    main()

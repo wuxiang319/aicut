@@ -1,0 +1,27 @@
+[project]
+name = "aicut-agent"
+version = "0.1.0"
+description = "AICut sidecar: Shotcut remote-control client, MCP server and AI pipelines"
+requires-python = ">=3.11"
+dependencies = [
+    "websockets==15.0.1",
+    "mcp==1.30.0",
+    "httpx==0.28.1",
+    "starlette==1.9.0",
+    "uvicorn==0.54.0",
+    "edge-tts==7.3.1",
+]
+
+[project.scripts]
+aicut-mcp = "aicut_agent.mcp_server:main"
+aicut-service = "aicut_agent.service:main"
+
+[dependency-groups]
+dev = ["pytest==8.4.1"]
+
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/aicut_agent"]

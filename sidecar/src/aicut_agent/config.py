@@ -1,0 +1,254 @@
+"""AICut configuration: %APPDATA%\\aicut\\config.toml.
+
+The schema below drives three things: the commented TOML file the user can edit
+by hand, the settings dialog in Shotcut (AI > AI 设置), and value lookup.
+
+Secrets may also come from environment variables (see ``env`` on each field);
+a non-empty value in the file wins over the environment.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import threading
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+
+@dataclass(frozen=True)
+class Field:
+    key: str
+    label: str
+    default: Any = ""
+    # string | secret | choice | number | bool | path | voice:<engine> | style:<voice field key>
+    type: str = "string"
+    help: str = ""
+    choices: tuple[tuple[str, str], ...] = ()
+    env: tuple[str, ...] = ()
+    placeholder: str = ""
+
+
+@dataclass(frozen=True)
+class Section:
+    id: str
+    title: str
+    fields: tuple[Field, ...]
+    help: str = ""
+
+
+def _detect_whisper_python() -> str:
+    """Finds a Python that already has faster-whisper installed (e.g. the conda base env)."""
+    home = Path.home()
+    roots = [home / "miniconda3", home / "anaconda3", home / "miniforge3",
+             Path("C:/ProgramData/miniconda3"), Path("C:/ProgramData/anaconda3")]
+    candidates: list[Path] = []
+    for root in roots:
+        candidates.append(root / "python.exe")
+        envs = root / "envs"
+        if envs.is_dir():
+            candidates.extend(sorted(envs.glob("*/python.exe")))
+    for py in candidates:
+        if (py.parent / "Lib" / "site-packages" / "faster_whisper").is_dir():
+            return str(py)
+    return ""
+
+
+SCHEMA: tuple[Section, ...] = (
+    Section("llm", "大模型", help="OpenAI 兼容接口（/v1/chat/completions），用于文案、粗剪决策和画面理解。", fields=(
+        Field("base_url", "Base URL", "https://api.openai.com/v1",
+              help="服务商的 OpenAI 兼容地址，通常以 /v1 结尾"),
+        Field("api_key", "API Key", type="secret", env=("AICUT_LLM_API_KEY", "OPENAI_API_KEY")),
+        Field("chat_model", "对话模型", "gpt-4o-mini"),
+        Field("vision_model", "视觉模型", "", placeholder="留空 = 同对话模型",
+              help="用于看截帧的多模态模型"),
+        Field("timeout", "超时（秒）", 120, type="number"),
+    )),
+    Section("asr", "语音识别", help="生成字幕用。本地 Whisper 使用你已有的 Python 环境和显卡。", fields=(
+        Field("engine", "默认引擎", "local", type="choice",
+              choices=(("local", "本地 Whisper（GPU）"), ("openai", "OpenAI 兼容 API"))),
+        Field("language", "默认语言", "zh", type="choice",
+              choices=(("zh", "中文"), ("yue", "粤语"), ("en", "英语"), ("ja", "日语"),
+                       ("ko", "韩语"), ("auto", "自动检测"))),
+        Field("local_python", "Whisper 的 Python", _detect_whisper_python(), type="path",
+              help="装有 faster-whisper 的 python.exe（例如 miniconda3\\python.exe）"),
+        Field("local_model", "本地模型", "medium",
+              help="tiny / base / small / medium / large-v3 / large-v3-turbo，或模型目录路径。"
+                   "4GB 显存建议 medium 或 large-v3-turbo"),
+        Field("local_device", "设备", "cuda", type="choice",
+              choices=(("cuda", "GPU（CUDA）"), ("cpu", "CPU"))),
+        Field("local_compute_type", "计算精度", "int8_float16", type="choice",
+              choices=(("int8_float16", "int8_float16（省显存）"), ("float16", "float16"),
+                       ("int8", "int8（CPU 推荐）"), ("float32", "float32"))),
+        Field("initial_prompt", "提示词", "以下是普通话的句子，使用简体中文和标点。",
+              help="引导输出简体中文和标点；可写入专有名词提高准确率"),
+        Field("vad_filter", "过滤静音（VAD）", True, type="bool"),
+        Field("max_line_chars", "每条字幕最多字数", 18, type="number"),
+        Field("openai_base_url", "API Base URL", "", placeholder="留空 = 同大模型"),
+        Field("openai_api_key", "API Key", type="secret", placeholder="留空 = 同大模型",
+              env=("AICUT_ASR_API_KEY",)),
+        Field("openai_model", "API 模型", "whisper-1"),
+    )),
+    Section("tts", "配音", help="Azure 语音需要在 Azure 门户创建“语音服务”资源，复制密钥和区域。", fields=(
+        Field("engine", "默认引擎", "azure", type="choice",
+              choices=(("azure", "Azure 语音"), ("openai", "OpenAI 兼容 API"),
+                       ("edge", "Edge 在线语音（免费，非官方接口）"))),
+        Field("azure_region", "Azure 区域", "", placeholder="例如 eastasia / chinaeast2",
+              env=("AZURE_SPEECH_REGION",)),
+        Field("azure_key", "Azure 密钥", type="secret", env=("AZURE_SPEECH_KEY",)),
+        Field("azure_endpoint", "Azure 自定义地址", "",
+              placeholder="通常留空（自动用 https://<区域>.tts.speech.microsoft.com）",
+              help="只有 *.tts.speech.* 地址有效；门户里的“终结点”（*.api.cognitive.microsoft.com）不是语音合成地址，会被忽略。中国区区域填 chinaeast2 等即可"),
+        Field("azure_voice", "Azure 音色", "zh-CN-XiaoxiaoNeural", type="voice:azure"),
+        Field("azure_style", "Azure 情感风格", "", type="style:azure_voice",
+              help="只有部分音色支持，选音色后列表会更新"),
+        Field("openai_base_url", "API Base URL", "", placeholder="留空 = 同大模型"),
+        Field("openai_api_key", "API Key", type="secret", placeholder="留空 = 同大模型",
+              env=("AICUT_TTS_API_KEY",)),
+        Field("openai_model", "API 模型", "tts-1"),
+        Field("openai_voice", "API 音色", "alloy", type="voice:openai"),
+        Field("edge_voice", "Edge 音色", "zh-CN-XiaoxiaoNeural", type="voice:edge"),
+        Field("rate", "默认语速调整（%）", 0, type="number"),
+        Field("sentence_gap_ms", "句间停顿（毫秒）", 200, type="number"),
+    )),
+    Section("subtitle_style", "字幕样式", help="AI 字幕和配音字幕显示在画面上时的样式。颜色格式 #AARRGGBB。", fields=(
+        Field("font", "字体", "Microsoft YaHei"),
+        Field("size", "字号（像素，0 = 自动）", 0, type="number"),
+        Field("color", "文字颜色", "#ffffffff"),
+        Field("outline_color", "描边颜色", "#ff000000"),
+        Field("outline", "描边粗细", 3, type="number"),
+        Field("bg_color", "背景颜色", "#00000000"),
+        Field("geometry", "位置区域", "5%/78%:90%x18%", help="x/y:宽x高，按画面百分比"),
+    )),
+    Section("tools", "工具", fields=(
+        Field("ffmpeg", "ffmpeg 路径", "", type="path", placeholder="留空 = 自动查找"),
+        Field("work_dir", "临时文件目录", "", type="path",
+              placeholder="留空 = %LOCALAPPDATA%\\aicut\\work"),
+    )),
+)
+
+_SECTIONS = {s.id: s for s in SCHEMA}
+
+
+def config_dir() -> Path:
+    override = os.environ.get("AICUT_CONFIG_DIR")
+    if override:
+        return Path(override)
+    return Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "aicut"
+
+
+def config_path() -> Path:
+    return config_dir() / "config.toml"
+
+
+def _toml_value(value: Any) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return repr(int(value)) if float(value).is_integer() else repr(float(value))
+    # JSON string escapes are valid TOML basic-string escapes.
+    return json.dumps(str(value), ensure_ascii=False)
+
+
+class Config:
+    """Thread-safe view of config.toml with schema defaults and env fallbacks."""
+
+    def __init__(self, path: Path | None = None):
+        self.path = path or config_path()
+        self._lock = threading.Lock()
+        self._data: dict[str, dict[str, Any]] = {}
+        self.reload()
+
+    def reload(self) -> None:
+        with self._lock:
+            if self.path.exists():
+                self._data = tomllib.loads(self.path.read_text(encoding="utf-8"))
+            else:
+                self._data = {}
+        if not self.path.exists():
+            self.save()
+
+    def get(self, section: str, key: str) -> Any:
+        fld = next(f for f in _SECTIONS[section].fields if f.key == key)
+        value = self._data.get(section, {}).get(key)
+        if value not in (None, ""):
+            return value
+        for name in fld.env:
+            if os.environ.get(name):
+                return os.environ[name]
+        return fld.default if value is None else value
+
+    def has_value(self, section: str, key: str) -> bool:
+        return bool(self.get(section, key))
+
+    def update(self, changes: dict[str, dict[str, Any]]) -> None:
+        with self._lock:
+            for sid, values in changes.items():
+                if sid not in _SECTIONS:
+                    raise KeyError(f"unknown config section '{sid}'")
+                known = {f.key: f for f in _SECTIONS[sid].fields}
+                for key, value in values.items():
+                    if key not in known:
+                        raise KeyError(f"unknown config key '{sid}.{key}'")
+                    if known[key].type == "number" and value not in ("", None):
+                        value = float(value)
+                        value = int(value) if value.is_integer() else value
+                    self._data.setdefault(sid, {})[key] = value
+        self.save()
+
+    def save(self) -> None:
+        lines = ["# AICut 配置文件。也可以在 Shotcut 菜单 AI > AI 设置 中修改。",
+                 "# 密钥留空时会读取对应的环境变量（见各项注释）。", ""]
+        with self._lock:
+            for section in SCHEMA:
+                lines.append(f"# ---- {section.title} ----")
+                if section.help:
+                    lines.append(f"# {section.help}")
+                lines.append(f"[{section.id}]")
+                for f in section.fields:
+                    comment = f.label
+                    if f.help:
+                        comment += f"：{f.help}"
+                    if f.choices:
+                        comment += "（可选：" + " / ".join(v for v, _ in f.choices) + "）"
+                    if f.env:
+                        comment += "（环境变量：" + " / ".join(f.env) + "）"
+                    lines.append(f"# {comment}")
+                    value = self._data.get(section.id, {}).get(f.key)
+                    if value is None:
+                        value = "" if f.type == "secret" else f.default
+                    lines.append(f"{f.key} = {_toml_value(value)}")
+                lines.append("")
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text("\n".join(lines), encoding="utf-8")
+        os.replace(tmp, self.path)
+
+    def schema(self) -> dict[str, Any]:
+        """Schema with current values for the settings dialog; secrets are never returned."""
+        sections = []
+        for s in SCHEMA:
+            fields = []
+            for f in s.fields:
+                item: dict[str, Any] = {"key": f.key, "label": f.label, "type": f.type,
+                                        "help": f.help, "placeholder": f.placeholder}
+                if f.choices:
+                    item["choices"] = [{"value": v, "label": label} for v, label in f.choices]
+                if f.type == "secret":
+                    item["has_value"] = self.has_value(s.id, f.key)
+                else:
+                    raw = self._data.get(s.id, {}).get(f.key)
+                    item["value"] = f.default if raw is None else raw
+                fields.append(item)
+            sections.append({"id": s.id, "title": s.title, "help": s.help, "fields": fields})
+        return {"path": str(self.path), "sections": sections}
+
+
+def work_dir(cfg: Config) -> Path:
+    custom = cfg.get("tools", "work_dir")
+    base = Path(custom) if custom else Path(
+        os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "aicut" / "work"
+    base.mkdir(parents=True, exist_ok=True)
+    return base
