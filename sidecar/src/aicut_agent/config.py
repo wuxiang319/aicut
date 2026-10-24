@@ -138,7 +138,9 @@ SCHEMA: tuple[Section, ...] = (
               help="整部电影转写较慢：medium 更准，small 更快"),
         Field("bgm_gap_db", "BGM 低于人声（dB）", 17, type="number", help="SOP 目标 14~20 dB"),
         Field("visual_review", "AI 看图审查", True, type="bool",
-              help="用视觉模型逐镜核对画面与解说，对不上的句子自动改写"),
+              help="用视觉模型逐镜核对画面与解说（首/中/尾三帧 + 说话人），对不上的句子自动改写，最多 3 轮"),
+        Field("hardsub", "原片自带字幕", "auto", type="choice",
+              choices=(("auto", "自动检测并遮挡，解说字幕放在原字幕位置"), ("off", "不处理"))),
     )),
     Section("tools", "工具", fields=(
         Field("ffmpeg", "ffmpeg 路径", "", type="path", placeholder="留空 = 自动查找"),

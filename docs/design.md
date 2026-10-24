@@ -136,6 +136,24 @@
   - 测试：`smoke_chat.py`（gemini-3.7-flash：加素材+标题+截帧；拒绝删除后片段保留）；面板内实测“放素材+加标题+截帧”成功
 - 代码已提交：aicut 仓库（main）+ Shotcut fork（aicut 分支），`patches/shotcut-aicut.patch` 为 fork 补丁备份
 
+- 一键解说（`sidecar/aicut_agent/commentary/`，AI 菜单“一键生成解说”对话框）：转写 → 场景 → 大纲/四幕 →
+  Scene-First 写稿 → 台词对齐 → 原声复核 → 配音 → 看图审查 → 时间线（`timeline.place_clips` 批量放片）
+  - 质量检查（对照两个 SOP 补上的）：原片自带字幕检测并遮挡（`hardsub.py`，速度约 8 秒）；三帧看图审查 +
+    说话人核对，最多 3 轮；落后画面 3 秒以上的句子重新对齐；镜头切点检测防闪帧（ffmpeg scene，15 分钟片约 26 秒，
+    有缓存）；原声片段 Whisper 复听 + 句子补全（`checks.py`）
+  - 遥控接口新增 `timeline.add_filter / remove_filter`（轨道或片段滤镜，不进撤销）
+- 稳定性修复：
+  - 批量放片后 Shotcut 崩溃（avcodec / libwinpthread 访问冲突、FFmpeg `Assertion fctx->async_lock failed`）。
+    用带符号的 MLT（`scripts/build-mlt-debug.ps1` + `debug-shotcut.ps1 -MltDebug`）定位：每个 avformat producer
+    创建时都会放进全局 LRU 缓存 “producer_avformat”（Shotcut 设为线程数 + 2×轨道数，约 20）。一次放几十个片段会把
+    正在显示的 producer 挤出缓存；之后消费者再取它时缓存未命中，MLT 7.42 会复用旧缓存项装新数据，视频窗口/示波器
+    手里的旧帧释放时减错引用，把仍在使用的解码器提前释放。处理：遥控接口的批量操作期间暂停预览，并把缓存临时调到
+    上限 200，结束后恢复（`remoteapi.cpp` 的 `ConsumerPause`）。MLT 本身的缺陷没有修，Shotcut 原版在
+    “一次添加很多文件”时理论上也可能触发
+  - 遥控请求改为排队、一次一个、只在顶层事件循环执行；有模态对话框时等待（之前在“恢复自动保存”对话框里
+    重入执行 `project.new` 会死锁）
+  - 客户端连接时重读连接文件并用 `system.ping` 验证，刚启动时偶发的拒绝连接/旧 token 会自动重试
+
 已知限制：
 - AI 助手的回复不是流式输出（整段返回）；长任务（字幕、导出）期间只显示状态
 - AI 菜单里的对话框已编译、菜单已出现在菜单栏，但没有用鼠标逐个点过；后台 HTTP 路径已由 `smoke_ai.py` 验证

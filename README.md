@@ -14,6 +14,7 @@
 | AI 助手（对话剪辑） | 右侧面板，用中文下指令，大模型调用剪辑工具直接改工程；删除/覆盖前会弹窗确认 |
 | AI 字幕（语音识别） | 导出时间线音频 → 本地 GPU Whisper 或 API 识别 → 新字幕轨，可显示在画面上 |
 | AI 配音（文本转语音） | 文案逐句合成（Azure / Edge / OpenAI 兼容）→ 空闲音频轨 + 配音字幕 |
+| 一键生成解说（电影/剧集） | 选原片、时长、配乐、开场白/结束语基调 → 生成可编辑的解说工程（见下） |
 | 快速导出 MP4 | H.264 + AAC，进度在 Jobs 面板 |
 | AI 设置 | 大模型、语音识别、配音、字幕样式、工具路径 |
 | 测试 AI 服务连接 | 逐项检查 Shotcut 接口、ffmpeg、本地 Whisper、大模型、Azure、Edge |
@@ -57,7 +58,26 @@ uv run python tests\smoke_mcp.py
 uv run python tests\smoke_ai.py
 uv run python tests\smoke_voices.py
 uv run python tests\smoke_chat.py    # 调用配置的大模型
+uv run python tests\smoke_commentary.py <原片> recap 3   # 一键解说全流程（替换当前工程）
+tests\stress_commentary.cmd <原片> 10 2                   # 搭时间线的稳定性压测
 ```
+
+排查崩溃：`scripts\debug-shotcut.ps1`（在 gdb 下运行，崩溃时把所有线程的调用栈写到
+`%TEMP%\aicut-gdb.txt`）；加 `-MltDebug` 使用 `scripts\build-mlt-debug.ps1` 编出的带符号 MLT。
+
+## 一键生成解说
+
+按 OpenMontage 的电影深度解说 / 剧集解说 SOP 自动做，结果是普通工程：“画面”（静音）、“解说”、
+“原声”、“配乐”四条轨 + “解说字幕”，存在原片旁边的 `<片名>.aicut解说\` 目录（还有转写、场景、大纲、
+`report.json` 审查报告）。流程里的自动检查：
+
+- 每句解说绑定一句真实台词（Scene-First），落后画面 3 秒以上的句子重新对齐或删掉
+- 原声插句：切出来的片段用 Whisper 重新识别，话没说完就延长到说完（最多 1.5 秒），否则不用
+- 镜头切点检测：画面片段首尾 0.25 秒内有硬切就整体挪开（≤0.6 秒），避免闪一两帧别的镜头
+- AI 看图审查：每句看首/中/尾三帧，“X 说”的句子核对说话人，对不上的改写后重审，最多 3 轮
+- 原片自带字幕：自动检测位置，用“画面”轨上的“裁剪：矩形”滤镜遮住，解说字幕放在原字幕的位置
+
+没有通过的项目写在完成提示和 `report.json` 里，可以在时间线上直接改。
 
 ## AI 助手怎么用
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from bisect import bisect_left
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -60,13 +61,26 @@ def build_tokens(segments: list[dict[str, Any]]) -> list[Token]:
 
 
 def build_scenes(segments: list[dict[str, Any]], tokens: list[Token], gap: float = 12.0,
-                 max_len: float = 150.0, cutoff: float | None = None) -> list[Scene]:
+                 max_len: float = 120.0, cutoff: float | None = None, cuts: list[float] | None = None,
+                 soft_len: float = 45.0, soft_gap: float = 1.5) -> list[Scene]:
+    """Dialogue blocks. Hard split at silences > gap or blocks longer than max_len. Once a
+    block is soft_len long, also split where the dialogue pauses (>= soft_gap) across a
+    picture cut, or (no cut list) pauses for 3 s; keeps scenes small enough to anchor well."""
     scenes: list[Scene] = []
     cur: Scene | None = None
+
+    def cut_between(a: float, b: float) -> bool:
+        if cuts is None:
+            return b - a >= 3.0
+        k = bisect_left(cuts, a)
+        return k < len(cuts) and cuts[k] <= b + 0.2
+
     for si, seg in enumerate(segments):
         if cutoff is not None and seg["start"] >= cutoff:
             break
-        if cur is None or seg["start"] - cur.end > gap or seg["end"] - cur.start > max_len:
+        soft = (cur is not None and seg["start"] - cur.start >= soft_len and seg["start"] - cur.end >= soft_gap
+                and cut_between(cur.end, seg["start"]))
+        if cur is None or seg["start"] - cur.end > gap or seg["end"] - cur.start > max_len or soft:
             cur = Scene(id=f"S{len(scenes) + 1:03d}", start=seg["start"], end=seg["end"])
             scenes.append(cur)
         cur.segs.append(si)

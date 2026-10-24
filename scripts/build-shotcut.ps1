@@ -53,8 +53,18 @@ if (-not (Test-Path (Join-Path $Build 'build.ninja'))) {
 & cmake --build $Build --parallel $Jobs
 if ($LASTEXITCODE -ne 0) { throw "Build failed ($LASTEXITCODE)" }
 
-& cmake --install $Build
-if ($LASTEXITCODE -ne 0) { throw "Install failed ($LASTEXITCODE)" }
+# Right after Shotcut exits (or crashes) Windows Error Reporting can still hold
+# shotcut.exe for a few seconds, which makes the install fail with "Permission denied".
+if (Get-Process shotcut -ErrorAction SilentlyContinue) {
+    throw "Shotcut is running; close it before installing (or build only with: cmake --build $Build)"
+}
+for ($try = 1; ; $try++) {
+    & cmake --install $Build
+    if ($LASTEXITCODE -eq 0) { break }
+    if ($try -ge 5) { throw "Install failed ($LASTEXITCODE)" }
+    Write-Host "Install failed, retrying in 3 s (file still locked?)"
+    Start-Sleep 3
+}
 
 # CuteLogger is built as a shared library but not installed by upstream CMake.
 Copy-Item (Join-Path $Build 'CuteLogger\libCuteLogger.dll') $Dist -Force

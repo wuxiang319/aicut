@@ -64,6 +64,60 @@ async def loudness(cfg: Config, path: Path, start: float = 0.0, dur: float | Non
     return None if value < -60 else value
 
 
+async def _pipe(cfg: Config, args: list[str]) -> bytes | None:
+    exe, env = find_ffmpeg(cfg)
+    proc = await asyncio.create_subprocess_exec(exe, *args, stdout=asyncio.subprocess.PIPE,
+                                                stderr=asyncio.subprocess.DEVNULL, env=env,
+                                                creationflags=NO_WINDOW)
+    try:
+        data, _ = await proc.communicate()
+    except asyncio.CancelledError:
+        proc.kill()
+        raise
+    return data if proc.returncode == 0 and data else None
+
+
+async def gray_frame(cfg: Config, path: Path, at: float, width: int, height: int) -> bytes | None:
+    """One frame as 8-bit luma, exactly width*height bytes (row-major)."""
+    data = await _pipe(cfg, ["-hide_banner", "-loglevel", "error", "-ss", f"{max(0.0, at):.3f}", "-i", str(path),
+                             "-frames:v", "1", "-vf", f"scale={width}:{height}", "-pix_fmt", "gray",
+                             "-f", "rawvideo", "-"])
+    return data if data and len(data) == width * height else None
+
+
+async def strip_jpeg(cfg: Config, path: Path, times: list[float], width: int = 256) -> str | None:
+    """Frames at several times side by side (left to right) as one JPEG data: URL."""
+    args = ["-hide_banner", "-loglevel", "error"]
+    for t in times:
+        args += ["-ss", f"{max(0.0, t):.3f}", "-i", str(path)]
+    chains = "".join(f"[{i}:v]scale={width}:-2,setsar=1[v{i}];" for i in range(len(times)))
+    stack = "".join(f"[v{i}]" for i in range(len(times))) + f"hstack=inputs={len(times)}"
+    args += ["-filter_complex", chains + stack, "-frames:v", "1", "-q:v", "6",
+             "-f", "image2pipe", "-vcodec", "mjpeg", "-"]
+    data = await _pipe(cfg, args)
+    return "data:image/jpeg;base64," + base64.b64encode(data).decode() if data else None
+
+
+async def shot_cuts(cfg: Config, path: Path, threshold: float = 0.28) -> list[float]:
+    """Hard cuts (seconds of the first frame of each new shot), via ffmpeg scene scoring."""
+    exe, env = find_ffmpeg(cfg)
+    args = ["-hide_banner", "-nostats", "-threads", "0", "-i", str(path), "-an", "-sn",
+            "-vf", f"scale=160:90,select='gt(scene\\,{threshold})',showinfo", "-f", "null", "-"]
+    rc, _, err = await _run(exe, args, env)
+    if rc != 0:
+        raise RuntimeError(f"镜头切点检测失败：{err.strip()[-300:]}")
+    return [float(m) for m in re.findall(r"pts_time:\s*([0-9.]+)", err)]
+
+
+async def extract_wav(cfg: Config, path: Path, start: float, dur: float, out: Path, rate: int = 16000) -> bool:
+    """Mono 16-bit PCM section of a file's audio."""
+    exe, env = find_ffmpeg(cfg)
+    rc, _, _ = await _run(exe, ["-hide_banner", "-loglevel", "error", "-y", "-ss", f"{max(0.0, start):.3f}",
+                                "-t", f"{dur:.3f}", "-i", str(path), "-vn", "-ac", "1", "-ar", str(rate),
+                                "-c:a", "pcm_s16le", str(out)], env)
+    return rc == 0 and out.exists()
+
+
 async def frame_jpeg(cfg: Config, path: Path, at: float, width: int = 448) -> str | None:
     """Grabs one frame as a data: URL (JPEG)."""
     exe, env = find_ffmpeg(cfg)

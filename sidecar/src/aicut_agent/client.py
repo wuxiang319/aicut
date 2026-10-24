@@ -50,6 +50,7 @@ class ShotcutClient:
     def __init__(self, url: str | None = None, token: str | None = None, timeout: float = 120.0):
         self._url = url
         self._token = token
+        self._explicit = url is not None and token is not None
         self._timeout = timeout
         self._ws: websockets.ClientConnection | None = None
         self._ids = itertools.count(1)
@@ -58,17 +59,32 @@ class ShotcutClient:
         self.events: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=1000)
 
     async def connect(self) -> "ShotcutClient":
-        if self._url is None or self._token is None:
-            info = load_connection_info()
-            self._url = self._url or info["url"]
-            self._token = self._token or info["token"]
-        self._ws = await websockets.connect(
-            f"{self._url}?token={self._token}",
-            max_size=64 * 1024 * 1024,
-            open_timeout=10,
-        )
-        self._reader = asyncio.create_task(self._read_loop())
-        return self
+        explicit = self._explicit
+        # Right after AICut (re)starts the connection file can briefly describe the previous
+        # instance (refused connection, or "invalid token" right after the handshake). Each
+        # attempt re-reads the file and proves the connection with system.ping.
+        last: Exception | None = None
+        for attempt in range(6):
+            try:
+                if not explicit:
+                    info = load_connection_info()
+                    self._url, self._token = info["url"], info["token"]
+                self._ws = await websockets.connect(
+                    f"{self._url}?token={self._token}",
+                    max_size=64 * 1024 * 1024,
+                    open_timeout=10,
+                    proxy=None,  # never route the local control socket through a system proxy
+                )
+                self._reader = asyncio.create_task(self._read_loop())
+                await asyncio.wait_for(self._call("system.ping", {}), 10)
+                return self
+            except (OSError, ShotcutError, websockets.exceptions.WebSocketException) as e:
+                last = e
+                await self.close()
+                if explicit and not isinstance(e, OSError):
+                    raise
+                await asyncio.sleep(0.5 * (attempt + 1))
+        raise ShotcutError(-1, f"cannot connect to AICut: {last}")
 
     async def close(self) -> None:
         if self._reader:
@@ -113,8 +129,11 @@ class ShotcutClient:
         """Call a remote method. Keyword args are merged into ``params``."""
         if not self.connected:
             await self.connect()
-        assert self._ws is not None
-        params = {**(params or {}), **kwargs}
+        return await self._call(method, {**(params or {}), **kwargs})
+
+    async def _call(self, method: str, params: dict[str, Any]) -> Any:
+        if self._ws is None:
+            raise ShotcutError(-1, "not connected to Shotcut")
         req_id = next(self._ids)
         fut = asyncio.get_running_loop().create_future()
         self._pending[req_id] = fut

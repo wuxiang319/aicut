@@ -139,6 +139,17 @@ async def main() -> int:
         rem = await sc.call("timeline.remove", uuid=img["uuid"])
         check("ripple remove image", rem["ripple"] is True)
 
+        vt = main_video(state)
+        added = await sc.call("timeline.add_filter", track=vt, service="qtcrop", name="cropRectangle",
+                              properties={"rect": "0 0 1280 600 1", "color": "#ff000000"})
+        st = await sc.call("timeline.state", blanks=False, verbose=False)
+        names = [f["name"] for f in st["tracks"][vt].get("filters", [])]
+        check("track filter added", "cropRectangle" in names, str(added["filters"]))
+        idx = next(f["index"] for f in added["filters"] if f["name"] == "cropRectangle")
+        removed = await sc.call("timeline.remove_filter", track=vt, index=idx)
+        check("track filter removed", all(f["name"] != "cropRectangle" for f in removed["filters"]),
+              str(removed["filters"]))
+
         try:
             await sc.call("timeline.split", uuid=b["uuid"], position=0)
             check("invalid split reports error", False)

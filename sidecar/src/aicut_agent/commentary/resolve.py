@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from typing import Any
@@ -58,6 +59,23 @@ def find_anchor(anchor_text: str, tokens: list[Token], segments: list[dict[str, 
             last = tokens[j - 1]
             return Match(tokens[i].start, last.end, i, j, score, float(segments[last.seg]["end"]))
     return None
+
+
+def find_anchor_between(anchor_text: str, tokens: list[Token], segments: list[dict[str, Any]],
+                        t_lo: float, t_hi: float, min_score: float = 0.8) -> Match | None:
+    """Like find_anchor, but only accepts dialogue that starts inside [t_lo, t_hi]."""
+    anchor = tokenize(anchor_text)
+    if len(anchor) < 2:
+        return None
+    starts = [t.start for t in tokens]
+    lo = bisect_left(starts, t_lo)
+    hi = bisect_right(starts, t_hi) + len(anchor)
+    score, i = _best_in(tokens, lo, hi, anchor)
+    if i < 0 or score < min_score or tokens[i].start > t_hi:
+        return None
+    j = i + len(anchor)
+    last = tokens[j - 1]
+    return Match(tokens[i].start, last.end, i, j, score, float(segments[last.seg]["end"]))
 
 
 def sentence_end(tokens: list[Token], segments: list[dict[str, Any]], m: Match,

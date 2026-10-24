@@ -209,31 +209,82 @@ class Writer:
                 continue
         return out
 
-    async def review_frames(self, batch: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """batch: [{id, text, dialogue, image (data url)}] -> [{id, verdict, seen}]"""
+    async def review_frames(self, batch: list[dict[str, Any]], cast: str = "") -> list[dict[str, Any]]:
+        """batch: [{id, text, dialogue, image (data url of first|middle|last frames), speaker?}]
+        -> [{id, verdict, issue, seen, speaker_ok?}]"""
         content: list[dict[str, Any]] = [{"type": "text", "text": (
-            "你在审查影视解说的声画是否对得上。每个镜头给出：解说词、该时刻原片的台词、以及该镜头中间的一帧画面。\n"
-            "判断画面是否支撑这句解说：主体/场景/动作对得上为 ok；画面是黑场、片头字幕、职员表、水印挡画面、"
-            "明显是别的场景、或解说写的说话人不在画面里为 mismatch。拿不准时，只要画面与台词情境一致就判 ok。\n"
-            "seen 用 12~40 字写你在画面里看到的：谁、在哪、在做什么、景别。只输出 JSON："
-            '{"results": [{"id": "u_001", "verdict": "ok", "seen": "…"}]}')}]
+            "你在审查影视解说的声画是否对得上。每个镜头给出：解说词、该时刻原片的台词，以及一张图——"
+            "图里从左到右是这个镜头的首帧、中间帧、尾帧。\n"
+            "逐个镜头判断，三帧都要看：\n"
+            "1. 画面是否支撑这句解说：主体、场景、动作对得上为 ok。\n"
+            "2. 尾帧是否已经切到另一场戏（地点、人物完全换了，不是同一场戏里的正反打/换景别）。切走了判 mismatch，issue=scene_jump。\n"
+            "3. 黑场、片头字幕、职员表、水印/二维码挡住画面，判 mismatch，issue=blank。\n"
+            "4. 标了“核对说话人：X”的镜头：看三帧里正在说话（嘴在动、正面对着对方说）的人是不是 X。"
+            "speaker_ok 写 yes / no / unclear；不是 yes 就判 mismatch，issue=speaker。\n"
+            "其余对不上的，issue=content。拿不准内容时，只要画面与台词情境一致就判 ok。\n"
+            "seen 用 12~40 字写你在三帧里看到的：谁、在哪、在做什么、景别；不要抄解说和台词。\n"
+            + (f"人物表（帮助认人）：{cast}\n" if cast else "") +
+            '只输出 JSON：{"results": [{"id": "u_001", "verdict": "ok", "issue": "", "seen": "…", "speaker_ok": "yes"}]}')}]
         for b in batch:
-            content.append({"type": "text", "text": f"镜头 {b['id']}｜解说：{b['text']}｜台词：{b.get('dialogue') or '（无）'}"})
+            line = f"镜头 {b['id']}｜解说：{b['text']}｜台词：{b.get('dialogue') or '（无）'}"
+            if b.get("speaker"):
+                line += f"｜核对说话人：{b['speaker']}"
+            content.append({"type": "text", "text": line})
             content.append({"type": "image_url", "image_url": {"url": b["image"]}})
         data = await self.ask_json("你是严谨的影视剪辑审片员。只输出 JSON。", content, vision=True)
         return (data.get("results") if isinstance(data, dict) else data) or []
 
     async def rewrite_mismatches(self, items: list[dict[str, Any]]) -> dict[str, str]:
+        """items: [{id, text, seen, dialogue, issue}] -> {id: new text}"""
         if not items:
             return {}
-        lines = "\n".join(f"{it['id']} | 原解说「{it['text']}」| 画面上看到：{it['seen']} | 该时刻台词：{it.get('dialogue') or '（无）'}"
-                          for it in items)
-        user = f"""下面这些解说句和画面对不上。请按“画面上看到的内容 + 该时刻的台词”重写每一句，让它描述此刻画面正在发生的事，
-同时尽量保留它在故事里的作用（推进剧情/铺垫/反应）。12~28 字，不写画面和台词里没有的具体事实。
+        how = {
+            "speaker": "画面里看不出（或不是）解说写的那个人在说话：改成不指名说话人的中性句（如“两人摊牌：……”“话说到这儿，……”），内容不变",
+            "scene_jump": "画面在这句念完前就切到了下一场戏：把这句写短（不超过 {n} 字），只讲当前这场戏",
+            "blank": "画面是黑场/字幕/被遮挡：只写台词里的信息，写短（不超过 {n} 字）",
+            "content": "按“画面上看到的内容 + 该时刻的台词”重写，描述此刻画面正在发生的事",
+        }
+        rows = []
+        for it in items:
+            n = max(10, int(len(it["text"]) * 0.7))
+            rule = how.get(it.get("issue") or "content", how["content"]).format(n=n)
+            rows.append(f"{it['id']} | 原解说「{it['text']}」| 问题：{rule} | 画面上看到：{it.get('seen', '')} | "
+                        f"该时刻台词：{it.get('dialogue') or '（无）'}")
+        user = f"""下面这些解说句和画面对不上。按每句标注的问题改写，同时尽量保留它在故事里的作用（推进剧情/铺垫/反应）。
+12~28 字，口语化，不写画面和台词里没有的具体事实，不要以“他/她说”开头。
 
-{lines}
+{chr(10).join(rows)}
 
 输出 JSON：{{"rewrites": [{{"id": "u_001", "text": "新解说"}}]}}"""
         data = await self.ask_json("你是影视解说编辑。只输出 JSON。", user)
         return {r["id"]: r["text"] for r in ((data.get("rewrites") if isinstance(data, dict) else data) or [])
                 if isinstance(r, dict) and r.get("id") and r.get("text")}
+
+    async def repair_shifts(self, items: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+        """items: [{id, text, anchor, anchor_time, picture_time, prev, dialogue (timed lines)}]
+        -> {id: {"anchor", "text"} | {"drop": True}}"""
+        if not items:
+            return {}
+        blocks = []
+        for it in items:
+            blocks.append(f"""### {it['id']}
+原解说：「{it['text']}」
+它绑定的台词：「{it['anchor']}」（原片 {it['anchor_time']}）
+上一句解说：「{it.get('prev') or '（无）'}」
+画面此刻已经播到原片 {it['picture_time']}，可选的台词（只能从这里逐字复制 anchor）：
+{it['dialogue']}""")
+        user = f"""解说的画面时间只能往前走。下面这些解说句绑定的台词，比画面此刻播到的位置早了 3 秒以上，
+直接用会让解说讲的内容和画面错开。请逐句处理：
+- 如果这句的内容在“可选的台词”里能找到对应：从里面**逐字复制**一段连续台词做新的 anchor（英文 ≥4 词，中文 ≥6 字），
+  必要时把解说改得和这句台词一致（12~28 字，保留它在故事里的作用）。
+- 如果这句讲的事已经过去了、或和上一句重复：写 "drop": true，删掉它。
+
+{chr(10).join(blocks)}
+
+输出 JSON：{{"fixes": [{{"id": "u_001", "anchor": "逐字台词", "text": "解说"}}, {{"id": "u_002", "drop": true}}]}}"""
+        data = await self.ask_json("你是影视解说编辑，负责把解说和原片画面对齐。只输出 JSON。", user)
+        out: dict[str, dict[str, Any]] = {}
+        for f in (data.get("fixes") if isinstance(data, dict) else data) or []:
+            if isinstance(f, dict) and f.get("id"):
+                out[str(f["id"])] = f
+        return out
