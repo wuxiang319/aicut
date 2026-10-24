@@ -135,7 +135,7 @@ class Writer:
 
     async def act_lines(self, act: dict[str, Any], scenes_text: str, dossier: dict[str, Any],
                         s: dict[str, Any], is_first: bool, is_last: bool,
-                        prev_tail: list[str]) -> list[dict[str, Any]]:
+                        prev_tail: list[str], has_recap: bool = False) -> list[dict[str, Any]]:
         kind = "电影深度解说" if s["kind"] == "film" else "剧集解说"
         n = int(act.get("lines") or 40)
         cast = "；".join(f"{c.get('name')}（{c.get('orig', '')}）{c.get('note', '')}"
@@ -145,7 +145,11 @@ class Writer:
         mode = ("视听拉片（essay）：叙事之外，每幕至少 2 句点评画面里字面可见/可闻的视听证据（构图、色彩、道具、声音、镜头运动、母题）。"
                 if s.get("mode") == "essay" else "剧情解说（story）：叙事密度高，围绕冲突、博弈、反转推进。")
         hook_part = ""
-        if is_first:
+        if is_first and has_recap:
+            hook_part = """
+本集开头已经有一段“前情承接”（用上一集结尾接上剧情，它就是本集的钩子），本幕**不要**再写“钩子”章节，也不要闪前。
+第一句直接从本集开场讲起，一句话交代处境，然后尽快推进到第一个冲突；严格按时间顺序。"""
+        elif is_first:
             hk = dossier.get("hook") or {}
             hook_part = f"""
 本幕最前面先写“钩子”章节（chapter 写“钩子”）：第 1 句就是钩子，≤14 字，用全片最强的一拍：场景 {hk.get('scene')}，anchor “{hk.get('anchor')}”，参考钩子文案“{hk.get('text')}”。
@@ -259,6 +263,77 @@ class Writer:
         data = await self.ask_json("你是影视解说编辑。只输出 JSON。", user)
         return {r["id"]: r["text"] for r in ((data.get("rewrites") if isinstance(data, dict) else data) or [])
                 if isinstance(r, dict) and r.get("id") and r.get("text")}
+
+    async def recap_lines(self, prev_scenes_text: str, current_scenes_text: str, dossier: dict[str, Any],
+                          n_lines: int, s: dict[str, Any]) -> list[dict[str, Any]]:
+        """前情承接 for a non-first episode: n_lines from the previous episode's ending + one
+        bridge line into this episode. Lines carry "source": "prev" | "current"."""
+        cast = "；".join(f"{c.get('name')}（{c.get('orig', '')}）" for c in dossier.get("characters", [])[:16]
+                        if isinstance(c, dict))
+        user = f"""这是剧集解说的“前情承接”：本集解说的开头，用上一集结尾最揪心的一两个瞬间把观众拉回剧情，同时它就是本集的钩子。
+写 {n_lines} 句取自上一集结尾的解说 + 最后 1 句转折桥句，结构：
+1. 定格：第 1 句 ≤ 14 字，直接说上一集结尾最强的一拍（悬念/冲突/情绪最重的那一刻），不要“上集说到”“上回书说到”。
+2. 余波（可选）：这一刻意味着什么、人物此刻的处境。
+3. 桥句（最后 1 句，"source": "current"）：切入本集，如“而这一集，……”，只指向本集要发生什么类型的事，不剧透。
+规则：只讲上一集结尾的 1~2 个关键事件，不复述整集；事实只能来自给出的台词；人名统一用：{cast}。
+每句绑定一句台词 anchor，从对应的台词里**逐字复制**（英文 ≥4 词，中文 ≥6 字）：前面几句用“上一集结尾”的场景（P 开头），
+桥句用“本集开头”的场景（S 开头）。每句 12~28 字（第 1 句 ≤ 14 字）。
+{('用户对开场白的要求：' + s['hook_note']) if s.get('hook_note') else ''}
+
+上一集结尾的台词：
+{prev_scenes_text}
+
+本集开头的台词：
+{current_scenes_text}
+
+输出 JSON：{{"lines": [
+  {{"source": "prev", "scene": "P003", "anchor": "逐字台词", "text": "解说"}},
+  {{"source": "current", "scene": "S001", "anchor": "逐字台词", "text": "而这一集，……"}}
+]}}"""
+        data = await self.ask_json("你是资深的中文剧集解说编剧。只输出 JSON。", user)
+        lines = data.get("lines") if isinstance(data, dict) else data
+        return [ln for ln in (lines or []) if isinstance(ln, dict) and ln.get("anchor") and ln.get("text")]
+
+    async def rewrite_dialogue(self, items: list[dict[str, Any]]) -> dict[str, str]:
+        """items: [{id, text, prev, next, reason}] -> {id: new text}; removes "X说" chains."""
+        if not items:
+            return {}
+        why = {"bare_pronoun": "以“他/她 + 说/问”开头", "chain": "和上一句连着都是“谁说/谁问”",
+               "ratio": "全片“谁说/谁问”的句子太多"}
+        rows = "\n".join(f"{it['id']} | 上一句「{it.get('prev') or '（无）'}」| 原句「{it['text']}」| 下一句「{it.get('next') or '（无）'}」"
+                         f"| 问题：{why.get(it.get('reason'), it.get('reason'))}" for it in items)
+        user = f"""下面这些解说句的问题是“谁说/谁问”的写法太多，观众分不清是谁在说话。请逐句改写成“内容先行”或“动作先行”的句子，
+信息不变、长度相近（12~28 字），不要再用“X说/问/答/告诉/坦白……”这类说话动词引出，也不要以“他/她”开头。
+例：“卡尔森说他要去投诉。”→“卡尔森转身要走：他得回去准备一份投诉。”；“她问他为什么撒谎。”→“撒谎的理由，成了她最想知道的事。”
+
+{rows}
+
+输出 JSON：{{"rewrites": [{{"id": "u_001", "text": "新解说"}}]}}"""
+        data = await self.ask_json("你是影视解说编辑。只输出 JSON。", user)
+        return {r["id"]: r["text"] for r in ((data.get("rewrites") if isinstance(data, dict) else data) or [])
+                if isinstance(r, dict) and r.get("id") and r.get("text")}
+
+    async def fix_pronunciation(self, items: list[dict[str, Any]]) -> dict[str, str]:
+        """items: [{id, text, heard, why}] from the narration read-back. Returns rewrites only
+        for lines the TTS really read wrong."""
+        if not items:
+            return {}
+        rows = "\n".join(f"{it['id']} | 解说文字「{it['text']}」| 语音识别听到「{it['heard']}」| 提示：{','.join(it.get('why', []))}"
+                         for it in items)
+        user = f"""下面是解说配音的回听结果：把合成好的配音再用语音识别听一遍，和原文对比。
+语音识别本身会出错（同音字、繁体字、标点、人名的不同写法），这些**不算**读错，不要改。
+只有配音确实读错了才改写：数字或单位读错、外文/字母读法不对、多音字读错、漏读或多读了字、人名读成了别的音。
+改写成“应当怎么读”的写法：数字写成汉字读法（“72小时”→“七十二小时”），外文名写成中文译名，避开多音字（换个说法），意思不变。
+
+{rows}
+
+输出 JSON：{{"fixes": [{{"id": "u_001", "misread": true, "text": "改写后的解说"}}, {{"id": "u_002", "misread": false}}]}}"""
+        data = await self.ask_json("你是中文配音校对。只输出 JSON。", user)
+        out = {}
+        for f in (data.get("fixes") if isinstance(data, dict) else data) or []:
+            if isinstance(f, dict) and f.get("id") and f.get("misread") and f.get("text"):
+                out[str(f["id"])] = str(f["text"]).strip()
+        return out
 
     async def repair_shifts(self, items: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
         """items: [{id, text, anchor, anchor_time, picture_time, prev, dialogue (timed lines)}]

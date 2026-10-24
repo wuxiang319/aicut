@@ -8,9 +8,24 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+from aicut_agent.commentary import checks
 from aicut_agent.commentary.checks import verify_quotes
 from aicut_agent.commentary.scenes import build_tokens
 from aicut_agent.config import Config
+
+_finish_end = checks.finish_end
+
+
+def _traced(words, end, limit):
+    """--words: print what Whisper heard for every clip (debugging cut_off verdicts)"""
+    r = _finish_end(words, end, limit)
+    print(f"  end={end:.2f} limit={limit:.2f} -> {r}  " + " ".join(f"{s:.2f}-{e:.2f}:{t}" for s, e, t in words))
+    return r
+
+
+if "--words" in sys.argv:
+    sys.argv.remove("--words")
+    checks.finish_end = _traced
 
 
 async def main():

@@ -69,6 +69,15 @@ for ($try = 1; ; $try++) {
 # CuteLogger is built as a shared library but not installed by upstream CMake.
 Copy-Item (Join-Path $Build 'CuteLogger\libCuteLogger.dll') $Dist -Force
 
+# Patched MLT core library (patches\mlt-*.patch; built by scripts\build-mlt-debug.ps1).
+# Next to shotcut.exe it is loaded instead of MSYS2's copy, also by the MLT modules.
+$Mlt = Join-Path $Root 'build\mlt-dbg\out\libmlt-7.dll'
+if (Test-Path $Mlt) {
+    Copy-Item $Mlt $Dist -Force
+} else {
+    Write-Warning "patched libmlt-7.dll not found: run scripts\build-mlt-debug.ps1 (bulk timeline edits can crash without it)"
+}
+
 # On Windows Shotcut loads UI translations from <exe dir>\share\translations,
 # but upstream only installs them for Linux. Needed for the Chinese UI.
 $Tr = Join-Path $Dist 'share\translations'

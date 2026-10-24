@@ -19,8 +19,11 @@ from ..config import Config
 from ..subtitles import segments_to_cues, to_srt
 from ..tasks import TaskContext
 from . import bgm as bgm_lib
+from . import dialogue as dialogue_lib
+from . import episode as episode_lib
 from . import hardsub as hardsub_lib
-from .checks import snap_window, speaker_claim, verify_quotes
+from . import mix as mix_lib
+from .checks import narration_asr, snap_window, speaker_claim, verify_quotes
 from .media import loudness, probe, shot_cuts, strip_jpeg
 from .resolve import find_anchor, find_anchor_between, sentence_end
 from .scenes import build_scenes, build_tokens, hms, scene_text
@@ -50,6 +53,8 @@ class Unit:
     audio_dur: float = 0.0
     shift: float = 0.0
     review: dict[str, Any] = field(default_factory=dict)
+    source: str = ""             # picture from another file (previous episode); "" = this source
+    asr: dict[str, Any] = field(default_factory=dict)
 
 
 def _settings(p: dict[str, Any], cfg: Config) -> dict[str, Any]:
@@ -81,6 +86,10 @@ def _settings(p: dict[str, Any], cfg: Config) -> dict[str, Any]:
         "visual_review": bool(p.get("visual_review", cfg.get("commentary", "visual_review"))),
         "hardsub": p.get("hardsub") or cfg.get("commentary", "hardsub") or "auto",
         "hardsub_band": p.get("hardsub_band"),  # optional manual [y0, y1] as fractions of the height
+        "prev_source": (p.get("prev_source") or "").strip() if kind == "recap" else "",
+        "excluded": episode_lib.parse_ranges(p.get("excluded")),
+        "asr_check": bool(p.get("asr_check", cfg.get("commentary", "asr_check"))),
+        "markers": bool(p.get("markers", True)),
         "force": bool(p.get("force", False)),
     }
 
@@ -165,20 +174,37 @@ def _dialogue_at(segments: list[dict[str, Any]], a: float, b: float) -> str:
     return " / ".join(s["text"].strip() for s in segments if s["end"] > a and s["start"] < b)[:200]
 
 
-def _assign_windows(units: list[Unit], start: float, cutoff: float, cuts: list[float] | None = None) -> int:
+def _assign_windows(units: list[Unit], start: float, cutoff: float, cuts: list[float] | None = None,
+                    excluded: list[tuple[float, float]] | None = None,
+                    prev: "episode_lib.PrevEpisode | None" = None) -> int:
     """Source windows: narration plays over the anchor's moment; time only moves forward.
     Narration windows are nudged (<= 0.6 s) off hard cuts so no clip starts or ends with a
-    few frames of another shot; quotes are never moved. Returns how many were nudged."""
+    few frames of another shot, and moved past excluded ranges; quotes are never moved.
+    Lines on the previous episode (前情承接) use that file's own clock, cuts and cutoff.
+    Returns how many windows were nudged off a cut."""
     cursor = start
+    prev_cursor = 0.0
     snapped = 0
     for u in units:
         u.shift = 0.0
+        if u.kind == "narr" and u.source and prev is not None:
+            length = u.audio_dur + GAP
+            t0 = max(prev_cursor, u.match_start - 0.25)
+            if t0 + length > prev.cutoff - 0.3:
+                t0 = max(0.0, prev.cutoff - 0.3 - length)
+            s0 = snap_window(prev.cuts, t0, length, max(0.0, prev_cursor - 0.05), prev.cutoff - 0.3)
+            snapped += s0 != t0
+            u.src_in, u.src_out = s0, s0 + length
+            prev_cursor = max(prev_cursor, u.src_out)
+            continue
         if u.kind == "narr":
             length = u.audio_dur + GAP
             t0 = max(start, u.match_start - 0.25)
             if u.role != "hook" and t0 < cursor - 0.05:
                 u.shift = cursor - t0
                 t0 = cursor
+            if excluded:
+                t0 = episode_lib.skip_excluded(t0, length, excluded)
             if t0 + length > cutoff - 0.5:
                 t0 = max(start, cutoff - 0.5 - length)
             if cuts:
@@ -236,6 +262,73 @@ def _gate_quotes(units: list[Unit], segments: list[dict[str, Any]], max_quotes: 
     return kept, notes
 
 
+MARKER_PREFIX = "AI审查"
+MARKER_COLORS = {"画面": "#e53935", "读音": "#fb8c00", "时间": "#fdd835", "对白": "#8e24aa", "配乐": "#1e88e5"}
+
+
+def _review_markers(layout: list[tuple[Unit, int, int]], fps: float, report: dict[str, Any],
+                    s: dict[str, Any], names: list[str]) -> list[dict[str, Any]]:
+    """Markers (frames) for what the checks left unresolved, one per problem."""
+    def mark(kind: str, start: int, end: int, detail: str) -> dict[str, Any]:
+        return {"start": start, "end": max(start, end - 1), "color": MARKER_COLORS[kind],
+                "text": f"{MARKER_PREFIX}·{kind}｜{detail}"[:180]}
+
+    issue_text = {"scene_jump": "念完前画面切到了下一场戏", "speaker": "说话人对不上", "blank": "黑场/字幕/遮挡",
+                  "content": "画面和解说对不上"}
+    out = []
+    left = dialogue_lib.check([(u.id, u.text) for (u, _, _) in layout if u.kind == "narr"], names)["issues"]
+    for (u, p, length) in layout:
+        if u.review.get("verdict") == "mismatch":
+            out.append(mark("画面", p, p + length, f"{u.id} {issue_text.get(u.review.get('issue'), '对不上')}："
+                                                  f"{u.review.get('seen', '')} ｜ {u.text}"))
+        if u.asr.get("flagged"):
+            out.append(mark("读音", p, p + length, f"{u.id} 配音听成「{u.asr.get('heard', '')}」｜ {u.text}"))
+        if u.kind == "narr" and u.role not in ("hook", "recap") and u.shift > 3:
+            out.append(mark("时间", p, p + length, f"{u.id} 画面比台词晚 {u.shift:.0f} 秒 ｜ {u.text}"))
+        if u.id in left:
+            out.append(mark("对白", p, p + length, f"{u.id} “谁说/谁问”写法 ｜ {u.text}"))
+    for m in report.get("mix") or []:
+        if m.get("measured") and m.get("outside_share", 0) > 0.15:
+            span = [(p, length) for (u, p, length) in layout if u.act == m["act"]]
+            if span:
+                out.append(mark("配乐", span[0][0], span[-1][0] + span[-1][1],
+                                f"第{m['act']}幕 {int(m['outside_share'] * 100)}% 的时段配乐不在人声下 14~20 dB"))
+    return out
+
+
+def _extra_summary(report: dict[str, Any]) -> str:
+    """Summary lines for read-back, dialogue rules, measured mix, recap and markers."""
+    lines = []
+    a = report.get("asr") or {}
+    if a.get("checked"):
+        lines.append(f"配音回听：{a['checked']} 句，初筛可疑 {a.get('flagged', 0)} 句（多为识别成繁体或同音字），"
+                     f"大模型确认读错并重配 {a.get('misread', 0)} 句，仍可疑 {len(a.get('unresolved') or [])} 句。")
+    elif a.get("error"):
+        lines.append(f"配音回听未完成：{a['error'][:80]}")
+    d = report.get("dialogue") or {}
+    if d:
+        b = d.get("before", {})
+        line = f"对白写法：“谁说/谁问”句 {b.get('tagged', 0)} 句（{b.get('ratio', 0) * 100:.0f}%）"
+        if d.get("issues"):
+            af = d.get("after", {})
+            line += f"，改写 {d.get('rewritten', 0)} 句后 {af.get('tagged', 0)} 句（{af.get('ratio', 0) * 100:.0f}%），剩余问题 {d.get('remaining', 0)} 处"
+        lines.append(line + "。")
+    mx = [m for m in report.get("mix") or [] if m.get("measured")]
+    if mx:
+        parts = [f"第{m['act']}幕 增益 {m['gain']:+.1f} dB、中位差 {m['median_gap']:.0f} dB、越界 {int(m['outside_share'] * 100)}%"
+                 for m in mx]
+        lines.append("实测混音（配乐已整平，目标低于人声 14~20 dB）：" + "；".join(parts) + "。")
+    r = report.get("recap")
+    if r:
+        lines.append(f"前情承接：{r['from_prev']} 句取自上一集结尾" + ("，1 句桥句" if r.get("bridge") else "") + "。")
+    if report.get("excluded"):
+        lines.append("排除区间：" + "、".join(f"{hms(x)}-{hms(y)}" for x, y in report["excluded"]) + "。")
+    marks = report.get("markers") or []
+    if marks:
+        lines.append(f"时间线上标记了 {len(marks)} 处待人工确认（“标记”面板里点击可跳转，文字以“{MARKER_PREFIX}”开头）。")
+    return "".join(x + "\n" for x in lines)
+
+
 async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **params: Any) -> dict[str, Any]:
     from .writer import Writer  # needs LLM config only when actually used
 
@@ -273,7 +366,25 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
         raise RuntimeError("没有识别到台词")
     cutoff = s["cutoff_sec"] or min(meta["duration"], segments[-1]["end"] + 2.0)
     segments = [x for x in segments if x["start"] < cutoff]
+    if s["excluded"]:
+        segments = episode_lib.drop_excluded(segments, s["excluded"])
+        report["excluded"] = s["excluded"]
+        if not segments:
+            raise RuntimeError("排除区间之外没有台词")
     tokens = build_tokens(segments)
+
+    # previous episode's ending, for the 前情承接 opening
+    prev: episode_lib.PrevEpisode | None = None
+    if s["prev_source"]:
+        prev_path = Path(s["prev_source"])
+        if not prev_path.is_file():
+            raise RuntimeError(f"找不到上一集：{prev_path}")
+        prev = await episode_lib.load_prev(
+            cfg, prev_path, cfg.get("commentary", "whisper_model") or cfg.get("asr", "local_model"),
+            s["language"] if s["language"] != "auto" else tr.get("language"),
+            lambda msg: ctx.progress(30, msg))
+        report["prev_episode"] = {"path": str(prev_path), "scenes": len(prev.scenes),
+                                  "tail_from": round(prev.segments[0]["start"], 1), "cutoff": round(prev.cutoff, 1)}
     scenes = build_scenes(segments, tokens, cutoff=cutoff, cuts=cuts or None)
     report["shot_cuts"] = len(cuts)
 
@@ -306,16 +417,41 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
     outline["acts"] = acts
     (work / "dossier.json").write_text(json.dumps(outline, ensure_ascii=False, indent=1), encoding="utf-8")
 
+    # 3a. 前情承接 (non-first episodes): previous episode's ending + a bridge line ---------
+    recap_units: list[Unit] = []
+    if prev is not None:
+        n_recap = 2 if s["target_sec"] <= 240 else 3 if s["target_sec"] <= 720 else 5
+        ctx.progress(33, f"撰写前情承接（上一集结尾 {n_recap} 句 + 桥句）…")
+        lines = await writer.recap_lines(scene_text(prev.scenes, prev.segments),
+                                         scene_text(scenes, segments, set(scene_ids[:3])), outline, n_recap, s)
+        for ln in lines:
+            from_prev = ln.get("source") != "current"
+            m = (find_anchor(ln["anchor"], prev.tokens, prev.segments, prev.scenes, ln.get("scene")) if from_prev
+                 else find_anchor(ln["anchor"], tokens, segments, scenes, ln.get("scene")))
+            if m is None:
+                continue
+            recap_units.append(Unit(id=f"r_{len(recap_units) + 1:03d}", kind="narr", act=1, text=ln["text"].strip(),
+                                    anchor=ln["anchor"], scene=ln.get("scene"), chapter="前情承接", role="recap",
+                                    match_start=m.start, match_end=m.end, source=str(prev.path) if from_prev else ""))
+        # SOP: the bridge (this episode's picture) is the last recap line; all others come from prev
+        prev_lines = [u for u in recap_units if u.source]
+        bridge = [u for u in recap_units if not u.source][-1:]
+        recap_units = prev_lines + bridge
+        report["recap"] = {"lines": len(recap_units), "from_prev": len(prev_lines), "bridge": bool(bridge),
+                           "written": len(lines)}
+        if not prev_lines:
+            recap_units = []  # nothing anchored on the previous episode: fall back to a normal hook
+
     # 3. Scene-First lines per act ------------------------------------------
     raw: list[dict[str, Any]] = []
-    prev_tail: list[str] = []
+    prev_tail: list[str] = [u.text for u in recap_units][-3:]
     for i, act in enumerate(acts):
         ctx.progress(34 + 14 * i / len(acts), f"撰写第 {act['act']} 幕《{act.get('title', '')}》约 {act['lines']} 句…")
         ids = set(scene_ids[scene_ids.index(act["first_scene"]):scene_ids.index(act["last_scene"]) + 1])
-        if i == 0 and (outline.get("hook") or {}).get("scene") in scene_ids:
+        if i == 0 and not recap_units and (outline.get("hook") or {}).get("scene") in scene_ids:
             ids.add(outline["hook"]["scene"])
         lines = await writer.act_lines(act, scene_text(scenes, segments, ids), outline, s,
-                                       i == 0, i == len(acts) - 1, prev_tail)
+                                       i == 0, i == len(acts) - 1, prev_tail, has_recap=bool(recap_units))
         for ln in lines:
             ln["act"] = act["act"]
         raw.extend(lines)
@@ -347,8 +483,8 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
                 matches[k] = resolve(raw[k])
     unmatched = [ln.get("text") or ln.get("subtitle") for ln, m in zip(raw, matches) if m is None]
 
-    units: list[Unit] = []
-    hook_left = 2
+    units: list[Unit] = list(recap_units)
+    hook_left = 0 if recap_units else 2
     for ln, m in zip(raw, matches):
         if m is None:
             continue
@@ -385,6 +521,12 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
     units, gate_notes = _gate_quotes(units, segments, max_quotes)
     quote_notes += gate_notes
 
+    def assign() -> int:
+        return _assign_windows(units, s["start_sec"], cutoff, cuts, s["excluded"], prev)
+
+    def segs_of(u: Unit) -> list[dict[str, Any]]:
+        return prev.segments if (u.source and prev is not None) else segments
+
     # 4c. Lines whose anchor lies > 3 s behind the picture: re-anchor or drop -----------
     cps = _cps(s["rate"])
     repaired = dropped = 0
@@ -392,8 +534,8 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
         for u in units:
             if u.kind == "narr" and not u.audio:
                 u.audio_dur = len(u.text) / cps + 0.15  # estimate until TTS has run
-        _assign_windows(units, s["start_sec"], cutoff, cuts)
-        late = [u for u in units if u.kind == "narr" and u.role != "hook" and u.shift > 3]
+        assign()
+        late = [u for u in units if u.kind == "narr" and u.role not in ("hook", "recap") and u.shift > 3]
         if not late:
             break
         ctx.progress(49.8, f"{len(late)} 句解说落后画面 3 秒以上，重新对齐…")
@@ -436,6 +578,34 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
     for u in units:
         if u.kind == "narr":
             u.audio_dur = 0.0
+
+    # 4d. Dialogue rules: <= 18% "X 说" lines, no "X 说" chains, no "他说……" openings -----
+    names = [c.get("name", "") for c in outline.get("characters", []) if isinstance(c, dict)]
+    narr_lines = [u for u in units if u.kind == "narr"]
+    before_check = dialogue_lib.check([(u.id, u.text) for u in narr_lines], names)
+    report["dialogue"] = {"before": {k: before_check[k] for k in ("tagged", "ratio")},
+                          "issues": len(before_check["issues"])}
+    if before_check["issues"]:
+        ctx.progress(49.9, f"{len(before_check['issues'])} 句“谁说/谁问”的写法太多，改写…")
+        pos = {u.id: k for k, u in enumerate(narr_lines)}
+        items = []
+        for uid, reason in before_check["issues"].items():
+            k = pos[uid]
+            items.append({"id": uid, "text": narr_lines[k].text, "reason": reason,
+                          "prev": narr_lines[k - 1].text if k > 0 else "",
+                          "next": narr_lines[k + 1].text if k + 1 < len(narr_lines) else ""})
+        try:
+            rewrites = await writer.rewrite_dialogue(items)
+        except Exception:
+            rewrites = {}
+        for u in narr_lines:
+            if rewrites.get(u.id):
+                u.review["dialogue_before"] = u.text
+                u.text = rewrites[u.id].strip()
+        after_check = dialogue_lib.check([(u.id, u.text) for u in narr_lines], names)
+        report["dialogue"].update({"rewritten": sum(1 for u in narr_lines if u.review.get("dialogue_before")),
+                                   "after": {k: after_check[k] for k in ("tagged", "ratio")},
+                                   "remaining": len(after_check["issues"])})
     if sum(1 for u in units if u.kind == "narr") < 8:
         raise RuntimeError(f"能对齐到原片台词的解说太少（{len(unmatched)} 句没对上）。可以换一个更大的转写模型再试。")
 
@@ -460,13 +630,12 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
         ctx.progress(50 + 20 * done / len(narr), f"合成解说配音 {done}/{len(narr)}（{engine} / {voice}）…")
 
     await asyncio.gather(*(synth(u) for u in narr))
-    report["flash_fixed"] = _assign_windows(units, s["start_sec"], cutoff, cuts)
+    report["flash_fixed"] = assign()
 
     # 6. AI visual review: first/middle/last frame + speaker, up to 3 rounds -------------
     review_stats: dict[str, Any] = {"checked": 0, "mismatch": 0, "rewritten": 0, "rounds": 0,
                                     "speaker_checks": 0, "unresolved": []}
     if s["visual_review"]:
-        names = [c.get("name", "") for c in outline.get("characters", []) if isinstance(c, dict)]
         cast = "；".join(f"{c.get('name')}：{c.get('note', '')}" for c in outline.get("characters", [])[:16]
                         if isinstance(c, dict) and c.get("name"))
         batch_size = 6
@@ -476,15 +645,16 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
                 batch = todo[b0:b0 + batch_size]
                 ctx.progress(lo + (hi - lo) * b0 / len(todo),
                              f"AI 看图审查（第 {review_stats['rounds']} 轮）{b0 + 1}~{b0 + len(batch)}/{len(todo)}…")
-                strips = await asyncio.gather(*(strip_jpeg(cfg, src, [u.src_in + 0.12, (u.src_in + u.src_out) / 2,
-                                                                      u.src_out - GAP - 0.12]) for u in batch))
+                strips = await asyncio.gather(*(strip_jpeg(cfg, Path(u.source) if u.source else src,
+                                                           [u.src_in + 0.12, (u.src_in + u.src_out) / 2,
+                                                            u.src_out - GAP - 0.12]) for u in batch))
                 items = []
                 for u, img in zip(batch, strips):
                     if not img:
                         continue
                     claim = speaker_claim(u.text, names)
                     items.append({"id": u.id, "text": u.text, "image": img, "speaker": claim,
-                                  "dialogue": _dialogue_at(segments, u.src_in, u.src_out)})
+                                  "dialogue": _dialogue_at(segs_of(u), u.src_in, u.src_out)})
                     review_stats["speaker_checks"] += bool(claim)
                 if not items:
                     continue
@@ -520,7 +690,7 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
                 ctx.progress(74 + rnd * 5, f"改写 {len(bad)} 句与画面对不上的解说…")
                 rewrites = await writer.rewrite_mismatches(
                     [{"id": u.id, "text": u.text, "seen": u.review.get("seen", ""), "issue": u.review.get("issue"),
-                      "dialogue": _dialogue_at(segments, u.src_in, u.src_out)} for u in bad])
+                      "dialogue": _dialogue_at(segs_of(u), u.src_in, u.src_out)} for u in bad])
                 changed = [u for u in bad if rewrites.get(u.id) and rewrites[u.id].strip() != u.text]
                 if not changed:
                     break
@@ -531,7 +701,7 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
                 done, narr = 0, changed
                 await asyncio.gather(*(synth(u) for u in changed))
                 before = {u.id: u.src_in for u in units}
-                report["flash_fixed"] = _assign_windows(units, s["start_sec"], cutoff, cuts)
+                report["flash_fixed"] = assign()
                 moved = {u.id for u in units if abs(u.src_in - before[u.id]) > 0.3} | {u.id for u in changed}
                 todo = [u for u in units if u.kind == "narr" and u.role != "outro" and u.id in moved]
         except Exception as e:  # noqa: BLE001 - review is best effort; the timeline still gets built
@@ -540,11 +710,57 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
                                        "seen": u.review.get("seen")}
                                       for u in units if u.review.get("verdict") == "mismatch"]
 
+    # 6b. Read-back: Whisper listens to every narration line; real misreads are rewritten ------
+    asr_stats: dict[str, Any] = {"checked": 0, "flagged": 0, "misread": 0, "fixed": 0, "unresolved": []}
+    if s["asr_check"]:
+        asr_model = cfg.get("asr", "local_model")
+        try:
+            todo = [u for u in units if u.kind == "narr"]
+            for rnd in range(2):
+                ctx.progress(81 + rnd * 2, f"配音回听：用 Whisper 把 {len(todo)} 句配音再听一遍…")
+                results = await narration_asr(cfg, [(u.id, u.audio, u.text) for u in todo], names, asr_model)
+                by_id = {r["id"]: r for r in results}
+                for u in todo:
+                    if u.id in by_id:
+                        u.asr.update(by_id[u.id])  # keeps "before" from the previous round
+                if rnd == 0:
+                    asr_stats["checked"] = len(results)
+                    asr_stats["flagged"] = sum(r["flagged"] for r in results)
+                flagged = [u for u in todo if u.asr.get("flagged")]
+                if not flagged or rnd == 1:
+                    break
+                fixes = await writer.fix_pronunciation(
+                    [{"id": u.id, "text": u.text, "heard": u.asr.get("heard", ""), "why": u.asr.get("why", [])}
+                     for u in flagged])
+                for u in flagged:
+                    if u.id not in fixes:
+                        u.asr["flagged"] = False  # the LLM judged it a recognition error, not a misread
+                        u.asr["judged"] = "asr_error"
+                changed = [u for u in flagged if fixes.get(u.id) and fixes[u.id] != u.text]
+                asr_stats["misread"] += len(changed)
+                if not changed:
+                    break
+                for u in changed:
+                    u.asr["before"] = u.text
+                    u.text = fixes[u.id]
+                done, narr = 0, changed
+                await asyncio.gather(*(synth(u) for u in changed))
+                report["flash_fixed"] = assign()
+                todo = changed
+            fixed_ids = {u.id for u in units if u.asr.get("before")}
+            asr_stats["fixed"] = sum(1 for u in units if u.id in fixed_ids and not u.asr.get("flagged"))
+            asr_stats["unresolved"] = [{"id": u.id, "text": u.text, "heard": u.asr.get("heard"),
+                                        "why": u.asr.get("why")} for u in units if u.asr.get("flagged")]
+        except Exception as e:  # noqa: BLE001 - read-back is advisory
+            asr_stats["error"] = str(e)[:200]
+    report["asr"] = asr_stats
+
     # 7. Build the timeline ------------------------------------------------
     ctx.progress(85, "在 AICut 里搭建时间线…")
     await sc.call("project.new", force=True)
     first = units[0]
-    first_clip = await sc.call("timeline.insert", path=str(src), in_sec=first.src_in, out_sec=first.src_out)
+    first_clip = await sc.call("timeline.insert", path=first.source or str(src),
+                               in_sec=first.src_in, out_sec=first.src_out)
     pinfo = await sc.call("project.info")
     fps = float(pinfo["profile"]["fps"])
 
@@ -560,7 +776,7 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
         pos += length
     total_frames = pos
     v_track = first_clip["track"]
-    visuals = [{"path": str(src), "in": fr(u.src_in), "out": fr(u.src_in) + length, "position": p}
+    visuals = [{"path": u.source or str(src), "in": fr(u.src_in), "out": fr(u.src_in) + length, "position": p}
                for (u, p, length) in layout[1:]]
     (work / "timeline-visuals.json").write_text(
         json.dumps({"first": [first.src_in, first.src_out], "visuals": visuals}, ensure_ascii=False),
@@ -622,39 +838,73 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
             tracks_lib = bgm_lib.scan_library(lib) if lib.is_dir() else []
             moods = [next((a.get("bgm_mood", "") for a in acts if a["act"] == i), "") for i in act_ids]
             picks = bgm_lib.pick_for_acts(tracks_lib, moods, outline.get("genre", [])) if tracks_lib else []
-        gap = float(cfg.get("commentary", "bgm_gap_db") or 17)
+        gap = float(cfg.get("commentary", "bgm_gap_db") or mix_lib.TARGET_GAP)
         quote_spans = [(p, p + length) for (u, p, length) in layout if u.kind == "quote"]
         bgm_clips = []
+        mix_report: list[dict[str, Any]] = []
+        # what the listener hears from the voice tracks, in 0.5 s slots along the timeline
+        ctx.progress(90, "实测混音：测量解说、原声和配乐的电平…")
+        voice_tl = mix_lib.Timeline(total_frames / fps)
+        sem_env = asyncio.Semaphore(6)
+
+        async def voice_env(u: Unit, p: int, length: int, gain: float) -> None:
+            async with sem_env:
+                if u.kind == "narr":
+                    env = await mix_lib.envelope(cfg, Path(u.audio), 0.0, u.audio_dur)
+                else:
+                    env = await mix_lib.envelope(cfg, src, u.src_in, length / fps)
+            voice_tl.add_voice(p / fps, env, gain, quote=u.kind == "quote")
+
+        q_gain = {c["position"]: c.get("gain_db", 0.0) for c in quote_clips}
+        await asyncio.gather(*(voice_env(u, p, length, q_gain.get(p, 0.0) if u.kind == "quote" else 0.0)
+                               for (u, p, length) in layout))
         for act_no, pick in zip(act_ids, picks):
             if not pick:
                 continue
-            path = Path(pick["path"])
+            try:
+                path = await mix_lib.level_bgm(cfg, Path(pick["path"]), work / "bgm")
+            except RuntimeError as e:
+                report.setdefault("mix_errors", []).append(str(e)[:160])
+                path = Path(pick["path"])
             meta_b = await probe(cfg, path)
             blen = fr(meta_b["duration"])
             if blen < fr(5):
                 continue
-            lv = await loudness(cfg, path, 0, min(90.0, meta_b["duration"]))
-            gain = max(-40.0, min(6.0, voice_lufs - gap - (lv if lv is not None else -16.0)))
             span = [(p, length) for (u, p, length) in layout if u.act == act_no]
             a0, a1 = span[0][0], span[-1][0] + span[-1][1]
+            # measured gain: BGM laid out like the clips below (looping), against the voice
+            file_env = await mix_lib.envelope(cfg, path, 0.0, min(meta_b["duration"], (a1 - a0) / fps + 1.0))
+            bgm_slots = [-120.0] * len(voice_tl.voice)
+            s0, s1 = int(round(a0 / fps / mix_lib.STEP)), int(round(a1 / fps / mix_lib.STEP))
+            for i in range(s0, min(s1, len(bgm_slots))):
+                if file_env:
+                    bgm_slots[i] = file_env[(i - s0) % len(file_env)]
+            windows = mix_lib.gap_windows(voice_tl, bgm_slots, s0, s1)
+            lv = await loudness(cfg, path, 0, min(90.0, meta_b["duration"]))
+            fallback = max(-40.0, min(6.0, voice_lufs - gap - (lv if lv is not None else -16.0)))
+            plan = mix_lib.plan_gain(windows, fallback, target=gap)
+            gain = plan["gain"]
+            duck = mix_lib.quote_duck(windows, gain)
+            mix_report.append({"act": act_no, "title": pick["title"], "duck_db": duck, **plan})
             # cut points: act boundaries, quote boundaries (ducking), and file loop points
-            cuts = {a0, a1}
+            bpts = {a0, a1}
             for qa, qb in quote_spans:
                 if a0 < qa < a1:
-                    cuts.add(qa)
+                    bpts.add(qa)
                 if a0 < qb < a1:
-                    cuts.add(qb)
+                    bpts.add(qb)
             k = a0 + blen
             while k < a1:
-                cuts.add(k)
+                bpts.add(k)
                 k += blen
-            pts = sorted(cuts)
+            pts = sorted(bpts)
             for x, y in zip(pts, pts[1:]):
                 off = (x - a0) % blen
                 ducked = any(qa <= x < qb for qa, qb in quote_spans)
                 bgm_clips.append({"path": str(path), "in": off, "out": off + (y - x), "position": x,
-                                  "gain_db": round(gain - (10.0 if ducked else 0.0), 1)})
+                                  "gain_db": round(gain - (duck if ducked else 0.0), 1)})
             bgm_used.append(f"第{act_no}幕：{pick['title']}")
+        report["mix"] = mix_report
         if bgm_clips:
             await sc.call("timeline.place_clips", track=a_bgm, clips=bgm_clips, label="AI 解说：配乐")
 
@@ -689,6 +939,13 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
             style["size"] = max(16, int(strip_px * 0.7))
     await sc.call("subtitles.burn_in", name=imported["name"], **style)
 
+    # review markers: everything the automatic checks could not resolve, on the timeline
+    # (Markers panel lists them; clicking one jumps there)
+    marks = _review_markers(layout, fps, report, s, names)
+    if marks and s["markers"]:
+        await sc.call("markers.add", markers=marks, label="AI 解说：审查标记")
+    report["markers"] = [{"text": m["text"], "start_sec": round(m["start"] / fps, 2)} for m in marks]
+
     title = (outline.get("title") or "").strip()
     if title in ("", "本片", "未知", "片名"):  # the outline prompt says "本片" when it cannot tell
         title = src.stem
@@ -702,7 +959,8 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
     report.update({
         "title": title, "duration_sec": round(total_frames / fps, 1), "narration_lines": len(narr_units),
         "quotes": len(units) - len(narr_units), "quote_notes": quote_notes, "unmatched": unmatched,
-        "shifted_over_3s": sum(1 for u in narr_units if u.shift > 3 and u.role != "hook"), "review": review_stats,
+        "shifted_over_3s": sum(1 for u in narr_units if u.shift > 3 and u.role not in ("hook", "recap")),
+        "review": review_stats,
         "bgm": bgm_used, "llm_calls": writer.calls, "tts_chars": sum(len(u.text) for u in narr_units),
         "elapsed_sec": round(time.time() - t_start), "units": [asdict(u) for u in units],
     })
@@ -731,6 +989,7 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
                f"落后画面 3 秒以上的句子：重新对齐 {report['shift_repair']['repaired']} 句、删掉 "
                f"{report['shift_repair']['dropped']} 句，剩余 {report['shifted_over_3s']} 句。\n"
                f"未能对齐原片台词而删掉的句子：{len(unmatched)}。\n"
+               + _extra_summary(report) +
                f"工程已保存：{project}\n"
                f"中间文件（转写、场景、大纲、报告）：{work}\n"
                f"用时 {report['elapsed_sec'] // 60} 分 {report['elapsed_sec'] % 60} 秒，大模型调用 {writer.calls} 次，配音 {report['tts_chars']} 字。\n"

@@ -142,14 +142,26 @@
     说话人核对，最多 3 轮；落后画面 3 秒以上的句子重新对齐；镜头切点检测防闪帧（ffmpeg scene，15 分钟片约 26 秒，
     有缓存）；原声片段 Whisper 复听 + 句子补全（`checks.py`）
   - 遥控接口新增 `timeline.add_filter / remove_filter`（轨道或片段滤镜，不进撤销）
+  - 原声复核用一次 Whisper 批量识别（几段拼成一个文件，`vad_filter=False`：Silero VAD 会把拼接文件整段判成无人声）；
+    Whisper 把“﹔”等标点当成单独的、时长被拉长的词，合并到前一个词上，分段结尾也算句末
+  - `dialogue.py`、`mix.py`、`episode.py`、`checks.narration_asr`：对白规则写进代码并自动改写；
+    配音 Whisper 回听（一次批量识别，大模型判断是真读错还是识别误差）；配乐整平 + 2 秒窗口实测人声/配乐差定增益、
+    10 秒滚动中位数判越界；前情承接（只转写上一集最后 8 分钟并缓存）和排除区间；审查标记
+    （遥控接口新增 `markers.list / add / remove`，可撤销）
+  - 已知：Whisper 识别 TTS 短句常输出繁体，回听初筛会多报，靠大模型判断过滤；混音没有渲染成片测峰值
 - 稳定性修复：
   - 批量放片后 Shotcut 崩溃（avcodec / libwinpthread 访问冲突、FFmpeg `Assertion fctx->async_lock failed`）。
     用带符号的 MLT（`scripts/build-mlt-debug.ps1` + `debug-shotcut.ps1 -MltDebug`）定位：每个 avformat producer
     创建时都会放进全局 LRU 缓存 “producer_avformat”（Shotcut 设为线程数 + 2×轨道数，约 20）。一次放几十个片段会把
     正在显示的 producer 挤出缓存；之后消费者再取它时缓存未命中，MLT 7.42 会复用旧缓存项装新数据，视频窗口/示波器
     手里的旧帧释放时减错引用，把仍在使用的解码器提前释放。处理：遥控接口的批量操作期间暂停预览，并把缓存临时调到
-    上限 200，结束后恢复（`remoteapi.cpp` 的 `ConsumerPause`）。MLT 本身的缺陷没有修，Shotcut 原版在
-    “一次添加很多文件”时理论上也可能触发
+    上限 200，结束后恢复（`remoteapi.cpp` 的 `ConsumerPause`）。只这样还会崩（批量操作结束后音量表的取帧仍会挤出缓存），
+    根因在 `mlt_cache.c`：`mlt_cache_put` 替换一个还有人持有的缓存项时，把结构体的副本放进 garbage，原结构体却被
+    覆盖成新数据，持有者释放时减的是新数据的引用。补丁 `patches/mlt-7.42-cache-item.patch` 把原结构体移进 garbage、
+    给新数据用新的缓存项。`scripts/build-mlt-debug.ps1` 编出打了补丁的 MLT 7.42.0（必须带
+    `CFLAGS=-DIN_WINPTHREAD`，与 MSYS2 的 PKGBUILD 一致，否则 `nanosleep` 不导出，所有模块都加载失败），
+    `build-shotcut.ps1` 把 `libmlt-7.dll` 复制到 `dist\shotcut\`（exe 目录优先，MSYS2 的模块也用它）。
+    `ConsumerPause` 保留作为双保险
   - 遥控请求改为排队、一次一个、只在顶层事件循环执行；有模态对话框时等待（之前在“恢复自动保存”对话框里
     重入执行 `project.new` 会死锁）
   - 客户端连接时重读连接文件并用 `system.ping` 验证，刚启动时偶发的拒绝连接/旧 token 会自动重试

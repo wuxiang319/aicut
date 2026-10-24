@@ -1,7 +1,7 @@
 From cf4586a3ddb0cfeb3747d271322851074d6d1bd6 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 17:45:47 +0800
-Subject: [PATCH 1/3] AICut: remote control API, AI service integration and AI
+Subject: [PATCH 1/5] AICut: remote control API, AI service integration and AI
  menu
 
 - src/remote/: JSON-RPC over WebSocket (127.0.0.1 + token) exposing timeline, subtitles, export, preview and undo through the existing QUndoCommand layer
@@ -2897,7 +2897,7 @@ index 0000000..2f46ea7
 From b5ff8f591f2df81fa27b1df235c9654e3603a9fe Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 18:02:32 +0800
-Subject: [PATCH 2/3] AICut: AI assistant chat panel, voice/style dropdowns
+Subject: [PATCH 2/5] AICut: AI assistant chat panel, voice/style dropdowns
 
 - AiChatDock: chat with the configured LLM, which edits the timeline via the sidecar agent; confirmation dialogs for destructive operations; inline snapshots
 
@@ -3458,7 +3458,7 @@ index bf00eba..283be88 100644
 From 1de84e96b3ac0391e682582c9a1081eb2dcdd1a0 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 20:09:03 +0800
-Subject: [PATCH 3/3] AICut: one-click commentary dialog, bulk timeline API,
+Subject: [PATCH 3/5] AICut: one-click commentary dialog, bulk timeline API,
  safe remote request queue
 
 - AI menu: one-click film/TV commentary dialog (BGM files or library, opening/ending tone)
@@ -4123,6 +4123,498 @@ index 2f46ea7..d996f53 100644
      QString m_token;
      QString m_infoPath;
  };
+-- 
+2.34.0.windows.1
+
+
+From 1a1fd6333e7847cc7365ea956bf0ead82df631c0 Mon Sep 17 00:00:00 2001
+From: XIANG WU <xiangwu@cn.ibm.com>
+Date: Sat, 24 Oct 2026 21:56:41 +0800
+Subject: [PATCH 4/5] AICut: track/clip filter API, hard-subtitle option, fix
+ bulk-edit crash
+
+- timeline.add_filter / remove_filter (track or clip), track filters in timeline.state
+- commentary dialog: option to cover the source's burned-in subtitles
+- ConsumerPause: remote bulk edits and filter edits stop the preview consumer and raise MLT's producer_avformat cache to its maximum for the duration. Creating dozens of avformat producers in a burst evicted the displayed producer; MLT 7.42 then reused its cache item and stale frames released the wrong reference (FFmpeg 'Assertion fctx->async_lock failed', access violations).
+---
+ src/remote/aiservice.cpp |   8 ++
+ src/remote/remoteapi.cpp | 164 +++++++++++++++++++++++++++++++++++----
+ src/remote/remoteapi.h   |   2 +
+ 3 files changed, 157 insertions(+), 17 deletions(-)
+
+diff --git a/src/remote/aiservice.cpp b/src/remote/aiservice.cpp
+index e0a9c20..3a8e5f7 100644
+--- a/src/remote/aiservice.cpp
++++ b/src/remote/aiservice.cpp
+@@ -975,6 +975,13 @@ void AiService::showCommentaryDialog()
+         extra->setPlaceholderText(tr("可选：其他要求，例如“重点讲两兄弟的关系，少讲支线”"));
+         extra->setMaximumHeight(70);
+         form->addRow(tr("其他要求"), extra);
++        auto *hardsub = new QComboBox;
++        hardsub->addItem(tr("自动检测，遮住并把解说字幕放在原字幕位置"), QStringLiteral("auto"));
++        hardsub->addItem(tr("不处理"), QStringLiteral("off"));
++        hardsub->setCurrentIndex(qMax(0, hardsub->findData(conf.value("commentary.hardsub", "auto"))));
++        hardsub->setToolTip(tr("原片画面里自带（烧录）的字幕会和解说字幕叠在一起。遮挡条是“画面”轨上的"
++                               "“裁剪：矩形”滤镜，可以在滤镜面板里调整或删除。"));
++        form->addRow(tr("原片自带字幕"), hardsub);
+         auto *review = new QCheckBox(tr("AI 看图审查：逐镜核对画面与解说，对不上的自动改写（多花一些时间和调用）"));
+         review->setChecked(conf.value("commentary.visual_review", "1") == QLatin1String("1"));
+         form->addRow(QString(), review);
+@@ -1032,6 +1039,7 @@ void AiService::showCommentaryDialog()
+             {"extra", extra->toPlainText().trimmed()},
+             {"finale", finale->isChecked()},
+             {"visual_review", review->isChecked()},
++            {"hardsub", hardsub->currentData().toString()},
+             {"force", force},
+         };
+         runTask(QStringLiteral("commentary"), params, tr("一键生成解说"));
+diff --git a/src/remote/remoteapi.cpp b/src/remote/remoteapi.cpp
+index 2bca387..ca61172 100644
+--- a/src/remote/remoteapi.cpp
++++ b/src/remote/remoteapi.cpp
+@@ -227,6 +227,53 @@ void resolveClip(const QJsonObject &p, int &trackIndex, int &clipIndex, bool all
+         fail(QStringLiteral("track %1 item %2 is a blank gap, not a clip").arg(trackIndex).arg(clipIndex));
+ }
+ 
++/// Guards structural MLT edits from the remote API (bulk placement, filter attach/detach).
++///
++/// 1. Stops the preview consumer for the lifetime of the object and restarts it at the same
++///    playhead afterwards, so the consumer thread does not render while tracks change.
++/// 2. Raises MLT's global "producer_avformat" cache to its maximum meanwhile. Every avformat
++///    producer is put into that small LRU cache when it is created (Shotcut sizes it to the
++///    thread pool + 2 x tracks, ~20). Creating dozens of clips in a burst evicts the producer
++///    whose frames the video widget and scopes still hold; when the consumer then misses on it,
++///    MLT 7.42 reuses the old cache item for the new data and the stale frames later release
++///    the wrong reference, freeing a decoder that is still in use (FFmpeg "Assertion
++///    fctx->async_lock failed" / access violations in avcodec, libwinpthread). With room in
++///    the cache nothing is evicted during the burst; the normal size is restored afterwards.
++class ConsumerPause
++{
++public:
++    ConsumerPause()
++    {
++        mlt_service_cache_set_size(nullptr, "producer_avformat", kMaxAvformatCache);
++        m_playhead = MLT.producer() ? MLT.producer()->position() : 0;
++        if (!MLT.isPaused())
++            MLT.pause();
++        Mlt::Consumer *consumer = MLT.consumer();
++        m_restart = consumer && consumer->is_valid() && !consumer->is_stopped();
++        if (m_restart)
++            consumer->stop();
++    }
++    ~ConsumerPause()
++    {
++        if (m_restart && MLT.consumer() && MLT.consumer()->is_valid()) {
++            if (MLT.producer())
++                MLT.producer()->seek(m_playhead);
++            MLT.consumer()->start();
++            MLT.refreshConsumer();
++        }
++        auto *tractor = model().tractor();
++        MLT.updateAvformatCaching(tractor ? tractor->count() : 0);
++    }
++    /// MAX_CACHE_SIZE in MLT's mlt_cache.c
++    static constexpr int kMaxAvformatCache = 200;
++    ConsumerPause(const ConsumerPause &) = delete;
++    ConsumerPause &operator=(const ConsumerPause &) = delete;
++
++private:
++    int m_playhead = 0;
++    bool m_restart = false;
++};
++
+ QJsonArray filterNames(Mlt::Producer *producer)
+ {
+     QJsonArray result;
+@@ -311,6 +358,13 @@ QJsonObject trackJson(int trackIndex, bool includeBlanks, bool verbose)
+         track.insert("hidden", true);
+     if (m.data(idx, MultitrackModel::IsLockedRole).toBool())
+         track.insert("locked", true);
++    {
++        const int mltIndex = m.trackList().at(trackIndex).mlt_index;
++        std::unique_ptr<Mlt::Producer> producer(m.tractor()->track(mltIndex));
++        const QJsonArray filters = filterNames(producer.get());
++        if (!filters.isEmpty())
++            track.insert("filters", filters);
++    }
+     QJsonArray clips;
+     for (int c = 0; c < clipCount(trackIndex); ++c) {
+         const bool blank = m.data(m.makeIndex(trackIndex, c), MultitrackModel::IsBlankRole).toBool();
+@@ -528,6 +582,15 @@ void RemoteApi::registerMethods()
+         bind(&RemoteApi::timelineTrack));
+     add("timeline.gain", "Set clip audio gain in dB (0 = unchanged, -70 = silent). {uuid | track+clip, gain_db}",
+         bind(&RemoteApi::timelineGain));
++    add("timeline.add_filter",
++        "Attach an MLT filter to a whole track ({track}) or one clip ({uuid} | {track, clip}). "
++        "{service, name? (shotcut:filter id, shows it in the Filters panel), properties?: {key: value}} "
++        "-> {filters}. Not undoable; remove with timeline.remove_filter.",
++        bind(&RemoteApi::timelineAddFilter));
++    add("timeline.remove_filter",
++        "Remove a filter from a track or clip by index (see 'filters' in timeline.state). "
++        "{track | uuid | track+clip, index}",
++        bind(&RemoteApi::timelineRemoveFilter));
+ 
+     add("player.seek", "Move the timeline playhead. {position}", bind(&RemoteApi::playerSeek));
+     add("player.play", "Start timeline playback. {speed?=1}", bind(&RemoteApi::playerPlay));
+@@ -1498,16 +1561,8 @@ QJsonValue RemoteApi::timelinePlaceClips(const QJsonObject &p)
+ 
+     // A bulk edit creates and replaces dozens of producers in a burst. Doing that
+     // while the preview consumer and the scopes decode on their own threads has
+-    // crashed FFmpeg's frame-threaded decoders (use-after-free in avcodec), so
+-    // stop the consumer for the duration and restart it afterwards.
+-    const bool wasPlaying = !MLT.isPaused();
+-    const int playhead = MLT.producer() ? MLT.producer()->position() : 0;
+-    Mlt::Consumer *consumer = MLT.consumer();
+-    const bool restart = consumer && consumer->is_valid() && !consumer->is_stopped();
+-    if (wasPlaying)
+-        MLT.pause();
+-    if (restart)
+-        consumer->stop();
++    // crashed FFmpeg's frame-threaded decoders (use-after-free in avcodec).
++    ConsumerPause pause;
+ 
+     auto *stack = MAIN.undoStack();
+     stack->beginMacro(p.value(QLatin1String("label")).toString(QStringLiteral("AI: place clips")));
+@@ -1530,13 +1585,6 @@ QJsonValue RemoteApi::timelinePlaceClips(const QJsonObject &p)
+         model().endBulkUpdate();
+     }
+     stack->endMacro();
+-
+-    if (restart && MLT.consumer() && MLT.consumer()->is_valid()) {
+-        if (MLT.producer())
+-            MLT.producer()->seek(playhead);
+-        MLT.consumer()->start();
+-        MLT.refreshConsumer();
+-    }
+     return QJsonObject{{"placed", placed}, {"track", track}, {"track_duration", timeJson(trackLength(track))}};
+ }
+ 
+@@ -1569,3 +1617,85 @@ QJsonValue RemoteApi::timelineGain(const QJsonObject &p)
+         fail(QStringLiteral("cannot change gain (track locked or gain is keyframed)"));
+     return clipJson(track, clip);
+ }
++
++namespace {
++
++/// The producer a filter call targets: a clip ({uuid} | {track, clip}) or a whole track ({track}).
++std::unique_ptr<Mlt::Producer> filterTarget(const QJsonObject &p, int &track, int &clip)
++{
++    clip = -1;
++    if (p.contains(QLatin1String("uuid")) || p.contains(QLatin1String("clip"))) {
++        resolveClip(p, track, clip);
++        auto info = model().getClipInfo(track, clip);
++        if (!info || !info->producer || !info->producer->is_valid())
++            fail(QStringLiteral("clip not found"));
++        return std::make_unique<Mlt::Producer>(info->producer);
++    }
++    track = requireInt(p, QStringLiteral("track"));
++    return trackProducer(track);
++}
++
++QJsonObject filterResult(int track, int clip, Mlt::Producer *producer)
++{
++    MLT.refreshConsumer();
++    emit model().modified();
++    QJsonObject out{{"track", track}, {"filters", filterNames(producer)}};
++    if (clip >= 0)
++        out.insert("clip", clip);
++    return out;
++}
++
++} // namespace
++
++QJsonValue RemoteApi::timelineAddFilter(const QJsonObject &p)
++{
++    int track = -1, clip = -1;
++    auto producer = filterTarget(p, track, clip);
++    if (!producer || !producer->is_valid())
++        fail(QStringLiteral("target not found"));
++    if (dock().isTrackLocked(track))
++        fail(QStringLiteral("track %1 is locked").arg(track));
++    const QString service = requireString(p, QStringLiteral("service"));
++    Mlt::Filter filter(MLT.profile(), service.toUtf8().constData());
++    if (!filter.is_valid())
++        fail(QStringLiteral("MLT has no filter '%1'").arg(service));
++    const QString name = p.value(QLatin1String("name")).toString();
++    if (!name.isEmpty())
++        filter.set(kShotcutFilterProperty, name.toUtf8().constData());
++    const QJsonObject props = p.value(QLatin1String("properties")).toObject();
++    for (auto it = props.begin(); it != props.end(); ++it) {
++        const QByteArray key = it.key().toUtf8();
++        const QJsonValue v = it.value();
++        if (v.isDouble())
++            filter.set(key.constData(), v.toDouble());
++        else if (v.isBool())
++            filter.set(key.constData(), v.toBool() ? 1 : 0);
++        else
++            filter.set(key.constData(), v.toString().toUtf8().constData());
++    }
++    {
++        ConsumerPause pause;
++        if (producer->attach(filter) != 0)
++            fail(QStringLiteral("could not attach filter '%1'").arg(service));
++    }
++    return filterResult(track, clip, producer.get());
++}
++
++QJsonValue RemoteApi::timelineRemoveFilter(const QJsonObject &p)
++{
++    int track = -1, clip = -1;
++    auto producer = filterTarget(p, track, clip);
++    if (!producer || !producer->is_valid())
++        fail(QStringLiteral("target not found"));
++    if (dock().isTrackLocked(track))
++        fail(QStringLiteral("track %1 is locked").arg(track));
++    const int index = requireInt(p, QStringLiteral("index"));
++    std::unique_ptr<Mlt::Filter> filter(producer->filter(index));
++    if (!filter || !filter->is_valid() || filter->get_int("_loader"))
++        badParam(QStringLiteral("no removable filter at index %1").arg(index));
++    {
++        ConsumerPause pause;
++        producer->detach(*filter);
++    }
++    return filterResult(track, clip, producer.get());
++}
+diff --git a/src/remote/remoteapi.h b/src/remote/remoteapi.h
+index 3a7f4d3..693b4af 100644
+--- a/src/remote/remoteapi.h
++++ b/src/remote/remoteapi.h
+@@ -88,6 +88,8 @@ private:
+     QJsonValue timelinePlaceClips(const QJsonObject &p);
+     QJsonValue timelineTrack(const QJsonObject &p);
+     QJsonValue timelineGain(const QJsonObject &p);
++    QJsonValue timelineAddFilter(const QJsonObject &p);
++    QJsonValue timelineRemoveFilter(const QJsonObject &p);
+     // player / preview
+     QJsonValue playerSeek(const QJsonObject &p);
+     QJsonValue playerPlay(const QJsonObject &p);
+-- 
+2.34.0.windows.1
+
+
+From b0f2d4a369073b034f499838b6dfa6168479de25 Mon Sep 17 00:00:00 2001
+From: XIANG WU <xiangwu@cn.ibm.com>
+Date: Sun, 25 Oct 2026 00:11:48 +0800
+Subject: [PATCH 5/5] remote: markers.list/add/remove; pause consumer and raise
+ cache for filter edits; commentary dialog: previous episode and excluded
+ ranges
+
+---
+ src/remote/aiservice.cpp |  38 +++++++++++++-
+ src/remote/remoteapi.cpp | 105 +++++++++++++++++++++++++++++++++++++++
+ src/remote/remoteapi.h   |   5 ++
+ 3 files changed, 146 insertions(+), 2 deletions(-)
+
+diff --git a/src/remote/aiservice.cpp b/src/remote/aiservice.cpp
+index 3a8e5f7..5c30b16 100644
+--- a/src/remote/aiservice.cpp
++++ b/src/remote/aiservice.cpp
+@@ -866,12 +866,41 @@ void AiService::showCommentaryDialog()
+         finale->setChecked(true);
+         finale->setVisible(false);
+         form->addRow(QString(), finale);
+-        connect(kind, &QComboBox::currentIndexChanged, &dialog, [kind, minutes, finale]() {
++        // Episodes: previous episode for the "前情承接" opening, and ranges to skip
++        auto *prev = new QLineEdit;
++        prev->setPlaceholderText(tr("可选：上一集的视频文件。填了就用它结尾的画面做开场的“前情承接”；第一集留空"));
++        auto *prevBrowse = new QPushButton(tr("浏览…"));
++        connect(prevBrowse, &QPushButton::clicked, prev, [prev, source]() {
++            const QString start = prev->text().isEmpty() ? QFileInfo(source->text()).absolutePath() : prev->text();
++            const QString f = QFileDialog::getOpenFileName(prev, tr("选择上一集"), start,
++                                                           tr("视频 (*.mp4 *.mkv *.mov *.avi *.ts *.webm);;所有文件 (*)"));
++            if (!f.isEmpty())
++                prev->setText(QDir::toNativeSeparators(f));
++        });
++        auto *prevRow = new QWidget;
++        auto *prevH = new QHBoxLayout(prevRow);
++        prevH->setContentsMargins(0, 0, 0, 0);
++        prevH->addWidget(prev, 1);
++        prevH->addWidget(prevBrowse);
++        form->addRow(tr("上一集"), prevRow);
++        auto *excluded = new QLineEdit;
++        excluded->setPlaceholderText(tr("可选：不用的片段，例如“0:00-1:30, 2:10-2:40”（片头曲、本集自带的前情提要）"));
++        form->addRow(tr("排除区间"), excluded);
++        QWidget *prevLabel = form->labelForField(prevRow);
++        auto updateEpisode = [kind, finale, prevRow, prevLabel]() {
+             const bool film = kind->currentData().toString() == QLatin1String("film");
+-            minutes->setValue(film ? 15 : 8);
+             finale->setVisible(!film);
++            prevRow->setVisible(!film);
++            if (prevLabel)
++                prevLabel->setVisible(!film);
++        };
++        connect(kind, &QComboBox::currentIndexChanged, &dialog, [kind, minutes, finale, updateEpisode]() {
++            const bool film = kind->currentData().toString() == QLatin1String("film");
++            minutes->setValue(film ? 15 : 8);
+             finale->setChecked(film);
++            updateEpisode();
+         });
++        updateEpisode();
+         auto *title = new QLineEdit;
+         title->setPlaceholderText(tr("可选，例如“肖申克的救赎”；留空由 AI 从台词推断"));
+         form->addRow(tr("片名"), title);
+@@ -995,6 +1024,9 @@ void AiService::showCommentaryDialog()
+         connect(buttons, &QDialogButtonBox::accepted, &dialog, [&]() {
+             if (!QFileInfo::exists(source->text().trimmed()))
+                 QMessageBox::information(&dialog, tr("一键生成解说"), tr("请选择原片文件。"));
++            else if (prev->isVisible() && !prev->text().trimmed().isEmpty()
++                     && !QFileInfo::exists(prev->text().trimmed()))
++                QMessageBox::information(&dialog, tr("一键生成解说"), tr("找不到上一集的文件。"));
+             else if (bgmMode->currentData().toString() == QLatin1String("files") && bgmList->count() == 0)
+                 QMessageBox::information(&dialog, tr("一键生成解说"), tr("请添加配乐文件，或改成自动选择。"));
+             else
+@@ -1040,6 +1072,8 @@ void AiService::showCommentaryDialog()
+             {"finale", finale->isChecked()},
+             {"visual_review", review->isChecked()},
+             {"hardsub", hardsub->currentData().toString()},
++            {"prev_source", kind->currentData().toString() == QLatin1String("recap") ? prev->text().trimmed() : QString()},
++            {"excluded", excluded->text().trimmed()},
+             {"force", force},
+         };
+         runTask(QStringLiteral("commentary"), params, tr("一键生成解说"));
+diff --git a/src/remote/remoteapi.cpp b/src/remote/remoteapi.cpp
+index ca61172..d715608 100644
+--- a/src/remote/remoteapi.cpp
++++ b/src/remote/remoteapi.cpp
+@@ -22,6 +22,7 @@
+ #include "docks/timelinedock.h"
+ #include "jobqueue.h"
+ #include "jobs/meltjob.h"
++#include "models/markersmodel.h"
+ #include "models/subtitles.h"
+ #include "models/subtitlesmodel.h"
+ #include "mainwindow.h"
+@@ -592,6 +593,16 @@ void RemoteApi::registerMethods()
+         "{track | uuid | track+clip, index}",
+         bind(&RemoteApi::timelineRemoveFilter));
+ 
++    add("markers.list", "Timeline markers (Markers panel). -> {markers: [{index, text, start, end, color}]}",
++        bind(&RemoteApi::markersList));
++    add("markers.add",
++        "Add markers as ONE undo step. {markers: [{start, end? (inclusive, default start), text?, "
++        "color? '#rrggbb'}]} (times: frames, strings or *_sec) -> {added, count}",
++        bind(&RemoteApi::markersAdd));
++    add("markers.remove",
++        "Remove markers as ONE undo step: {index} | {prefix: text prefix} | {all: true} -> {removed, count}",
++        bind(&RemoteApi::markersRemove));
++
+     add("player.seek", "Move the timeline playhead. {position}", bind(&RemoteApi::playerSeek));
+     add("player.play", "Start timeline playback. {speed?=1}", bind(&RemoteApi::playerPlay));
+     add("player.pause", "Pause playback.", bind(&RemoteApi::playerPause));
+@@ -1699,3 +1710,97 @@ QJsonValue RemoteApi::timelineRemoveFilter(const QJsonObject &p)
+     }
+     return filterResult(track, clip, producer.get());
+ }
++
++// ---------------------------------------------------------------------------
++// markers.* (the timeline's Markers panel; clicking a marker there seeks to it)
++// ---------------------------------------------------------------------------
++
++namespace {
++
++MarkersModel &markers()
++{
++    return *MAIN.timelineDock()->markersModel();
++}
++
++QJsonArray markersJson()
++{
++    QJsonArray out;
++    const auto list = markers().getMarkers();
++    for (int i = 0; i < list.size(); ++i) {
++        const auto &m = list.at(i);
++        out.append(QJsonObject{{"index", i},
++                               {"text", m.text},
++                               {"start", timeJson(m.start)},
++                               {"end", timeJson(m.end)},
++                               {"color", m.color.name()}});
++    }
++    return out;
++}
++
++} // namespace
++
++QJsonValue RemoteApi::markersList(const QJsonObject &)
++{
++    return QJsonObject{{"markers", markersJson()}};
++}
++
++QJsonValue RemoteApi::markersAdd(const QJsonObject &p)
++{
++    if (!MAIN.isMultitrackValid())
++        fail(QStringLiteral("the timeline is empty"));
++    const QJsonArray items = p.value(QLatin1String("markers")).toArray();
++    if (items.isEmpty())
++        badParam(QStringLiteral("'markers' must be a non-empty array"));
++    QList<Markers::Marker> list;
++    for (int i = 0; i < items.size(); ++i) {
++        const QJsonObject o = items.at(i).toObject();
++        Markers::Marker m;
++        m.start = requireTime(o, QStringLiteral("start"));
++        if (!readTime(o, QStringLiteral("end"), m.end))
++            m.end = m.start;
++        if (m.start < 0 || m.end < m.start)
++            badParam(QStringLiteral("marker %1: need 0 <= start <= end").arg(i));
++        m.text = o.value(QLatin1String("text")).toString();
++        const QColor color(o.value(QLatin1String("color")).toString(QStringLiteral("#ff8c00")));
++        if (!color.isValid())
++            badParam(QStringLiteral("marker %1: invalid color").arg(i));
++        m.color = color;
++        list.append(m);
++    }
++    auto *stack = MAIN.undoStack();
++    stack->beginMacro(p.value(QLatin1String("label")).toString(QStringLiteral("AI: add markers")));
++    for (const auto &m : std::as_const(list))
++        markers().append(m);
++    stack->endMacro();
++    return QJsonObject{{"added", list.size()}, {"count", markers().getMarkers().size()}};
++}
++
++QJsonValue RemoteApi::markersRemove(const QJsonObject &p)
++{
++    const auto list = markers().getMarkers();
++    QList<int> doomed;
++    if (p.contains(QLatin1String("index"))) {
++        const int index = requireInt(p, QStringLiteral("index"));
++        if (index < 0 || index >= list.size())
++            badParam(QStringLiteral("no marker %1").arg(index));
++        doomed.append(index);
++    } else if (p.contains(QLatin1String("prefix"))) {
++        const QString prefix = requireString(p, QStringLiteral("prefix"));
++        for (int i = 0; i < list.size(); ++i)
++            if (list.at(i).text.startsWith(prefix))
++                doomed.append(i);
++    } else if (p.value(QLatin1String("all")).toBool()) {
++        for (int i = 0; i < list.size(); ++i)
++            doomed.append(i);
++    } else {
++        badParam(QStringLiteral("pass 'index', 'prefix' or all=true"));
++    }
++    if (!doomed.isEmpty()) {
++        auto *stack = MAIN.undoStack();
++        stack->beginMacro(QStringLiteral("AI: remove markers"));
++        for (int k = doomed.size() - 1; k >= 0; --k) // highest index first
++            markers().remove(doomed.at(k));
++        stack->endMacro();
++    }
++    return QJsonObject{{"removed", doomed.size()}, {"count", markers().getMarkers().size()}};
++}
+diff --git a/src/remote/remoteapi.h b/src/remote/remoteapi.h
+index 693b4af..71ef51c 100644
+--- a/src/remote/remoteapi.h
++++ b/src/remote/remoteapi.h
+@@ -90,6 +90,11 @@ private:
+     QJsonValue timelineGain(const QJsonObject &p);
+     QJsonValue timelineAddFilter(const QJsonObject &p);
+     QJsonValue timelineRemoveFilter(const QJsonObject &p);
++
++    // markers
++    QJsonValue markersList(const QJsonObject &p);
++    QJsonValue markersAdd(const QJsonObject &p);
++    QJsonValue markersRemove(const QJsonObject &p);
+     // player / preview
+     QJsonValue playerSeek(const QJsonObject &p);
+     QJsonValue playerPlay(const QJsonObject &p);
 -- 
 2.34.0.windows.1
 

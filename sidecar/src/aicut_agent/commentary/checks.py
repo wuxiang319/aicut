@@ -4,6 +4,8 @@ Whisper re-listen of every quote clip)."""
 
 from __future__ import annotations
 
+from __future__ import annotations
+
 import array
 import re
 import tempfile
@@ -55,7 +57,7 @@ def snap_window(cuts: list[float], t0: float, length: float, lo: float, hi: floa
 # --- speaker claims ----------------------------------------------------------------
 _SPEECH_VERBS = ("说", "问", "答", "回答", "追问", "质问", "反问", "喊", "吼", "大喊", "叫道", "骂", "怒斥",
                  "坦白", "承认", "解释", "告诉", "提醒", "警告", "威胁", "哀求", "求", "劝", "安慰", "宣布",
-                 "回应", "嘲讽", "冷笑道", "道")
+                 "回应", "嘲讽", "冷笑道", "说道", "问道", "喊道", "怒道")
 
 
 def speaker_claim(text: str, names: list[str]) -> str | None:
@@ -81,7 +83,8 @@ def _read_pcm(path: Path) -> tuple[array.array, int]:
     return data, rate
 
 
-_SENTENCE_END = tuple(".?!。？！…")
+# Whisper ends Chinese clauses/segments with "﹔" or "；" as often as with "。"
+_SENTENCE_END = tuple(".?!。？！…﹔；;")
 
 
 def finish_end(words: list[tuple[float, float, str]], end: float, limit: float) -> float | None:
@@ -92,22 +95,120 @@ def finish_end(words: list[tuple[float, float, str]], end: float, limit: float) 
     than `limit` away. Only recognized speech counts, so music and ambience do not matter."""
     last = end - PAD_OUT
     cut = end
-    words = sorted(words)
-    inside = [w for w in words if w[1] <= last + 0.05]
+    words = _merge_punct(sorted(words))
+    inside = [w for w in words if w[0] < last]
     if inside and inside[-1][2].strip().endswith(_SENTENCE_END):
         return cut
-    for s, e, t in words:
-        if e <= last + 0.05:
-            continue  # part of the quote itself
+    extended = False
+    for i, (s, e, t) in enumerate(words):
+        if s < last or e <= last + 0.05:
+            # part of the quote itself (Whisper often stretches a word's end time; the
+            # original transcript's word end is trusted for those)
+            continue
         if s >= last + SENTENCE_GAP:
             break  # the speaker paused long enough: sentence over
         last = max(last, e)
         cut = last + PAD_OUT
+        extended = True
         if cut > limit:
             return None
         if t.strip().endswith(_SENTENCE_END):
             break
+    if extended:
+        # a fast talker starts the next sentence within the pad: stop just before it
+        nxt = [w[0] for w in words if last < w[0] < cut]
+        if nxt:
+            cut = max(last + 0.05, min(nxt) - 0.03)
     return cut
+
+
+def _merge_punct(words: list[tuple[float, float, str]]) -> list[tuple[float, float, str]]:
+    """Whisper often emits punctuation ("﹔", "。") as its own word with a long, stretched
+    duration. That is not speech: append it to the previous word and keep that word's times."""
+    out: list[tuple[float, float, str]] = []
+    for s, e, t in words:
+        if out and t.strip() and all(c in _SENTENCE_END or c in "，,、：:" for c in t.strip()):
+            ps, pe, pt = out[-1]
+            out[-1] = (ps, pe, pt.rstrip() + t.strip())
+        else:
+            out.append((s, e, t))
+    return out
+
+
+async def transcribe_clips(cfg: Config, clips: list[tuple[array.array, int]], tmpd: Path,
+                           language: str | None, model: str | None) -> list[list[tuple[float, float, str]]]:
+    """Transcribes many short mono 16-bit clips in ONE Whisper run (clip, 1 s silence, clip, …;
+    loading the model dominates the cost). Returns the words of each clip as (start, end, text),
+    times relative to that clip."""
+    if not clips:
+        return []
+    rate = clips[0][1]
+    joined = tmpd / "joined.wav"
+    spans = []
+    with wave.open(str(joined), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        pos = 0.0
+        silence = array.array("h", [0] * rate)
+        for samples, r in clips:
+            if r != rate:
+                raise ValueError("all clips must share one sample rate")
+            spans.append((pos, pos + len(samples) / r))
+            w.writeframes(samples.tobytes())
+            w.writeframes(silence.tobytes())
+            pos += len(samples) / r + 1.0
+    tr = await transcribe_local(cfg, joined, language, lambda *_: None, word_timestamps=True, model=model,
+                                vad_filter=False)
+    words: list[tuple[float, float, str]] = []
+    for s in tr.get("segments") or []:
+        ws = [(w["s"], w["e"], w["w"]) for w in (s.get("words") or [])] or [(s["start"], s["end"], s["text"])]
+        # a Whisper segment boundary also ends the sentence
+        last_s, last_e, last_t = ws[-1]
+        if not last_t.strip().endswith(_SENTENCE_END):
+            ws[-1] = (last_s, last_e, last_t.rstrip() + "﹔")
+        words += ws
+    return [[(s - o0, e - o0, t) for s, e, t in words if o0 - 0.05 <= (s + e) / 2 <= o1 + 0.05]
+            for o0, o1 in spans]
+
+
+# --- narration read-back (SOP asr_check) ------------------------------------------------
+ASR_MIN_SIMILARITY = 0.8
+_RISKY = re.compile(r"[0-9A-Za-z%]")
+
+
+async def narration_asr(cfg: Config, items: list[tuple[str, str, str]], names: list[str],
+                        model: str | None) -> list[dict[str, Any]]:
+    """items: (id, tts wav path, text). Re-transcribes every narration line (one Whisper run)
+    and flags lines that were likely read wrong: low similarity, a character name that was
+    not heard, or digits / Latin letters in the text with any difference. Returns
+    [{id, heard, similarity, flagged, why}]. Whisper's own errors (homophones, traditional
+    characters) also get flagged; the caller lets the LLM decide which are real misreads."""
+    out: list[dict[str, Any]] = []
+    if not items:
+        return out
+    with tempfile.TemporaryDirectory(prefix="aicut-asr-") as tmp:
+        tmpd = Path(tmp)
+        clips, kept = [], []
+        for uid, wav, text in items:
+            pcm = tmpd / f"{uid}.wav"
+            if await extract_wav(cfg, Path(wav), 0.0, 60.0, pcm):
+                clips.append(_read_pcm(pcm))
+                kept.append((uid, text))
+        heard = await transcribe_clips(cfg, clips, tmpd, "zh", model)
+    for (uid, text), words in zip(kept, heard):
+        h = "".join(t for _, _, t in words).strip()
+        sim = _similarity(h, text)
+        why = []
+        if sim < ASR_MIN_SIMILARITY:
+            why.append("low_similarity")
+        missing = [n for n in names if n and len(n) >= 2 and n in text and n not in h]
+        if missing:
+            why.append("name:" + "、".join(missing))
+        if _RISKY.search(text) and sim < 0.95:
+            why.append("digits_or_latin")
+        out.append({"id": uid, "heard": h, "similarity": round(sim, 2), "flagged": bool(why), "why": why})
+    return out
 
 
 def _similarity(a: str, b: str) -> float:
@@ -148,38 +249,13 @@ async def verify_quotes(cfg: Config, src: Path, quotes: list[Any], transcript_te
             details.append({"id": q.id, "start": round(a, 2), "nominal_end": round(a + nominal, 2)})
         if not clips:
             return drop, notes, details
-
-        # one file: clip, 1 s silence, clip, ...
-        joined = tmpd / "quotes.wav"
-        offsets = []
-        with wave.open(str(joined), "wb") as w:
-            rate = clips[0][5]
-            w.setnchannels(1)
-            w.setsampwidth(2)
-            w.setframerate(rate)
-            pos = 0.0
-            silence = array.array("h", [0] * rate)
-            for _q, _a, _n, _lim, samples, r in clips:
-                offsets.append(pos)
-                w.writeframes(samples.tobytes())
-                w.writeframes(silence.tobytes())
-                pos += len(samples) / r + 1.0
         try:
-            tr = await transcribe_local(cfg, joined, language, lambda *_: None, word_timestamps=True, model=model)
+            heard_all = await transcribe_clips(cfg, [(c[4], c[5]) for c in clips], tmpd, language, model)
         except Exception as e:  # noqa: BLE001 - the check is advisory when Whisper fails
             notes.append(f"原声复核未运行：{str(e)[:120]}")
             return drop, notes, details
-        all_words: list[tuple[float, float, str]] = []
-        for s in tr.get("segments") or []:
-            ws = s.get("words") or []
-            if ws:
-                all_words += [(w["s"], w["e"], w["w"]) for w in ws]
-            else:
-                all_words.append((s["start"], s["end"], s["text"]))
         by_id = {d["id"]: d for d in details}
-        for (q, a, nominal, limit, samples, r), off in zip(clips, offsets):
-            length = len(samples) / r
-            mine = [(s - off, e - off, t) for s, e, t in all_words if off - 0.05 <= (s + e) / 2 <= off + length + 0.05]
+        for (q, a, nominal, limit, samples, r), mine in zip(clips, heard_all):
             info = by_id[q.id]
             end = finish_end(mine, nominal, limit)
             if end is None:

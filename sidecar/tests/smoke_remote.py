@@ -150,6 +150,15 @@ async def main() -> int:
         check("track filter removed", all(f["name"] != "cropRectangle" for f in removed["filters"]),
               str(removed["filters"]))
 
+        added = await sc.call("markers.add", markers=[
+            {"start_sec": 1, "end_sec": 2, "text": "SMOKE·a", "color": "#e53935"},
+            {"start_sec": 3, "text": "SMOKE·b"}])
+        listed = (await sc.call("markers.list"))["markers"]
+        check("markers added", added["added"] == 2 and sum(m["text"].startswith("SMOKE") for m in listed) == 2,
+              str([(m["text"], m["start"]["sec"]) for m in listed]))
+        gone = await sc.call("markers.remove", prefix="SMOKE")
+        check("markers removed by prefix", gone["removed"] == 2, str(gone))
+
         try:
             await sc.call("timeline.split", uuid=b["uuid"], position=0)
             check("invalid split reports error", False)

@@ -20,7 +20,9 @@ WORKER = Path(__file__).with_name("whisper_worker.py")
 
 async def transcribe_local(cfg: Config, audio: Path, language: str | None,
                            progress: Progress, word_timestamps: bool = False,
-                           model: str | None = None) -> dict[str, Any]:
+                           model: str | None = None, vad_filter: bool | None = None) -> dict[str, Any]:
+    """vad_filter: None = config value. Turn it off for audio that is known to be speech
+    (e.g. stitched short clips): Silero VAD can drop such a file entirely."""
     python = cfg.get("asr", "local_python")
     if not python or not Path(python).exists():
         raise RuntimeError("未找到本地 Whisper 的 Python（AI 设置 > 语音识别 > Whisper 的 Python）")
@@ -33,7 +35,7 @@ async def transcribe_local(cfg: Config, audio: Path, language: str | None,
         "language": language,
         "initial_prompt": cfg.get("asr", "initial_prompt") if (language or "").startswith(("zh", "yue")) else "",
         "beam_size": 5,
-        "vad_filter": bool(cfg.get("asr", "vad_filter")),
+        "vad_filter": bool(cfg.get("asr", "vad_filter")) if vad_filter is None else vad_filter,
     }
     out_path = Path(tempfile.gettempdir()) / f"aicut-whisper-{uuid.uuid4().hex}.json"
     request["output"] = str(out_path)

@@ -1,0 +1,51 @@
+diff --git a/src/framework/mlt_cache.c b/src/framework/mlt_cache.c
+index 938794a..820cb3d 100644
+--- a/src/framework/mlt_cache.c
++++ b/src/framework/mlt_cache.c
+@@ -131,6 +131,10 @@ static void cache_object_close(mlt_cache cache, void *object, void *data)
+     // Fetch the cache item from the active list by its owner's address
+     sprintf(key, "%p", object);
+     mlt_cache_item item = mlt_properties_get_data(cache->active, key, NULL);
++    // AICut: a holder releasing old data (moved to the garbage list by mlt_cache_put)
++    // must not decrement the reference count of the object's current data.
++    if (item && data && item->data != data)
++        item = NULL;
+     if (item) {
+         mlt_log(NULL,
+                 MLT_LOG_DEBUG,
+@@ -391,20 +395,28 @@ void mlt_cache_put(mlt_cache cache, void *object, void *data, int size, mlt_dest
+             mlt_properties_set_data(cache->active, key, item, 0, free, NULL);
+     }
+     if (item) {
+-        // If updating the cache item but not all references are released
+-        // copy the item to the garbage collection.
++        // If updating the cache item but not all references are released, move the item
++        // itself to the garbage collection and use a fresh item for the new data.
++        // (AICut fix: holders such as frames keep a pointer to the item they got from
++        // mlt_cache_get(); the upstream code copied the item to the garbage list but then
++        // overwrote the original with the new data, so those holders later released a
++        // reference to the *new* data and its destructor ran while it was still in use.)
+         if (item->refcount > 0 && item->data) {
+-            mlt_cache_item orphan = calloc(1, sizeof(mlt_cache_item_s));
+-            if (orphan) {
++            mlt_cache_item fresh = calloc(1, sizeof(mlt_cache_item_s));
++            if (fresh) {
+                 mlt_log(NULL,
+                         MLT_LOG_DEBUG,
+                         "adding to garbage collection object %p data %p\n",
+                         item->object,
+                         item->data);
+-                *orphan = *item;
+-                sprintf(key, "%p", orphan->data);
++                char gkey[19];
++                sprintf(gkey, "%p", item->data);
++                // Same pointer again: the old destructor (free) is dropped, not called.
++                mlt_properties_set_data(cache->active, key, item, 0, NULL, NULL);
+                 // We store in the garbage collection by data address, not the owner's!
+-                mlt_properties_set_data(cache->garbage, key, orphan, 0, free, NULL);
++                mlt_properties_set_data(cache->garbage, gkey, item, 0, free, NULL);
++                mlt_properties_set_data(cache->active, key, fresh, 0, free, NULL);
++                item = fresh;
+             }
+         }
+ 

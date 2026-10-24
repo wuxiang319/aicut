@@ -60,7 +60,11 @@ uv run python tests\smoke_voices.py
 uv run python tests\smoke_chat.py    # 调用配置的大模型
 uv run python tests\smoke_commentary.py <原片> recap 3   # 一键解说全流程（替换当前工程）
 tests\stress_commentary.cmd <原片> 10 2                   # 搭时间线的稳定性压测
+tests\run_e2e.cmd 1        # 遥控冒烟 + 排除区间 / 前情承接 / 额外 1 次解说，日志在 %TEMP%\aicut-e2e.log
 ```
+
+首次编译前先运行一次 `scripts\build-mlt-debug.ps1`：它编出打了缓存补丁（`patches\mlt-7.42-cache-item.patch`）的
+MLT，`build-shotcut.ps1` 会把其中的 `libmlt-7.dll` 放到 `dist\shotcut\`。MSYS2 原版 MLT 7.42 在一次放很多片段后会崩溃。
 
 排查崩溃：`scripts\debug-shotcut.ps1`（在 gdb 下运行，崩溃时把所有线程的调用栈写到
 `%TEMP%\aicut-gdb.txt`）；加 `-MltDebug` 使用 `scripts\build-mlt-debug.ps1` 编出的带符号 MLT。
@@ -77,7 +81,13 @@ tests\stress_commentary.cmd <原片> 10 2                   # 搭时间线的稳
 - AI 看图审查：每句看首/中/尾三帧，“X 说”的句子核对说话人，对不上的改写后重审，最多 3 轮
 - 原片自带字幕：自动检测位置，用“画面”轨上的“裁剪：矩形”滤镜遮住，解说字幕放在原字幕的位置
 
-没有通过的项目写在完成提示和 `report.json` 里，可以在时间线上直接改。
+- 对白写法：“谁说/谁问”的句子不超过 18%，不连着用，不以“他说……”开头，超了自动改写
+- 配音回听：合成后用 Whisper 把每句配音再听一遍，数字、人名、多音字读错的句子由大模型确认后改写重配
+- 实测混音：配乐先整平电平，再按 2 秒窗口实测人声和配乐的差，每幕定增益（目标低 17 dB），原声段再压低到原声下 18 dB
+- 剧集：填“上一集”就用上一集结尾的画面写 2~5 句“前情承接”+ 1 句桥句开场；“排除区间”里的片段（片头曲、本集自带的前情提要）不会被用到
+
+没有通过的项目写在完成提示和 `report.json` 里，并在时间线上打了标记（文字以“AI审查”开头，在“标记”面板里点击可跳转），
+可以直接在时间线上改。
 
 ## AI 助手怎么用
 

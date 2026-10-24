@@ -64,7 +64,7 @@ class ShotcutClient:
         # instance (refused connection, or "invalid token" right after the handshake). Each
         # attempt re-reads the file and proves the connection with system.ping.
         last: Exception | None = None
-        for attempt in range(6):
+        for attempt in range(10):  # ~25 s in total
             try:
                 if not explicit:
                     info = load_connection_info()
@@ -83,7 +83,7 @@ class ShotcutClient:
                 await self.close()
                 if explicit and not isinstance(e, OSError):
                     raise
-                await asyncio.sleep(0.5 * (attempt + 1))
+                await asyncio.sleep(min(4.0, 0.5 * (attempt + 1)))
         raise ShotcutError(-1, f"cannot connect to AICut: {last}")
 
     async def close(self) -> None:

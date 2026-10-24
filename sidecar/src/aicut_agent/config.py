@@ -139,6 +139,8 @@ SCHEMA: tuple[Section, ...] = (
         Field("bgm_gap_db", "BGM 低于人声（dB）", 17, type="number", help="SOP 目标 14~20 dB"),
         Field("visual_review", "AI 看图审查", True, type="bool",
               help="用视觉模型逐镜核对画面与解说（首/中/尾三帧 + 说话人），对不上的句子自动改写，最多 3 轮"),
+        Field("asr_check", "配音回听", True, type="bool",
+              help="合成后用本地 Whisper 把每句配音再听一遍，数字、人名、多音字读错的句子自动改写重配"),
         Field("hardsub", "原片自带字幕", "auto", type="choice",
               choices=(("auto", "自动检测并遮挡，解说字幕放在原字幕位置"), ("off", "不处理"))),
     )),

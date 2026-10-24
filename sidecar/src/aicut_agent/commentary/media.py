@@ -98,15 +98,19 @@ async def strip_jpeg(cfg: Config, path: Path, times: list[float], width: int = 2
     return "data:image/jpeg;base64," + base64.b64encode(data).decode() if data else None
 
 
-async def shot_cuts(cfg: Config, path: Path, threshold: float = 0.28) -> list[float]:
-    """Hard cuts (seconds of the first frame of each new shot), via ffmpeg scene scoring."""
+async def shot_cuts(cfg: Config, path: Path, threshold: float = 0.28, start: float = 0.0) -> list[float]:
+    """Hard cuts (seconds of the first frame of each new shot), via ffmpeg scene scoring.
+    With start > 0 only the rest of the file from there is scanned."""
     exe, env = find_ffmpeg(cfg)
-    args = ["-hide_banner", "-nostats", "-threads", "0", "-i", str(path), "-an", "-sn",
-            "-vf", f"scale=160:90,select='gt(scene\\,{threshold})',showinfo", "-f", "null", "-"]
+    args = ["-hide_banner", "-nostats", "-threads", "0"]
+    if start > 0:
+        args += ["-ss", f"{start:.3f}"]
+    args += ["-i", str(path), "-an", "-sn",
+             "-vf", f"scale=160:90,select='gt(scene\\,{threshold})',showinfo", "-f", "null", "-"]
     rc, _, err = await _run(exe, args, env)
     if rc != 0:
         raise RuntimeError(f"镜头切点检测失败：{err.strip()[-300:]}")
-    return [float(m) for m in re.findall(r"pts_time:\s*([0-9.]+)", err)]
+    return [float(m) + start for m in re.findall(r"pts_time:\s*([0-9.]+)", err)]
 
 
 async def extract_wav(cfg: Config, path: Path, start: float, dur: float, out: Path, rate: int = 16000) -> bool:
