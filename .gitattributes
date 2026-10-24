@@ -1,0 +1,2 @@
+# keep patches byte-exact so `git am` works after checkout on Windows
+*.patch -text

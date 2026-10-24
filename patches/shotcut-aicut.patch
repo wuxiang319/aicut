@@ -1,7 +1,7 @@
 From cf4586a3ddb0cfeb3747d271322851074d6d1bd6 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 17:45:47 +0800
-Subject: [PATCH 1/5] AICut: remote control API, AI service integration and AI
+Subject: [PATCH 1/6] AICut: remote control API, AI service integration and AI
  menu
 
 - src/remote/: JSON-RPC over WebSocket (127.0.0.1 + token) exposing timeline, subtitles, export, preview and undo through the existing QUndoCommand layer
@@ -2897,7 +2897,7 @@ index 0000000..2f46ea7
 From b5ff8f591f2df81fa27b1df235c9654e3603a9fe Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 18:02:32 +0800
-Subject: [PATCH 2/5] AICut: AI assistant chat panel, voice/style dropdowns
+Subject: [PATCH 2/6] AICut: AI assistant chat panel, voice/style dropdowns
 
 - AiChatDock: chat with the configured LLM, which edits the timeline via the sidecar agent; confirmation dialogs for destructive operations; inline snapshots
 
@@ -3458,7 +3458,7 @@ index bf00eba..283be88 100644
 From 1de84e96b3ac0391e682582c9a1081eb2dcdd1a0 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 20:09:03 +0800
-Subject: [PATCH 3/5] AICut: one-click commentary dialog, bulk timeline API,
+Subject: [PATCH 3/6] AICut: one-click commentary dialog, bulk timeline API,
  safe remote request queue
 
 - AI menu: one-click film/TV commentary dialog (BGM files or library, opening/ending tone)
@@ -4130,7 +4130,7 @@ index 2f46ea7..d996f53 100644
 From 1a1fd6333e7847cc7365ea956bf0ead82df631c0 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 21:56:41 +0800
-Subject: [PATCH 4/5] AICut: track/clip filter API, hard-subtitle option, fix
+Subject: [PATCH 4/6] AICut: track/clip filter API, hard-subtitle option, fix
  bulk-edit crash
 
 - timeline.add_filter / remove_filter (track or clip), track filters in timeline.state
@@ -4395,7 +4395,7 @@ index 3a7f4d3..693b4af 100644
 From b0f2d4a369073b034f499838b6dfa6168479de25 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 00:11:48 +0800
-Subject: [PATCH 5/5] remote: markers.list/add/remove; pause consumer and raise
+Subject: [PATCH 5/6] remote: markers.list/add/remove; pause consumer and raise
  cache for filter edits; commentary dialog: previous episode and excluded
  ranges
 
@@ -4615,6 +4615,33 @@ index 693b4af..71ef51c 100644
      // player / preview
      QJsonValue playerSeek(const QJsonObject &p);
      QJsonValue playerPlay(const QJsonObject &p);
+-- 
+2.34.0.windows.1
+
+
+From 0cb3ca4770eadd9d17719901c2f61778e38f9144 Mon Sep 17 00:00:00 2001
+From: XIANG WU <xiangwu@cn.ibm.com>
+Date: Sun, 25 Oct 2026 00:35:00 +0800
+Subject: [PATCH 6/6] commentary dialog: name the cover filter as shown in the
+ Chinese UI
+
+---
+ src/remote/aiservice.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/remote/aiservice.cpp b/src/remote/aiservice.cpp
+index 5c30b16..f47b885 100644
+--- a/src/remote/aiservice.cpp
++++ b/src/remote/aiservice.cpp
+@@ -1009,7 +1009,7 @@ void AiService::showCommentaryDialog()
+         hardsub->addItem(tr("不处理"), QStringLiteral("off"));
+         hardsub->setCurrentIndex(qMax(0, hardsub->findData(conf.value("commentary.hardsub", "auto"))));
+         hardsub->setToolTip(tr("原片画面里自带（烧录）的字幕会和解说字幕叠在一起。遮挡条是“画面”轨上的"
+-                               "“裁剪：矩形”滤镜，可以在滤镜面板里调整或删除。"));
++                               "“裁切: 矩形”滤镜，可以在滤镜面板里调整或删除。"));
+         form->addRow(tr("原片自带字幕"), hardsub);
+         auto *review = new QCheckBox(tr("AI 看图审查：逐镜核对画面与解说，对不上的自动改写（多花一些时间和调用）"));
+         review->setChecked(conf.value("commentary.visual_review", "1") == QLatin1String("1"));
 -- 
 2.34.0.windows.1
 

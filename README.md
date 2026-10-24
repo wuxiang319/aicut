@@ -48,6 +48,14 @@ ai_status）、撤销（undo、batch）。
 
 ## 开发
 
+新机器上先恢复 Shotcut fork（`third_party\` 不进仓库，fork 的改动在 `patches\shotcut-aicut.patch`）：
+
+```powershell
+git clone https://github.com/mltframework/shotcut.git third_party\shotcut
+git -C third_party\shotcut checkout -b aicut 34dde4f
+git -C third_party\shotcut am ..\..\patches\shotcut-aicut.patch
+```
+
 ```powershell
 .\scripts\build-shotcut.ps1          # 编译 Shotcut fork 并安装到 dist\shotcut（需先关闭 Shotcut）
 cd sidecar; uv sync                  # Python 依赖
@@ -79,7 +87,7 @@ MLT，`build-shotcut.ps1` 会把其中的 `libmlt-7.dll` 放到 `dist\shotcut\`�
 - 原声插句：切出来的片段用 Whisper 重新识别，话没说完就延长到说完（最多 1.5 秒），否则不用
 - 镜头切点检测：画面片段首尾 0.25 秒内有硬切就整体挪开（≤0.6 秒），避免闪一两帧别的镜头
 - AI 看图审查：每句看首/中/尾三帧，“X 说”的句子核对说话人，对不上的改写后重审，最多 3 轮
-- 原片自带字幕：自动检测位置，用“画面”轨上的“裁剪：矩形”滤镜遮住，解说字幕放在原字幕的位置
+- 原片自带字幕：自动检测位置，用“画面”轨上的“裁切: 矩形”滤镜遮住，解说字幕放在原字幕的位置
 
 - 对白写法：“谁说/谁问”的句子不超过 18%，不连着用，不以“他说……”开头，超了自动改写
 - 配音回听：合成后用 Whisper 把每句配音再听一遍，数字、人名、多音字读错的句子由大模型确认后改写重配
@@ -95,6 +103,9 @@ MLT，`build-shotcut.ps1` 会把其中的 `libmlt-7.dll` 放到 `dist\shotcut\`�
 - 助手会先看时间线再动手，改完画面会自己截帧检查，截图显示在对话里（点击可看大图）
 - 删除片段、关闭工程等操作会弹窗确认；所有修改都在撤销历史里，Ctrl+Z 可撤销
 - 需要大模型支持 OpenAI 格式的工具调用（function calling）和图片输入；“新对话”清空上下文
+
+文档：`docs\user-guide.md`（用户手册：单图特效、图片成片、一键解说）、`docs\plan.md`（已完成和计划）、
+`docs\design.md`（设计与实现细节）。
 
 目录：`third_party\shotcut`（Shotcut fork，分支 `aicut`，独立 git 仓库；`patches\` 有一份补丁备份）、
 `sidecar\`（Python：遥控客户端、MCP、AI 服务）、`scripts\`、`docs\design.md`（设计与进度）。

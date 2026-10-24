@@ -969,7 +969,7 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
     hs = report.get("hardsub") or {}
     if report.get("hardsub_cover"):
         hs_line = (f"原片自带字幕：在画面 {report['hardsub_cover']['from'] * 100:.0f}% 以下检测到，已用黑条遮住，"
-                   f"解说字幕放在黑条里（“画面”轨的“裁剪：矩形”滤镜，可调整或删除）。\n")
+                   f"解说字幕放在黑条里（“画面”轨的“裁切: 矩形”滤镜，可调整或删除）。\n")
     elif s["hardsub"] == "off":
         hs_line = "原片自带字幕：未处理（已关闭）。\n"
     else:

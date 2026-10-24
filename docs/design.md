@@ -172,7 +172,8 @@
 - 大模型 API、Azure 语音、OpenAI 兼容的识别/配音接口没有密钥，未实测
 - 本地 Whisper 偶有错字（如“语音”识别成“与音”），可在 AI 设置的提示词里写入专有名词，或换 large-v3-turbo
 - `preview.snapshot` 会克隆整个时间线来渲染，工程很大时会慢
-- 还没有：滤镜增删改、转场、字幕轨导入、导出（M3 起）
+- 滤镜只能挂载/移除（`timeline.add_filter/remove_filter`，不进撤销、不能改参数），没有转场接口；
+  AI 助手因此不能加特效和转场（计划见 `docs/plan.md`）
 
 ## 7. 目录结构
 
