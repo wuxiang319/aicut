@@ -216,8 +216,7 @@ async def make_photo_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *,
     elif bgm.get("mode") == "auto":
         from .commentary import bgm as bgm_lib
 
-        root = cfg.get("commentary", "bgm_library")
-        tracks = bgm_lib.scan_library(Path(root)) if root and Path(root).is_dir() else []
+        tracks = bgm_lib.library_tracks(cfg)
         pick = bgm_lib.pick_for_acts(tracks, [mood], [], seed=int(time.time()))[0] if tracks else None
         if pick:
             music = Path(pick["path"])

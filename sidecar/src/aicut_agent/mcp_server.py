@@ -642,6 +642,126 @@ async def check_video(path: str | None = None, target: Literal["web", "broadcast
     return await _run_task("qc", {"path": path, "target": target, "fix": fix_loudness}, wait_sec)
 
 
+# --- online stock media (在线素材) ----------------------------------------------------------
+
+def _stock_brief(n: int, it: dict[str, Any]) -> dict[str, Any]:
+    out = {"n": n, "id": it["id"], "title": it["title"], "provider": it["provider"],
+           "author": it["author"], "license": it["license"], "page_url": it["page_url"],
+           "preview_url": it["preview"]}
+    if it.get("duration"):
+        out["duration_sec"] = round(float(it["duration"]), 1)
+    if it.get("width"):
+        out["size"] = f"{it['width']}x{it['height']}"
+    if it.get("tags"):
+        out["tags"] = it["tags"][:8]
+    return out
+
+
+@mcp.tool()
+async def search_stock(query: str, kind: Literal["video", "image", "music", "sfx"] = "video",
+                       provider: Literal["pexels", "pixabay", "freesound"] | None = None,
+                       orientation: Literal["landscape", "portrait", "square"] | None = None,
+                       min_duration_sec: float | None = None, max_duration_sec: float | None = None,
+                       page: int = 1, count: int = 8, commercial_ok: bool = False):
+    """Search free online stock media (在线素材): video / image (Pexels, Pixabay), music / sfx sound
+    effects (Freesound). Write 'query' as short ENGLISH keywords (the sites are English), e.g.
+    "sunset beach drone", "city night rain", "calm piano", "whoosh". Returns a numbered contact sheet
+    (thumbnails; waveforms for audio) and the items with their 'id'. Show the sheet to the user and
+    let them choose; then add_stock(id). preview_stock(id) opens one in the Source player to watch /
+    listen. page=2.. for more. All results are free to use; check 'license' (CC BY needs credit,
+    CC BY-NC forbids commercial use). commercial_ok=true leaves out non-commercial licenses (use it
+    when the user will monetize the video)."""
+    from . import stock
+
+    _config().reload()  # keys may have been added in AI 设置 since this process started
+    try:
+        res = await stock.search(_config(), query, kind, provider=provider, orientation=orientation,
+                                 min_sec=min_duration_sec, max_sec=max_duration_sec, page=page, count=count,
+                                 commercial_ok=commercial_ok)
+    except stock.StockError as e:
+        raise RuntimeError(str(e)) from e
+    items = res["items"]
+    data: dict[str, Any] = {"query": query, "kind": kind, "page": page, "providers": res["providers"],
+                            "items": [_stock_brief(i + 1, it) for i, it in enumerate(items)]}
+    if res["notes"]:
+        data["notes"] = res["notes"]
+    sheet = None
+    try:
+        sheet = await stock.contact_sheet(_config(), items)
+    except stock.StockError as e:
+        data.setdefault("notes", []).append(str(e))
+    if sheet:
+        data["path"] = str(sheet)
+        return [Image(path=str(sheet)), _text(data)]
+    return _text(data)
+
+
+@mcp.tool()
+async def preview_stock(item_id: str) -> str:
+    """Open a small preview of a search_stock result in the Source player (视频 / 图片 / 声音) so the
+    user can watch or listen before choosing. The timeline is not changed."""
+    from . import stock
+
+    try:
+        item = await stock.get_item(_config(), item_id)
+    except stock.StockError as e:
+        raise RuntimeError(str(e)) from e
+    info = await _call("project.info")
+    if item["kind"] in ("video", "image") and not info.get("tracks"):
+        # With an empty timeline the first opened file sets the video mode, and the preview is
+        # low resolution (measured: a 1080p project became 1282x720 25 fps).
+        return _text({"opened": None, "preview_url": item["preview"], "page_url": item["page_url"],
+                      "note": "时间线还是空的：在源播放器打开低清预览会把工程的视频模式变成预览的尺寸。"
+                              "可以直接 add_stock 放高清版，或让用户在浏览器打开 page_url 看。"})
+    try:
+        path = await stock.preview_file(_config(), item)
+    except stock.StockError as e:
+        raise RuntimeError(str(e)) from e
+    await _call("project.open", {"path": str(path)})
+    return _text({"opened": str(path), "title": item["title"], "credit": stock.credit(item),
+                  "note": "已在“源”播放器打开预览（低清），按空格播放；满意就用 add_stock 下载高清版。"})
+
+
+@mcp.tool()
+async def add_stock(item_id: str, quality: Literal["sd", "hd", "best"] = "hd", to_timeline: bool = True,
+                    mode: Literal["append", "insert", "overwrite"] = "append", track: int | None = None,
+                    start_sec: float | None = None, source_in_sec: float | None = None,
+                    source_out_sec: float | None = None, duration_sec: float | None = None) -> str:
+    """Download a search_stock result (id) into the local stock library (高清：hd ≈ 1080p video /
+    2560px image; sd ≈ 720p; best = largest) and, unless to_timeline=false, put it on the timeline
+    exactly like add_media (audio goes to an audio track; duration_sec for images). Already
+    downloaded items are reused. Returns the file path and the credit line (author / source / license)."""
+    from . import stock
+
+    _config().reload()
+    try:
+        got = await stock.download(_config(), item_id, quality)
+    except stock.StockError as e:
+        raise RuntimeError(str(e)) from e
+    out: dict[str, Any] = {"path": got["path"], "credit": got["credit"], "reused": got["cached"]}
+    f = got["file"]
+    if f.get("width"):
+        out["size"] = f"{f['width']}x{f['height']}"
+    if to_timeline:
+        params = {"path": got["path"], "mode": mode, "track": track, "position_sec": start_sec,
+                  "in_sec": source_in_sec, "out_sec": source_out_sec, "duration_sec": duration_sec}
+        out["clip"] = await _call("timeline.insert", params)
+    if "BY" in (got["item"].get("license") or ""):
+        out["note"] = "这个素材要求署名：把 credit 写进片尾或简介"
+    return _text(out)
+
+
+@mcp.tool()
+async def list_stock_library(kind: Literal["video", "image", "music", "sfx"] | None = None, limit: int = 30) -> str:
+    """Stock media already downloaded (newest first) with path, title and credit; use add_media(path)."""
+    from . import stock
+
+    items = stock.library_items(_config(), kind)[:max(1, limit)]
+    return _text({"library": str(stock.library_dir(_config())),
+                  "items": [{"path": it["path"], "kind": Path(it["path"]).parent.name, "title": it.get("title"),
+                             "duration_sec": it.get("duration"), "credit": it.get("credit")} for it in items]})
+
+
 @mcp.tool()
 async def revoice_commentary(changes: list[dict[str, Any]] | None = None, wait_sec: float = 50) -> str:
     """For a project made by make_commentary: synthesize changed narration lines again and swap

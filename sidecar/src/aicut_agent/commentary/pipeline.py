@@ -936,8 +936,7 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
             files = [f for f in s["bgm_files"] if Path(f).is_file()]
             picks = [{"path": files[i % len(files)], "title": Path(files[i % len(files)]).stem} for i in range(len(act_ids))] if files else []
         else:
-            lib = Path(cfg.get("commentary", "bgm_library") or "")
-            tracks_lib = bgm_lib.scan_library(lib) if lib.is_dir() else []
+            tracks_lib = bgm_lib.library_tracks(cfg)
             moods = [next((a.get("bgm_mood", "") for a in acts if a["act"] == i), "") for i in act_ids]
             picks = bgm_lib.pick_for_acts(tracks_lib, moods, outline.get("genre", [])) if tracks_lib else []
         gap = float(cfg.get("commentary", "bgm_gap_db") or mix_lib.TARGET_GAP)

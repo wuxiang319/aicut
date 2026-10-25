@@ -1,7 +1,7 @@
 From cf4586a3ddb0cfeb3747d271322851074d6d1bd6 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 17:45:47 +0800
-Subject: [PATCH 1/8] AICut: remote control API, AI service integration and AI
+Subject: [PATCH 1/9] AICut: remote control API, AI service integration and AI
  menu
 
 - src/remote/: JSON-RPC over WebSocket (127.0.0.1 + token) exposing timeline, subtitles, export, preview and undo through the existing QUndoCommand layer
@@ -2897,7 +2897,7 @@ index 0000000..2f46ea7
 From b5ff8f591f2df81fa27b1df235c9654e3603a9fe Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 18:02:32 +0800
-Subject: [PATCH 2/8] AICut: AI assistant chat panel, voice/style dropdowns
+Subject: [PATCH 2/9] AICut: AI assistant chat panel, voice/style dropdowns
 
 - AiChatDock: chat with the configured LLM, which edits the timeline via the sidecar agent; confirmation dialogs for destructive operations; inline snapshots
 
@@ -3458,7 +3458,7 @@ index bf00eba..283be88 100644
 From 1de84e96b3ac0391e682582c9a1081eb2dcdd1a0 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 20:09:03 +0800
-Subject: [PATCH 3/8] AICut: one-click commentary dialog, bulk timeline API,
+Subject: [PATCH 3/9] AICut: one-click commentary dialog, bulk timeline API,
  safe remote request queue
 
 - AI menu: one-click film/TV commentary dialog (BGM files or library, opening/ending tone)
@@ -4130,7 +4130,7 @@ index 2f46ea7..d996f53 100644
 From 1a1fd6333e7847cc7365ea956bf0ead82df631c0 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 21:56:41 +0800
-Subject: [PATCH 4/8] AICut: track/clip filter API, hard-subtitle option, fix
+Subject: [PATCH 4/9] AICut: track/clip filter API, hard-subtitle option, fix
  bulk-edit crash
 
 - timeline.add_filter / remove_filter (track or clip), track filters in timeline.state
@@ -4395,7 +4395,7 @@ index 3a7f4d3..693b4af 100644
 From b0f2d4a369073b034f499838b6dfa6168479de25 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 00:11:48 +0800
-Subject: [PATCH 5/8] remote: markers.list/add/remove; pause consumer and raise
+Subject: [PATCH 5/9] remote: markers.list/add/remove; pause consumer and raise
  cache for filter edits; commentary dialog: previous episode and excluded
  ranges
 
@@ -4622,7 +4622,7 @@ index 693b4af..71ef51c 100644
 From 0cb3ca4770eadd9d17719901c2f61778e38f9144 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 00:35:00 +0800
-Subject: [PATCH 6/8] commentary dialog: name the cover filter as shown in the
+Subject: [PATCH 6/9] commentary dialog: name the cover filter as shown in the
  Chinese UI
 
 ---
@@ -4649,7 +4649,7 @@ index 5c30b16..f47b885 100644
 From 51a827010f6aa53f611c2f3c12dbd0131ebf28ad Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 08:50:17 +0800
-Subject: [PATCH 7/8] remote: undoable filter.* API, timeline transitions,
+Subject: [PATCH 7/9] remote: undoable filter.* API, timeline transitions,
  JPG/black-background snapshots; chat panel: white text in user bubbles
 
 ---
@@ -5479,7 +5479,7 @@ index 71ef51c..16bd312 100644
 From 77b131aa6b504de32c82c02d3b094d96652e8714 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 10:18:06 +0800
-Subject: [PATCH 8/8] AICut P1: photo video, photo effect, quality check,
+Subject: [PATCH 8/9] AICut P1: photo video, photo effect, quality check,
  re-voice dialogs; project.new profile; subtitles.set_item/replace_range;
  flush subtitle edits before save; project.open refuses unsaved changes
 
@@ -6391,6 +6391,131 @@ index 16bd312..dc910fd 100644
      // export
      QJsonValue exportStart(const QJsonObject &p);
      QJsonValue exportStatus(const QJsonObject &p);
+-- 
+2.34.0.windows.1
+
+
+From 1501178a7bc19f36482c84e014236cdd7476cdd9 Mon Sep 17 00:00:00 2001
+From: XIANG WU <xiangwu@cn.ibm.com>
+Date: Sun, 25 Oct 2026 11:10:18 +0800
+Subject: [PATCH 9/9] remote: project.new profile survives the first clip;
+ project.open only guards project loads; chat labels for stock tools
+
+---
+ src/remote/aichatdock.cpp |  3 ++-
+ src/remote/remoteapi.cpp  | 40 +++++++++++++++++++++++++++++++++------
+ 2 files changed, 36 insertions(+), 7 deletions(-)
+
+diff --git a/src/remote/aichatdock.cpp b/src/remote/aichatdock.cpp
+index 1dfaae9..1434c03 100644
+--- a/src/remote/aichatdock.cpp
++++ b/src/remote/aichatdock.cpp
+@@ -62,7 +62,8 @@ QString toolLabel(const QString &name)
+         {"export_frame", "导出图片"}, {"make_photo_video", "一键图片成片"},
+         {"analyze_music", "分析音乐节拍"}, {"add_beat_markers", "标出节拍"},
+         {"make_photo_effect", "图片特效"}, {"check_video", "成片质检"}, {"detect_intro", "检测片头和前情提要"},
+-        {"revoice_commentary", "重配解说句"},
++        {"revoice_commentary", "重配解说句"}, {"search_stock", "搜索在线素材"},
++        {"preview_stock", "预览素材"}, {"add_stock", "下载素材"}, {"list_stock_library", "查看素材库"},
+     };
+     return names.value(name, name);
+ }
+diff --git a/src/remote/remoteapi.cpp b/src/remote/remoteapi.cpp
+index 25e277e..1ad7531 100644
+--- a/src/remote/remoteapi.cpp
++++ b/src/remote/remoteapi.cpp
+@@ -479,12 +479,30 @@ QString mediaXml(const QJsonObject &p, bool *hasVideo)
+ 
+ /// Ensures there is a timeline, opening the first file through MainWindow so
+ /// that Shotcut's "Automatic" video mode adopts its resolution and frame rate.
++/// Set by project.new {profile}: the project has its own video mode, so the first clip must
++/// not replace it (opening it through MainWindow would, when Settings says "Automatic").
++/// Holds that profile's size and frame rate; a later File > Close / open changes the profile,
++/// so the mark only counts while they still match.
++QString s_projectProfile;
++
++QString profileSignature()
++{
++    const auto &pr = MLT.profile();
++    return QStringLiteral("%1x%2@%3/%4").arg(pr.width()).arg(pr.height()).arg(pr.frame_rate_num()).arg(pr.frame_rate_den());
++}
++
++bool hasProjectProfile()
++{
++    return !s_projectProfile.isEmpty() && profileSignature() == s_projectProfile;
++}
++
+ void prepareTimelineFor(const QJsonObject &p)
+ {
+     if (MAIN.isMultitrackValid() && trackCount() > 0)
+         return;
+     // An empty playerProfile setting means the "Automatic" video mode is selected.
+-    const bool automatic = Settings.playerProfile().isEmpty() || !MLT.profile().is_explicit();
++    const bool automatic = !hasProjectProfile()
++                           && (Settings.playerProfile().isEmpty() || !MLT.profile().is_explicit());
+     if (p.contains(QLatin1String("path")) && automatic) {
+         MAIN.open(QDir::fromNativeSeparators(p.value(QLatin1String("path")).toString()));
+         QCoreApplication::processEvents();
+@@ -559,8 +577,8 @@ void RemoteApi::registerMethods()
+         "sets the video mode of this project only}",
+         bind(&RemoteApi::projectNew));
+     add("project.open",
+-        "Open a project (.mlt) or media file. {path, force?=false} fails on unsaved changes "
+-        "unless force (discards them)",
++        "Open a project (.mlt), or a media file in the Source player. {path, force?=false} "
++        "opening a project fails on unsaved changes unless force (discards them)",
+         bind(&RemoteApi::projectOpen));
+     add("project.save",
+         "Save the project. {path?} required if the project was never saved; adds .mlt.",
+@@ -768,14 +786,21 @@ QJsonValue RemoteApi::projectOpen(const QJsonObject &p)
+     const QString path = QDir::fromNativeSeparators(requireString(p, QStringLiteral("path")));
+     if (!QFileInfo::exists(path))
+         fail(QStringLiteral("file not found: %1").arg(path));
+-    // MAIN.open() would ask "save your changes?" in a modal dialog, which blocks this call
+-    // (and answering Yes writes the edits into the current file). Same rule as project.new.
+-    if (MAIN.isWindowModified()) {
++    // Opening a project (or anything while there is no playlist/timeline) makes MAIN.open() ask
++    // "save your changes?" in a modal dialog, which blocks this call (and answering Yes writes
++    // the edits into the current file). Same rule as project.new. A media file opened next to
++    // an existing timeline only goes to the Source player and keeps the project.
++    const bool replacesProject = path.endsWith(QLatin1String(".mlt"), Qt::CaseInsensitive)
++                                 || path.endsWith(QLatin1String(".xml"), Qt::CaseInsensitive)
++                                 || (!MAIN.playlist() && !MAIN.multitrack());
++    if (replacesProject && MAIN.isWindowModified()) {
+         if (!p.value(QLatin1String("force")).toBool(false))
+             fail(QStringLiteral("the project has unsaved changes; call project.save first or pass "
+                                 "force=true to discard them"));
+         MAIN.setWindowModified(false);
+     }
++    if (replacesProject)
++        s_projectProfile.clear();
+     MAIN.open(path);
+     QCoreApplication::processEvents();
+     return projectInfo(QJsonObject());
+@@ -792,6 +817,7 @@ QJsonValue RemoteApi::projectNew(const QJsonObject &p)
+     // Same as File > Close; the slot is private, so go through the meta-object.
+     QMetaObject::invokeMethod(&MAIN, "on_actionClose_triggered", Qt::DirectConnection);
+     QCoreApplication::processEvents();
++    s_projectProfile.clear();
+ 
+     // Optional video mode for this project only (the user's Settings > Video Mode is kept;
+     // the next project.new / File > Close goes back to it).
+@@ -801,6 +827,7 @@ QJsonValue RemoteApi::projectNew(const QJsonObject &p)
+         if (check.width() <= 0)
+             badParam(QStringLiteral("unknown MLT profile '%1'").arg(profile.toString()));
+         MAIN.setProfile(profile.toString());
++        s_projectProfile = profileSignature();
+     } else if (profile.isObject()) {
+         const QJsonObject o = profile.toObject();
+         const int w = o.value(QLatin1String("width")).toInt() & ~1;
+@@ -834,6 +861,7 @@ QJsonValue RemoteApi::projectNew(const QJsonObject &p)
+                        .toUtf8());
+         file.close();
+         MAIN.setProfile(path);
++        s_projectProfile = profileSignature();
+     } else if (!profile.isUndefined() && !profile.isNull()) {
+         badParam(QStringLiteral("'profile' must be an MLT profile name or {width, height, fps}"));
+     }
 -- 
 2.34.0.windows.1
 

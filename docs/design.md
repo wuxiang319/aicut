@@ -169,6 +169,12 @@
   - `SubtitlesModel` 改完字幕 500 ms 后才把 SRT 写进 `subtitle_feed` 滤镜的 `text`；紧接着保存会丢字幕。
     加了 `flushPendingCommit()`，`RemoteApi::call` 在每个方法前后调用
   - `project.open` 在有未保存修改时报错（`force` 丢弃），不再弹 `continueModified` 的模态框
+  - 在线素材 `stock.py`：每个来源一个适配器，结果统一成 `{id: <来源>-<类型>-<原 id>, title, author, license, thumb,
+    preview, duration, width, height, files[]}`，id 足够重新取回（本地索引 `work\stock\index.json`，没有就按 id 调接口）。
+    缩略图拼图用 ffmpeg `xstack` + `drawtext`（`textfile` 放在临时目录、以它为 cwd，避开 Windows 路径里的冒号转义；
+    字体路径写成 `C\:/Windows/Fonts/msyh.ttc`）。Freesound 原文件要 OAuth2，下载的是 HQ MP3 预览。
+    `prepareTimelineFor` 原来在设置为“自动”时总是先用 `MAIN.open` 打开第一个文件让视频模式跟随它，
+    这会覆盖 `project.new {profile}` 设的模式；现在记下那次设的尺寸和帧率，还一致时就不跟随
   - 成片质检：ffmpeg 一遍 `ebur128=peak=true:framelog=verbose`、`silencedetect`、`blackdetect`、`freezedetect`；
     调响度在有声轨道上加 `volume` 滤镜，增量 = `min(目标 − I, −1 − TP)`
 - 稳定性修复：

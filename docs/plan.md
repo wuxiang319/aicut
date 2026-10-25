@@ -9,8 +9,8 @@ AICut = Shotcut fork（`third_party\shotcut`，分支 `aicut`）+ Python sidecar
 | 项 | 内容 | 验证 |
 |---|---|---|
 | M0 编译 | MSYS2 UCRT64（Qt 6.12、MLT 7.42）编译 Shotcut；`build-shotcut.ps1` / `run-shotcut.ps1` / `start-aicut.cmd` | 能打开、剪辑、导出 |
-| M1 遥控接口 | `src/remote/`：WebSocket JSON-RPC，49 个方法（工程、时间线、批量放片、滤镜、转场、标记、字幕、截帧、导出、撤销/批量） | `smoke_remote.py` 45/45 |
-| M2 MCP | `aicut-mcp.exe`，48 个工具，Kiro 已配置 | `smoke_mcp.py` |
+| M1 遥控接口 | `src/remote/`：WebSocket JSON-RPC，49 个方法（工程、时间线、批量放片、滤镜、转场、标记、字幕、截帧、导出、撤销/批量） | `smoke_remote.py` 46/46 |
+| M2 MCP | `aicut-mcp.exe`，52 个工具，Kiro 已配置 | `smoke_mcp.py` |
 | 稳定性 | 请求排队；批量操作暂停预览；**MLT 缓存 bug 补丁**（`patches\mlt-7.42-cache-item.patch`，随程序带 `libmlt-7.dll`）；客户端自动重连 | 多次解说全流程无崩溃 |
 
 ### AI 功能（AI 菜单）
@@ -52,6 +52,22 @@ AICut = Shotcut fork（`third_party\shotcut`，分支 `aicut`）+ Python sidecar
   传 `force` 才丢弃
 - 新接口 `subtitles.set_item`、`subtitles.replace_range`（一句解说常分成几条字幕，重配时整段替换）
 
+### 在线素材（第 1 步：后台 + AI 助手，2026-10-25）
+- 来源：Pexels、Pixabay（视频、图片），Freesound（配乐、音效）。key 在 AI 设置 > 在线素材；
+  `python -m aicut_agent.import_keys` 从 OpenMontage 的 `.env` 拷 Pexels / Pixabay key（只填空着的项，不打印值）
+- `sidecar/aicut_agent/stock.py`：统一的结果格式、多来源轮流排、横竖屏 / 时长过滤、可去掉不可商用（CC BY-NC）的；
+  搜索结果缓存一天；带编号的缩略图拼图（音频用波形）；下载到 `%LOCALAPPDATA%\aicut\stock\<video|image|music|sfx>\`，
+  每个文件旁边一份 `.json`（作者、来源页、授权、署名行）；下载的配乐自动并入自动选曲
+- MCP / AI 助手工具：`search_stock`（缩略图显示在对话里）、`preview_stock`（在“源”播放器打开低清预览）、
+  `add_stock`（下载高清并放上时间线）、`list_stock_library`；AI 服务 `GET /stock/search`、`POST /stock/download`
+  给以后的素材面板用
+- 顺带修的问题：`project.new` 指定了视频模式后，第一个放上时间线的视频会把它改成视频自己的尺寸（设置里是“自动”时）；
+  `project.open` 打开普通媒体文件（进“源”播放器）不再被“未保存修改”拦住
+- 验证：`smoke_stock.py`（4 类各搜一次、拼图、下载、复用）通过；`smoke_stock_mcp.py` 通过；`smoke_chat_stock.py`
+  （真实大模型：先给缩略图让用户挑 → “用第 2 个”放对了 → 要能商用的钢琴配乐 → 放到音频轨并按视频长度裁好、淡出）10/10；
+  单元测试 164 个通过
+- 没做：Pixabay 配乐（官方 API 没有音乐，网页被拦 403）；Jamendo（要单独注册开发者账号拿 client_id）
+
 ### 一键生成解说（电影 / 剧集）
 - 主流程：转写 → 场景 → 四幕大纲 → 每句解说绑定一句真实台词 → 1.22 倍配音 → 原声插句 → 分幕配乐 → 看图审查 → 可编辑工程
 - 第 1 批（1–5）：原片硬字幕检测并遮挡；首/中/尾三帧看图审查 + 说话人核对（最多 3 轮）；落后画面 3 秒以上的句子重新对齐；镜头切点防闪帧；原声插句复听并补全句子
@@ -77,6 +93,11 @@ AICut = Shotcut fork（`third_party\shotcut`，分支 `aicut`）+ Python sidecar
 ## 三、未来计划
 
 P0（AI 特效与转场）和 P1（新的一键功能）已完成，见上文。
+
+### 在线素材 第 2 步：素材面板
+fork 里加“在线素材”面板（和播放列表、滤镜并列）：搜索框 + 视频 / 图片 / 配乐 / 音效 分栏，缩略图网格；
+单击在“源”播放器在线预览，设好入出点拖到时间线（先下载高清再放）；底部显示来源和授权。
+后台接口已就绪（`/stock/search`、`/stock/download`）。
 
 ### P2：编辑体验
 1. 去静音、按文稿粗剪（设计文档 M4 里规划过，还没做）

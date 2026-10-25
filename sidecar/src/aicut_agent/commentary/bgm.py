@@ -11,20 +11,21 @@ from typing import Any
 AUDIO = {".mp3", ".wav", ".m4a", ".flac", ".ogg", ".aac"}
 
 # Act mood words -> words to look for in track tags / mood / category names.
+# English words match tags of music downloaded from online stock sites.
 MOOD_WORDS = {
-    "悬疑": ["悬疑", "紧张", "神秘", "暗黑", "调查", "惊悚"],
-    "紧张": ["紧张", "悬疑", "紧迫", "追逐", "危机"],
-    "惊悚": ["惊悚", "恐怖", "暗黑", "紧张", "悬疑"],
-    "激昂": ["激昂", "史诗", "战歌", "热血", "燃", "震撼"],
-    "史诗": ["史诗", "宏大", "战歌", "激昂"],
-    "动作": ["战歌", "热血", "燃", "激昂", "节奏"],
-    "温情": ["温情", "治愈", "温暖", "感动", "轻音乐"],
-    "忧伤": ["忧伤", "伤感", "怀旧", "钢琴", "悲伤"],
-    "感动": ["感动", "温情", "治愈", "钢琴"],
-    "轻快": ["轻快", "欢快", "活泼", "vlog", "流行"],
-    "喜剧": ["欢快", "搞笑", "轻快", "活泼"],
-    "古风": ["国风", "古风", "古典"],
-    "科技": ["科技", "电子", "商战"],
+    "悬疑": ["悬疑", "紧张", "神秘", "暗黑", "调查", "惊悚", "suspense", "mystery", "dark"],
+    "紧张": ["紧张", "悬疑", "紧迫", "追逐", "危机", "tension", "tense", "suspense"],
+    "惊悚": ["惊悚", "恐怖", "暗黑", "紧张", "悬疑", "horror", "thriller", "dark"],
+    "激昂": ["激昂", "史诗", "战歌", "热血", "燃", "震撼", "epic", "powerful", "heroic"],
+    "史诗": ["史诗", "宏大", "战歌", "激昂", "epic", "cinematic", "orchestral"],
+    "动作": ["战歌", "热血", "燃", "激昂", "节奏", "action", "energetic", "drums"],
+    "温情": ["温情", "治愈", "温暖", "感动", "轻音乐", "warm", "gentle", "heartwarming"],
+    "忧伤": ["忧伤", "伤感", "怀旧", "钢琴", "悲伤", "sad", "melancholy", "piano"],
+    "感动": ["感动", "温情", "治愈", "钢琴", "emotional", "inspiring", "piano"],
+    "轻快": ["轻快", "欢快", "活泼", "vlog", "流行", "happy", "upbeat", "cheerful"],
+    "喜剧": ["欢快", "搞笑", "轻快", "活泼", "funny", "comedy", "playful"],
+    "古风": ["国风", "古风", "古典", "chinese", "guzheng", "erhu"],
+    "科技": ["科技", "电子", "商战", "technology", "electronic", "corporate"],
 }
 
 
@@ -54,6 +55,20 @@ def scan_library(root: Path) -> list[dict[str, Any]]:
                 tracks.append({"path": str(f), "title": f.stem,
                                "words": f"{f.parent.name} {f.stem}".lower(), "duration": None,
                                "category": f.parent.name})
+    return tracks
+
+
+def library_tracks(cfg) -> list[dict[str, Any]]:
+    """The configured BGM library plus music downloaded with 在线素材 (stock.download)."""
+    root = Path(cfg.get("commentary", "bgm_library") or "")
+    tracks = scan_library(root) if str(root) not in ("", ".") and root.is_dir() else []
+    try:
+        from ..stock import music_tracks
+
+        known = {t["path"] for t in tracks}
+        tracks += [t for t in music_tracks(cfg) if t["path"] not in known]
+    except OSError:
+        pass
     return tracks
 
 

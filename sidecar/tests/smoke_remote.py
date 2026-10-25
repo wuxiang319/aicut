@@ -295,10 +295,16 @@ async def main() -> int:
         print(json.dumps(final, ensure_ascii=False, indent=1)[:1500])
 
         await sc.call("project.new", force=True, profile={"width": 1080, "height": 1920, "fps": 30})
-        await sc.call("timeline.insert", path=str(SAMPLES / "still.png"), duration_sec=2)
+        # a landscape video as the first clip must not replace the project's own video mode
+        await sc.call("timeline.insert", path=str(SAMPLES / "clip_a.mp4"))
         prof = (await sc.call("project.info"))["profile"]
         check("project.new with a portrait profile", (prof["width"], prof["height"], round(prof["fps"])) == (1080, 1920, 30),
               str(prof))
+        await sc.call("project.new", force=True)
+        await sc.call("timeline.insert", path=str(SAMPLES / "clip_a.mp4"))
+        auto = (await sc.call("project.info"))["profile"]
+        check("automatic video mode still follows the first clip", (auto["width"], auto["height"]) != (1080, 1920),
+              f"{auto['width']}x{auto['height']}")
         await sc.call("project.new", force=True)
 
     failed = [r for r in results if not r[1]]

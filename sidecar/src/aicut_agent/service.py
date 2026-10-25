@@ -9,6 +9,8 @@ rejects browser requests (Origin header) and exits when Shotcut exits.
     PUT  /config                 {section: {key: value}}
     GET  /voices?engine=azure|edge|openai[&refresh=1]   voice dropdown items
     GET  /effects                effect presets and transition types (effects.catalog())
+    GET  /stock/search?q=&kind=video|image|music|sfx[&provider&orientation&min_sec&max_sec&page&count]
+    POST /stock/download         {id, quality?=hd} -> {path, credit, cached, file}
     POST /tasks                  {name, params} -> {id}
     GET  /tasks/{id}             {state, progress, message, result, error}
     POST /tasks/{id}/cancel
@@ -76,6 +78,35 @@ def create_app(token: str, cfg: Config, tasks: TaskManager) -> Starlette:
         from . import effects
 
         return JSONResponse(effects.catalog())
+
+    async def stock_search(request: Request):
+        from . import stock
+
+        q = request.query_params
+
+        def num(name):
+            v = q.get(name)
+            return float(v) if v not in (None, "") else None
+
+        try:
+            cfg.reload()
+            res = await stock.search(cfg, q.get("q", ""), q.get("kind", "video"), provider=q.get("provider") or None,
+                                     orientation=q.get("orientation") or None, min_sec=num("min_sec"),
+                                     max_sec=num("max_sec"), page=int(q.get("page") or 1),
+                                     count=int(q.get("count") or 12), commercial_ok=q.get("commercial_ok") == "1")
+        except (stock.StockError, ValueError) as e:
+            return error(str(e), 400)
+        return JSONResponse(res)
+
+    async def stock_download(request: Request):
+        from . import stock
+
+        body = await request.json()
+        try:
+            got = await stock.download(cfg, body.get("id", ""), body.get("quality") or "hd")
+        except stock.StockError as e:
+            return error(str(e), 400)
+        return JSONResponse({k: got[k] for k in ("path", "credit", "cached", "file")})
 
     async def start_task(request: Request):
         body = await request.json()
@@ -150,6 +181,8 @@ def create_app(token: str, cfg: Config, tasks: TaskManager) -> Starlette:
         Route("/config", guarded(put_config), methods=["PUT"]),
         Route("/voices", guarded(voices)),
         Route("/effects", guarded(effect_catalog)),
+        Route("/stock/search", guarded(stock_search)),
+        Route("/stock/download", guarded(stock_download), methods=["POST"]),
         Route("/tasks", guarded(start_task), methods=["POST"]),
         Route("/tasks/{id}", guarded(get_task)),
         Route("/tasks/{id}/cancel", guarded(cancel_task), methods=["POST"]),

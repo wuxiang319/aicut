@@ -144,6 +144,19 @@ SCHEMA: tuple[Section, ...] = (
         Field("hardsub", "原片自带字幕", "auto", type="choice",
               choices=(("auto", "自动检测并遮挡，解说字幕放在原字幕位置"), ("off", "不处理"))),
     )),
+    Section("stock", "在线素材", help="在线搜索免费视频、图片、配乐和音效（AI 助手的 search_stock / add_stock）。"
+            "key 都是免费申请的：Pexels https://www.pexels.com/api/ 、Pixabay https://pixabay.com/api/docs/ 、"
+            "Freesound https://freesound.org/apiv2/apply/ 。Pixabay 配乐不需要 key。", fields=(
+        Field("pexels_key", "Pexels API Key", type="secret", env=("PEXELS_API_KEY",),
+              help="视频、图片"),
+        Field("pixabay_key", "Pixabay API Key", type="secret", env=("PIXABAY_API_KEY",),
+              help="视频、图片"),
+        Field("freesound_key", "Freesound API Key", type="secret", env=("FREESOUND_API_KEY",),
+              help="音效、短音乐（下载的是 Freesound 提供的高品质 MP3 预览版）"),
+        Field("library", "素材库目录", "", type="path",
+              placeholder="留空 = %LOCALAPPDATA%\\aicut\\stock",
+              help="下载的素材放在这里（按 视频 / 图片 / 配乐 / 音效 分文件夹，每个文件旁边有来源和授权说明）"),
+    )),
     Section("tools", "工具", fields=(
         Field("ffmpeg", "ffmpeg 路径", "", type="path", placeholder="留空 = 自动查找"),
         Field("work_dir", "临时文件目录", "", type="path",

@@ -58,6 +58,11 @@ SYSTEM_PROMPT = """你是 AICut 视频剪辑器（基于 Shotcut）里的剪辑�
   用户要逐步控制时再手动：add_media（duration_sec 设每张时长）→ add_transition → add_effect 运动 → snapshot 检查。
 - 卡点：analyze_music 看节拍，add_beat_markers 在时间线上标出节拍。
 - 单张照片出成品（图片 / GIF / MP4）可以用 make_photo_effect 一步完成。
+- 在线素材（用户没有素材、要空镜/背景/配乐/音效时）：search_stock 搜（query 用英文关键词，kind = video / image /
+  music / sfx，横竖屏按工程选 orientation），缩略图会自动显示给用户；按编号介绍几个候选，让用户挑，
+  想先看/听就用 preview_stock；选定后 add_stock(id) 下载高清并放上时间线（配乐、音效自动进音频轨）。
+  用户已经明确让你直接挑时，自己看缩略图选最合适的。CC BY 授权的素材要提醒用户署名。
+  以前下载过的素材用 list_stock_library 查。不要编造素材 id。
 - 一键解说生成的工程：用户要改某句解说时，用 revoice_commentary(changes=[{line 或 at_sec, text}]) 重配并替换；
   用户说“我在字幕里改了几句”时，不传 changes 直接调用。
 - 导出前或用户问“声音大小合不合适 / 有没有问题”时，用 check_video 质检（响度、破音、静音、黑屏），
@@ -262,7 +267,7 @@ class ChatSession:
                         self.emit("status", text=f"执行 {name}…")
                         result, images, is_error = await self._run_tool(name, args)
                         image_paths = []
-                        if images and name == "snapshot":
+                        if images and name in ("snapshot", "search_stock"):
                             try:
                                 image_paths = [json.loads(result)["path"]]
                             except (ValueError, KeyError, TypeError):
@@ -273,7 +278,7 @@ class ChatSession:
                         pending_images.extend(images)
                     if pending_images:
                         self.messages.append({"role": "user", "content": [
-                            {"type": "text", "text": "（上面 snapshot 工具返回的截帧画面）"},
+                            {"type": "text", "text": "（上面工具返回的图片：snapshot 是截帧，search_stock 是带编号的素材缩略图）"},
                             *({"type": "image_url", "image_url": {"url": u}} for u in pending_images)]})
                         self._trim_images()
                 else:
