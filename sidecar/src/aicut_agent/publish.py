@@ -188,7 +188,8 @@ async def open_browser(key: str, headless: bool = False):
             msg = str(e).splitlines()[0][:300]
             # a Chrome already running on this profile takes the launch over and the new one exits
             if any(s in msg.lower() for s in ("processsingleton", "already", "lock", "has been closed")):
-                raise PublishError(f"{PLATFORMS[key].label}的发布浏览器窗口已经开着，请先关掉它再试") from e
+                label = PLATFORMS[key].label if key in PLATFORMS else key
+                raise PublishError(f"{label}用的 Chrome 窗口已经开着，请先关掉它再试") from e
             raise PublishError(f"打不开 Chrome（{chrome}）：{msg}") from e
         try:
             page = ctx.pages[0] if ctx.pages else await ctx.new_page()

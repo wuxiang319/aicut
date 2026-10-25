@@ -1,7 +1,7 @@
 From cf4586a3ddb0cfeb3747d271322851074d6d1bd6 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 17:45:47 +0800
-Subject: [PATCH 01/13] AICut: remote control API, AI service integration and
+Subject: [PATCH 01/14] AICut: remote control API, AI service integration and
  AI menu
 
 - src/remote/: JSON-RPC over WebSocket (127.0.0.1 + token) exposing timeline, subtitles, export, preview and undo through the existing QUndoCommand layer
@@ -2897,7 +2897,7 @@ index 0000000..2f46ea7
 From b5ff8f591f2df81fa27b1df235c9654e3603a9fe Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 18:02:32 +0800
-Subject: [PATCH 02/13] AICut: AI assistant chat panel, voice/style dropdowns
+Subject: [PATCH 02/14] AICut: AI assistant chat panel, voice/style dropdowns
 
 - AiChatDock: chat with the configured LLM, which edits the timeline via the sidecar agent; confirmation dialogs for destructive operations; inline snapshots
 
@@ -3458,7 +3458,7 @@ index bf00eba..283be88 100644
 From 1de84e96b3ac0391e682582c9a1081eb2dcdd1a0 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 20:09:03 +0800
-Subject: [PATCH 03/13] AICut: one-click commentary dialog, bulk timeline API,
+Subject: [PATCH 03/14] AICut: one-click commentary dialog, bulk timeline API,
  safe remote request queue
 
 - AI menu: one-click film/TV commentary dialog (BGM files or library, opening/ending tone)
@@ -4130,7 +4130,7 @@ index 2f46ea7..d996f53 100644
 From 1a1fd6333e7847cc7365ea956bf0ead82df631c0 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 21:56:41 +0800
-Subject: [PATCH 04/13] AICut: track/clip filter API, hard-subtitle option, fix
+Subject: [PATCH 04/14] AICut: track/clip filter API, hard-subtitle option, fix
  bulk-edit crash
 
 - timeline.add_filter / remove_filter (track or clip), track filters in timeline.state
@@ -4395,7 +4395,7 @@ index 3a7f4d3..693b4af 100644
 From b0f2d4a369073b034f499838b6dfa6168479de25 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 00:11:48 +0800
-Subject: [PATCH 05/13] remote: markers.list/add/remove; pause consumer and
+Subject: [PATCH 05/14] remote: markers.list/add/remove; pause consumer and
  raise cache for filter edits; commentary dialog: previous episode and
  excluded ranges
 
@@ -4622,7 +4622,7 @@ index 693b4af..71ef51c 100644
 From 0cb3ca4770eadd9d17719901c2f61778e38f9144 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 00:35:00 +0800
-Subject: [PATCH 06/13] commentary dialog: name the cover filter as shown in
+Subject: [PATCH 06/14] commentary dialog: name the cover filter as shown in
  the Chinese UI
 
 ---
@@ -4649,7 +4649,7 @@ index 5c30b16..f47b885 100644
 From 51a827010f6aa53f611c2f3c12dbd0131ebf28ad Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 08:50:17 +0800
-Subject: [PATCH 07/13] remote: undoable filter.* API, timeline transitions,
+Subject: [PATCH 07/14] remote: undoable filter.* API, timeline transitions,
  JPG/black-background snapshots; chat panel: white text in user bubbles
 
 ---
@@ -5479,7 +5479,7 @@ index 71ef51c..16bd312 100644
 From 77b131aa6b504de32c82c02d3b094d96652e8714 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 10:18:06 +0800
-Subject: [PATCH 08/13] AICut P1: photo video, photo effect, quality check,
+Subject: [PATCH 08/14] AICut P1: photo video, photo effect, quality check,
  re-voice dialogs; project.new profile; subtitles.set_item/replace_range;
  flush subtitle edits before save; project.open refuses unsaved changes
 
@@ -6398,7 +6398,7 @@ index 16bd312..dc910fd 100644
 From 1501178a7bc19f36482c84e014236cdd7476cdd9 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 11:10:18 +0800
-Subject: [PATCH 09/13] remote: project.new profile survives the first clip;
+Subject: [PATCH 09/14] remote: project.new profile survives the first clip;
  project.open only guards project loads; chat labels for stock tools
 
 ---
@@ -6523,7 +6523,7 @@ index 25e277e..1ad7531 100644
 From 8d7f931e521400ba6bdbdb20259da8892e07fded Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 11:57:52 +0800
-Subject: [PATCH 10/13] =?UTF-8?q?AI=20>=20=E5=9C=A8=E7=BA=BF=E7=B4=A0?=
+Subject: [PATCH 10/14] =?UTF-8?q?AI=20>=20=E5=9C=A8=E7=BA=BF=E7=B4=A0?=
  =?UTF-8?q?=E6=9D=90=20panel:=20search,=20preview=20in=20the=20Source=20pl?=
  =?UTF-8?q?ayer,=20add=20to=20timeline,=20drag=20downloaded=20stock=20medi?=
  =?UTF-8?q?a?=
@@ -7142,7 +7142,7 @@ index 0000000..8dade97
 From 1ae1282cdf6fea34a420c62d324737c3ec6d41f9 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 13:05:35 +0800
-Subject: [PATCH 11/13] AICut P2/P3: timeline.remove_ranges, rough-cut and
+Subject: [PATCH 11/14] AICut P2/P3: timeline.remove_ranges, rough-cut and
  templates dialogs, streaming chat with mid-turn corrections, zh translation
  fixes, portable sidecar launch
 
@@ -7956,7 +7956,7 @@ index c9ecc2a..c8bbf95 100644
 From 3a5acab1012510c04dd483808d6cc18426f706c4 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 17:45:54 +0800
-Subject: [PATCH 12/13] AICut: UI scale setting, larger AI chat panel with font
+Subject: [PATCH 12/14] AICut: UI scale setting, larger AI chat panel with font
  size and history, short video dialog
 
 ---
@@ -8567,7 +8567,7 @@ index 52b548a..027d412 100644
 From 0f146dd02fbf7fd82e1f39ca476dc1a4ff439702 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 20:37:44 +0800
-Subject: [PATCH 13/13] AICut: one-click publish dialog (Douyin / WeChat
+Subject: [PATCH 13/14] AICut: one-click publish dialog (Douyin / WeChat
  Channels) and YouTube Chinese dub dialog
 
 ---
@@ -9067,6 +9067,366 @@ index 027d412..dc8a5f4 100644
      /// Runs a sidecar task without the progress dialog; \a done gets the task's final state.
      void runQuietTask(const QString &name, const QJsonObject &params,
                        std::function<void(const QJsonObject &task)> done);
+-- 
+2.34.0.windows.1
+
+
+From af9be9ab10d51b38dbfbd58505a647fbffbe0409 Mon Sep 17 00:00:00 2001
+From: XIANG WU <xiangwu@cn.ibm.com>
+Date: Sun, 25 Oct 2026 23:28:59 +0800
+Subject: [PATCH 14/14] AICut: dialogs fit the screen, photo effect preview
+ works in the modal dialog, resizable splitter, YouTube login option
+
+---
+ src/remote/aiservice.cpp    | 147 ++++++++++++++++++++++++++++--------
+ src/remote/remoteserver.cpp |  18 ++++-
+ 2 files changed, 130 insertions(+), 35 deletions(-)
+
+diff --git a/src/remote/aiservice.cpp b/src/remote/aiservice.cpp
+index e1e5220..9a5993f 100644
+--- a/src/remote/aiservice.cpp
++++ b/src/remote/aiservice.cpp
+@@ -69,9 +69,12 @@
+ #include <QProgressDialog>
+ #include <QPushButton>
+ #include <QRandomGenerator>
++#include <QGuiApplication>
++#include <QScreen>
+ #include <QScrollArea>
+ #include <QRegularExpression>
+ #include <QSpinBox>
++#include <QSplitter>
+ #include <QStandardItemModel>
+ #include <QStyle>
+ #include <QTabWidget>
+@@ -97,6 +100,59 @@ double playheadSeconds()
+     return frames / MLT.profile().fps();
+ }
+ 
++/// A picture that is scaled to the label's current size, also when the splitter / window is resized.
++class PreviewLabel : public QLabel
++{
++public:
++    explicit PreviewLabel(const QString &hint)
++        : QLabel(hint)
++    {
++        setAlignment(Qt::AlignCenter);
++        setMinimumSize(200, 200);
++        setFrameShape(QFrame::StyledPanel);
++        setWordWrap(true);
++        setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored); // the pixmap must not push the layout
++    }
++    void setSource(const QPixmap &pix)
++    {
++        m_source = pix;
++        rescale();
++    }
++    void showMessage(const QString &text)
++    {
++        m_source = QPixmap();
++        setPixmap(QPixmap());
++        setText(text);
++    }
++
++protected:
++    void resizeEvent(QResizeEvent *event) override
++    {
++        QLabel::resizeEvent(event);
++        rescale();
++    }
++
++private:
++    void rescale()
++    {
++        if (m_source.isNull())
++            return;
++        const QSize box = contentsRect().size() - QSize(4, 4);
++        QPixmap scaled = m_source.scaled(box * devicePixelRatioF(), Qt::KeepAspectRatio, Qt::SmoothTransformation);
++        scaled.setDevicePixelRatio(devicePixelRatioF());
++        setPixmap(scaled);
++    }
++    QPixmap m_source;
++};
++
++/// Default dialog size, but never larger than the screen (the UI scale setting enlarges everything).
++void fitToScreen(QWidget &dialog, int width, int height)
++{
++    const QScreen *screen = MAIN.screen() ? MAIN.screen() : QGuiApplication::primaryScreen();
++    const QRect area = screen ? screen->availableGeometry() : QRect(0, 0, 1280, 720);
++    dialog.resize(qMin(width, int(area.width() * 0.92)), qMin(height, int(area.height() * 0.88)));
++}
++
+ } // namespace
+ 
+ AiService::AiService(QObject *parent)
+@@ -519,7 +575,7 @@ void AiService::showSettings()
+         }
+         QDialog dialog(&MAIN);
+         dialog.setWindowTitle(tr("AI 设置"));
+-        dialog.resize(640, 560);
++        fitToScreen(dialog, 640, 560);
+         auto *layout = new QVBoxLayout(&dialog);
+         auto *pathLabel = new QLabel(tr("配置文件：%1").arg(schema.value(QLatin1String("path")).toString()));
+         pathLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+@@ -540,7 +596,10 @@ void AiService::showSettings()
+             QHash<QString, QComboBox *> voiceCombos;
+             QList<QPair<QComboBox *, QString>> styleLinks;
+             auto *page = new QWidget;
+-            auto *form = new QFormLayout(page);
++            auto *pageV = new QVBoxLayout(page);
++            auto *form = new QFormLayout;
++            pageV->addLayout(form);
++            pageV->addStretch(1); // extra height below the rows, not between them
+             form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+             if (section.contains(QLatin1String("help"))) {
+                 auto *help = new QLabel(section.value(QLatin1String("help")).toString());
+@@ -783,7 +842,7 @@ void AiService::showVoiceoverDialog()
+ 
+         QDialog dialog(&MAIN);
+         dialog.setWindowTitle(tr("AI 配音（文本转语音）"));
+-        dialog.resize(640, 500);
++        fitToScreen(dialog, 640, 500);
+         auto *form = new QFormLayout(&dialog);
+         form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+         auto *engine = new QComboBox;
+@@ -901,12 +960,15 @@ void AiService::showCommentaryDialog()
+ 
+         QDialog dialog(&MAIN);
+         dialog.setWindowTitle(tr("一键生成解说"));
+-        dialog.resize(720, 760);
++        fitToScreen(dialog, 720, 760);
+         auto *outer = new QVBoxLayout(&dialog);
+         auto *scroll = new QScrollArea;
+         scroll->setWidgetResizable(true);
+         auto *page = new QWidget;
+-        auto *form = new QFormLayout(page);
++        auto *pageV = new QVBoxLayout(page);
++        auto *form = new QFormLayout;
++        pageV->addLayout(form);
++        pageV->addStretch(1); // extra height below the rows, not between them
+         form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+         scroll->setWidget(page);
+         outer->addWidget(scroll, 1);
+@@ -1185,12 +1247,15 @@ void AiService::showPhotoVideoDialog()
+ {
+     QDialog dialog(&MAIN);
+     dialog.setWindowTitle(tr("一键图片成片"));
+-    dialog.resize(700, 780);
++    fitToScreen(dialog, 700, 780);
+     auto *outer = new QVBoxLayout(&dialog);
+     auto *scroll = new QScrollArea;
+     scroll->setWidgetResizable(true);
+     auto *page = new QWidget;
+-    auto *form = new QFormLayout(page);
++    auto *pageV = new QVBoxLayout(page);
++    auto *form = new QFormLayout;
++    pageV->addLayout(form);
++    pageV->addStretch(1); // extra height below the rows, not between them
+     form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+     scroll->setWidget(page);
+     outer->addWidget(scroll, 1);
+@@ -1489,9 +1554,16 @@ void AiService::showPhotoEffectDialog()
+         }
+         QDialog dialog(&MAIN);
+         dialog.setWindowTitle(tr("图片特效"));
+-        dialog.resize(860, 640);
+-        auto *outer = new QHBoxLayout(&dialog);
+-        auto *left = new QVBoxLayout;
++        fitToScreen(dialog, 860, 640);
++        // The preview is rendered through the remote API; let those requests through while this
++        // modal dialog is open (RemoteServer holds them back otherwise).
++        dialog.setProperty("aicutRemoteOk", true);
++        auto *outer = new QVBoxLayout(&dialog);
++        auto *splitter = new QSplitter(Qt::Horizontal);
++        splitter->setChildrenCollapsible(false);
++        auto *leftPane = new QWidget;
++        auto *left = new QVBoxLayout(leftPane);
++        left->setContentsMargins(0, 0, 0, 0);
+         auto *form = new QFormLayout;
+         form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+ 
+@@ -1563,11 +1635,10 @@ void AiService::showPhotoEffectDialog()
+         duration->setEnabled(false);
+         left->addLayout(form, 1);
+ 
+-        auto *right = new QVBoxLayout;
+-        auto *preview = new QLabel(tr("勾选特效后点“预览”"));
+-        preview->setAlignment(Qt::AlignCenter);
+-        preview->setMinimumSize(360, 360);
+-        preview->setFrameShape(QFrame::StyledPanel);
++        auto *rightPane = new QWidget;
++        auto *right = new QVBoxLayout(rightPane);
++        right->setContentsMargins(0, 0, 0, 0);
++        auto *preview = new PreviewLabel(tr("勾选特效后点“预览”"));
+         auto *previewBtn = new QPushButton(tr("预览"));
+         right->addWidget(preview, 1);
+         right->addWidget(previewBtn);
+@@ -1579,7 +1650,7 @@ void AiService::showPhotoEffectDialog()
+                     names.append(list->item(i)->data(Qt::UserRole).toString());
+             return names;
+         };
+-        QPointer<QLabel> previewGuard(preview);
++        QPointer<PreviewLabel> previewGuard(preview);
+         QPointer<QPushButton> btnGuard(previewBtn);
+         // The user already saved or discarded their project above; previews replace our own.
+         connect(previewBtn, &QPushButton::clicked, &dialog, [=]() {
+@@ -1588,7 +1659,7 @@ void AiService::showPhotoEffectDialog()
+                 return;
+             }
+             previewBtn->setEnabled(false);
+-            preview->setText(tr("正在渲染预览…"));
++            preview->showMessage(tr("正在渲染预览…"));
+             const QJsonObject params{{"image", image->text().trimmed()}, {"presets", chosen()},
+                                      {"intensity", intensity->value() / 100.0}, {"output", "preview"},
+                                      {"force", true}};
+@@ -1597,11 +1668,11 @@ void AiService::showPhotoEffectDialog()
+                     return;
+                 btnGuard->setEnabled(true);
+                 if (task.value(QLatin1String("state")).toString() != QLatin1String("done")) {
+-                    previewGuard->setText(task.value(QLatin1String("error")).toString(tr("预览失败")));
++                    previewGuard->showMessage(task.value(QLatin1String("error")).toString(tr("预览失败")));
+                     return;
+                 }
+-                const QPixmap pix(task.value(QLatin1String("result")).toObject().value(QLatin1String("preview")).toString());
+-                previewGuard->setPixmap(pix.scaled(previewGuard->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
++                previewGuard->setSource(QPixmap(
++                    task.value(QLatin1String("result")).toObject().value(QLatin1String("preview")).toString()));
+             });
+         });
+ 
+@@ -1616,9 +1687,16 @@ void AiService::showPhotoEffectDialog()
+                 dialog.accept();
+         });
+         connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+-        right->addWidget(buttons);
+-        outer->addLayout(left, 3);
+-        outer->addLayout(right, 2);
++        // Drag the divider to change the widths; the preview side gets most of the room by default
++        splitter->addWidget(leftPane);
++        splitter->addWidget(rightPane);
++        splitter->setStretchFactor(0, 2);
++        splitter->setStretchFactor(1, 3);
++        splitter->setSizes({int(dialog.width() * 0.36), int(dialog.width() * 0.64)});
++        leftPane->setMinimumWidth(260);
++        rightPane->setMinimumWidth(240);
++        outer->addWidget(splitter, 1);
++        outer->addWidget(buttons);
+         if (dialog.exec() != QDialog::Accepted)
+             return;
+         QJsonObject params{{"image", image->text().trimmed()}, {"presets", chosen()},
+@@ -1701,7 +1779,7 @@ void AiService::showRoughCutDialog()
+     }
+     QDialog dialog(&MAIN);
+     dialog.setWindowTitle(tr("智能粗剪"));
+-    dialog.resize(620, 560);
++    fitToScreen(dialog, 620, 560);
+     auto *form = new QFormLayout(&dialog);
+     form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+     auto *mode = new QComboBox;
+@@ -1797,12 +1875,15 @@ void AiService::showShortVideoDialog()
+ {
+     QDialog dialog(&MAIN);
+     dialog.setWindowTitle(tr("一键生成小视频"));
+-    dialog.resize(700, 820);
++    fitToScreen(dialog, 700, 820);
+     auto *outer = new QVBoxLayout(&dialog);
+     auto *scroll = new QScrollArea;
+     scroll->setWidgetResizable(true);
+     auto *page = new QWidget;
+-    auto *form = new QFormLayout(page);
++    auto *pageV = new QVBoxLayout(page);
++    auto *form = new QFormLayout;
++    pageV->addLayout(form);
++    pageV->addStretch(1); // extra height below the rows, not between them
+     form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+     scroll->setWidget(page);
+     outer->addWidget(scroll, 1);
+@@ -2184,7 +2265,7 @@ void AiService::showYoutubeDubDialog()
+ {
+     QDialog dialog(&MAIN);
+     dialog.setWindowTitle(tr("YouTube 视频中文配音"));
+-    dialog.resize(680, 560);
++    fitToScreen(dialog, 680, 560);
+     auto *form = new QFormLayout(&dialog);
+     form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+ 
+@@ -2205,12 +2286,12 @@ void AiService::showYoutubeDubDialog()
+     form->addRow(tr("视频网址"), urlRow);
+ 
+     auto *cookies = new QComboBox;
+-    cookies->addItem(tr("自动（有 Firefox 就用它的 YouTube 登录）"), QStringLiteral("auto"));
+-    cookies->addItem(tr("不用登录信息"), QStringLiteral("none"));
++    cookies->addItem(tr("自动（先不登录，YouTube 要求登录时再弹出 Chrome）"), QStringLiteral("auto"));
++    cookies->addItem(tr("用 Chrome 登录 YouTube（AICut 专用，第一次弹出 Chrome 让你登录）"), QStringLiteral("chrome"));
++    cookies->addItem(tr("不用登录"), QStringLiteral("none"));
+     cookies->addItem(tr("用 Firefox 的登录信息"), QStringLiteral("firefox"));
+-    cookies->addItem(tr("用 Chrome 的登录信息"), QStringLiteral("chrome"));
+-    cookies->addItem(tr("用 Edge 的登录信息"), QStringLiteral("edge"));
+-    cookies->setToolTip(tr("YouTube 要求“登录以确认你不是机器人”时需要；Chrome / Edge 开着时可能读不到，Firefox 最稳"));
++    cookies->setToolTip(tr("“用 Chrome 登录”：第一次会打开一个独立的 Chrome 窗口，登录 YouTube 后关掉窗口即可，"
++                           "以后自动用这个登录（不影响你平时的 Chrome）"));
+     form->addRow(tr("YouTube 登录"), cookies);
+     auto *language = new QComboBox;
+     language->addItem(tr("英语"), QStringLiteral("en"));
+@@ -2310,7 +2391,7 @@ void AiService::showPublishDialog(const QString &initialFile)
+     QDialog dialog(&MAIN);
+     QPointer<QDialog> alive(&dialog);
+     dialog.setWindowTitle(tr("一键发布（抖音 / 微信视频号）"));
+-    dialog.resize(700, 640);
++    fitToScreen(dialog, 700, 640);
+     auto *form = new QFormLayout(&dialog);
+     form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+ 
+diff --git a/src/remote/remoteserver.cpp b/src/remote/remoteserver.cpp
+index 87a8397..e4fe06e 100644
+--- a/src/remote/remoteserver.cpp
++++ b/src/remote/remoteserver.cpp
+@@ -22,6 +22,7 @@
+ #include "remoteapi.h"
+ 
+ #include <QApplication>
++#include <QWidget>
+ #include <QCoreApplication>
+ #include <QDir>
+ #include <QFile>
+@@ -39,6 +40,19 @@
+ static constexpr quint16 kDefaultPort = 47821;
+ static constexpr int kPortAttempts = 10;
+ 
++namespace {
++
++/// True while a modal dialog or popup owns the event loop. A dialog that sets the property
++/// "aicutRemoteOk" (the 图片特效 dialog renders its preview through the remote API) lets requests through.
++bool blockedByDialog()
++{
++    if (QApplication::activePopupWidget())
++        return true;
++    const QWidget *modal = QApplication::activeModalWidget();
++    return modal && !modal->property("aicutRemoteOk").toBool();
++}
++
++} // namespace
+ RemoteServer::RemoteServer(QObject *parent)
+     : QObject(parent)
+     , m_server(new QWebSocketServer(QStringLiteral("AICut"), QWebSocketServer::NonSecureMode, this))
+@@ -186,7 +200,7 @@ void RemoteServer::processQueue()
+ {
+     if (m_busy)
+         return; // nested event loop inside a running request; drained when it returns
+-    if (QApplication::activeModalWidget() || QApplication::activePopupWidget()) {
++    if (blockedByDialog()) {
+         // A modal dialog (possibly opened before this request arrived) owns the
+         // event loop; wait until the user closes it.
+         m_queueTimer.start(200);
+@@ -199,7 +213,7 @@ void RemoteServer::processQueue()
+         m_busy = true;
+         processMessage(next.client.data(), next.message);
+         m_busy = false;
+-        if (QApplication::activeModalWidget() || QApplication::activePopupWidget()) {
++        if (blockedByDialog()) {
+             m_queueTimer.start(200);
+             return;
+         }
 -- 
 2.34.0.windows.1
 

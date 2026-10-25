@@ -175,3 +175,32 @@ def test_merge_short_sentences():
     b = [{"start": 0.0, "end": 1.0, "en_text": "a"}, {"start": 1.0, "end": 2.0, "en_text": "b"},
          {"start": 15.0, "end": 16.0, "en_text": "c"}]
     assert [x["en_text"] for x in ytdub.merge_short(b, max_gap=9.0)] == ["a", "b", "c"]
+
+
+def test_netscape_cookies_keeps_youtube_and_google_only():
+    txt = ytdub.netscape_cookies([
+        {"domain": ".youtube.com", "path": "/", "secure": True, "expires": 1893456000.5, "name": "LOGIN_INFO", "value": "a"},
+        {"domain": "accounts.google.com", "path": "/", "secure": False, "expires": -1, "name": "SID", "value": "b"},
+        {"domain": ".example.com", "path": "/", "secure": False, "expires": 0, "name": "x", "value": "c"}])
+    lines = [l for l in txt.splitlines() if l and not l.startswith("#")]
+    assert txt.startswith("# Netscape HTTP Cookie File")
+    assert lines[0].split("\t") == [".youtube.com", "TRUE", "/", "TRUE", "1893456000", "LOGIN_INFO", "a"]
+    assert lines[1].split("\t") == ["accounts.google.com", "FALSE", "/", "FALSE", "0", "SID", "b"]
+    assert len(lines) == 2
+
+
+def test_cookie_args_and_choice(tmp_path, monkeypatch):
+    monkeypatch.setenv("AICUT_PUBLISH_DIR", str(tmp_path))
+    assert ytdub._cookie_args("none") == []
+    assert ytdub._cookie_args("firefox") == ["--cookies-from-browser", "firefox"]
+    assert ytdub._cookie_args("file:C:/x/cookies.txt") == ["--cookies", "C:/x/cookies.txt"]
+    assert ytdub._resolve_cookies("auto") == "none"  # no AICut Chrome login yet
+    assert ytdub._resolve_cookies("edge") == "chrome"  # Edge has Chrome's lock / encryption problem
+    (ytdub.youtube_profile() / "Default").mkdir(parents=True)
+    assert ytdub._resolve_cookies("auto") == "chrome"
+
+
+def test_cookie_problem_detection():
+    assert ytdub._cookie_problem("ERROR: Could not copy Chrome cookie database. See https://github.com/yt-dlp/yt-dlp/issues/7271")
+    assert ytdub._cookie_problem("ERROR: Failed to decrypt with DPAPI. cookie")
+    assert not ytdub._cookie_problem("ERROR: [youtube] abc: Sign in to confirm you're not a bot")

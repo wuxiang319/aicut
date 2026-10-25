@@ -348,14 +348,106 @@ async def _stream(exe: str, args: list[str], env: dict[str, str] | None, on_line
     return proc.returncode or 0, "\n".join(tail)
 
 
+# --- YouTube login ------------------------------------------------------------------------------
+# yt-dlp cannot read the cookies of a running Chrome (the database is locked) nor, since Chrome 127,
+# decrypt them (app-bound encryption). So "chrome" means AICut's own Chrome profile: the user signs in
+# to YouTube once in a plain Chrome window on that profile (not automated, so Google allows it), and
+# AICut exports its cookies for yt-dlp with Playwright.
+
+YT_PROFILE_KEY = "youtube"
+YT_LOGIN_URL = "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2F"
+LOGIN_COOKIES = {"SID", "__Secure-1PSID", "__Secure-3PSID", "SAPISID", "LOGIN_INFO"}
+
+
+def netscape_cookies(cookies: list[dict[str, Any]]) -> str:
+    """Playwright cookies -> a Netscape cookies.txt for yt-dlp (YouTube / Google domains only)."""
+    lines = ["# Netscape HTTP Cookie File", "# written by AICut for yt-dlp", ""]
+    for c in cookies:
+        domain = str(c.get("domain") or "")
+        if not any(d in domain for d in ("youtube.com", "google.com", "youtu.be", "googlevideo.com")):
+            continue
+        expires = int(c.get("expires") or 0)
+        lines.append("\t".join([domain, "TRUE" if domain.startswith(".") else "FALSE", str(c.get("path") or "/"),
+                                "TRUE" if c.get("secure") else "FALSE", str(max(0, expires)), str(c.get("name")),
+                                str(c.get("value"))]))
+    return "\n".join(lines) + "\n"
+
+
+def youtube_profile() -> Path:
+    from .publish import profile_dir
+
+    return profile_dir(YT_PROFILE_KEY)
+
+
+async def youtube_cookie_file() -> Path | None:
+    """Exports the AICut Chrome profile's YouTube cookies -> cookies.txt, None when not signed in."""
+    from .publish import open_browser
+
+    if not (youtube_profile() / "Default").exists():
+        return None
+    from contextlib import suppress
+
+    async with open_browser(YT_PROFILE_KEY, headless=True) as (ctx, page):
+        with suppress(Exception):  # refreshes the session cookies; the export works without it
+            await page.goto("https://www.youtube.com/", wait_until="domcontentloaded", timeout=30000)
+            await page.wait_for_timeout(1500)
+        cookies = await ctx.cookies()
+    if not any(c.get("name") in LOGIN_COOKIES for c in cookies):
+        return None
+    out = youtube_profile().parent / "cookies.txt"
+    out.write_text(netscape_cookies(cookies), encoding="utf-8")
+    return out
+
+
+async def youtube_login(progress, timeout: float = 600) -> Path:
+    """Opens a plain Chrome window on the AICut profile for the user to sign in to YouTube; waits until
+    the window is closed, then exports the cookies."""
+    from .publish import find_chrome
+
+    chrome = find_chrome()
+    if not chrome:
+        raise DubError("没找到 Google Chrome（或者用环境变量 AICUT_CHROME 指定 chrome.exe）")
+    profile = youtube_profile()
+    profile.mkdir(parents=True, exist_ok=True)
+    proc = await asyncio.create_subprocess_exec(
+        chrome, f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--new-window",
+        YT_LOGIN_URL)
+    progress("已打开 Chrome：请在里面登录 YouTube（Google 账号），能看到首页后关掉这个 Chrome 窗口，会自动继续…")
+    try:
+        await asyncio.wait_for(proc.wait(), timeout)
+    except asyncio.TimeoutError:
+        proc.kill()
+        raise DubError(f"等 YouTube 登录超时（{int(timeout // 60)} 分钟）") from None
+    except asyncio.CancelledError:
+        proc.kill()
+        raise
+    await asyncio.sleep(1.5)  # let Chrome release the profile
+    path = await youtube_cookie_file()
+    if not path:
+        raise DubError("没检测到 YouTube 登录（在弹出的 Chrome 里登录成功后再关窗口）")
+    return path
+
+
 def _cookie_args(cookies: str) -> list[str]:
-    return ["--cookies-from-browser", cookies] if cookies and cookies != "none" else []
+    if not cookies or cookies == "none":
+        return []
+    if cookies.startswith("file:"):
+        return ["--cookies", cookies[5:]]
+    return ["--cookies-from-browser", cookies]
 
 
 def _resolve_cookies(cookies: str) -> str:
-    if cookies in ("", "auto"):
-        return "firefox" if firefox_profile_exists() else "none"
+    if cookies in ("", "auto"):  # AICut's Chrome login when there is one; otherwise none (login on demand)
+        return "chrome" if (youtube_profile() / "Default").exists() else "none"
+    if cookies in ("edge", "msedge"):  # same lock / encryption problem as Chrome: use AICut's Chrome profile
+        return "chrome"
     return cookies
+
+
+def _cookie_problem(text: str) -> bool:
+    t = text.lower()
+    return ("cookie" in t and ("could not copy" in t or "decrypt" in t or "could not find" in t or "database" in t)) \
+        or "failed to load cookies" in t
 
 
 async def download(ctx: TaskContext, cfg: Config, url: str, root: Path, cookies: str, lo: float, hi: float) -> tuple[Path, dict[str, Any]]:
@@ -381,27 +473,64 @@ async def download(ctx: TaskContext, cfg: Config, url: str, root: Path, cookies:
     ytdlp = find_ytdlp()
     ffmpeg, env = find_ffmpeg(cfg)
     js = ["--js-runtimes", "node"] if shutil.which("node") else []
-    cookies = _resolve_cookies(cookies)
+    choice = _resolve_cookies(cookies)
     ctx.progress(lo, "读取视频信息…")
-    tried = []
-    info = None
-    last_err = ""
-    for ck in [cookies] + (["firefox"] if cookies == "none" and firefox_profile_exists() else []):
-        tried.append(ck)
+    notes: list[str] = []
+
+    def say(msg: str) -> None:
+        ctx.progress(-1, msg)
+
+    async def chrome_cookies(login: bool) -> str | None:
+        path = await youtube_cookie_file()
+        if not path and login:
+            path = await youtube_login(say)
+        return f"file:{path}" if path else None
+
+    async def probe_info(ck: str) -> tuple[dict[str, Any] | None, str]:
         lines: list[str] = []
         code, out = await _stream(ytdlp, ["-J", "--no-playlist", "--no-warnings", *js, *_cookie_args(ck), url.strip()],
                                   env, lines.append)
         text = "\n".join(lines)
-        if code == 0:
-            start = text.find("{")
-            info = json.loads(text[start:]) if start >= 0 else None
-            if info:
-                cookies = ck
-                break
-        last_err = out
+        if code == 0 and text.find("{") >= 0:
+            with_info = json.loads(text[text.find("{"):])
+            if with_info:
+                return with_info, ""
+        return None, out
+
+    info = None
+    last_err = ""
+    cookies = "none"
+    attempts: list[str] = ["chrome"] if choice == "chrome" else [choice]
+    tried: set[str] = set()
+    while attempts:
+        ck = attempts.pop(0)
+        if ck in tried:
+            continue
+        tried.add(ck)
+        args_ck = ck
+        if ck == "chrome":
+            args_ck = await chrome_cookies(login=(choice == "chrome" or "Sign in" in last_err))
+            if not args_ck:
+                continue
+        info, err = await probe_info(args_ck)
+        if info:
+            cookies = args_ck
+            break
+        last_err = err
+        if _cookie_problem(err):
+            notes.append(f"读不到 {ck} 的登录信息（浏览器开着时会锁住）")
+            attempts += ["none", "chrome"]
+        elif "Sign in" in err or "confirm you" in err:
+            attempts += ["chrome"]  # YouTube wants a login: AICut's Chrome profile (asks to sign in once)
+        elif ck != "none":
+            attempts += ["none"]
     if not info:
-        hint = ("YouTube 要求登录验证：请先在 Firefox 里登录 YouTube，再选“用 Firefox 的登录信息”" if "Sign in" in last_err
-                else "检查网址和网络（可能需要代理：设置环境变量 HTTPS_PROXY 后重启 AICut）")
+        if "Sign in" in last_err:
+            hint = "YouTube 要求登录：选“用 Chrome 登录 YouTube”，在弹出的 Chrome 里登录后关掉窗口"
+        elif _cookie_problem(last_err):
+            hint = "读不到浏览器的登录信息：改选“用 Chrome 登录 YouTube（AICut 专用）”"
+        else:
+            hint = "检查网址和网络（可能需要代理：设置环境变量 HTTPS_PROXY 后重启 AICut）"
         raise DubError(f"读取视频信息失败（{hint}）：{last_err[-400:]}")
     info = {k: info.get(k) for k in ("id", "title", "uploader", "duration", "description", "webpage_url", "height")}
     folder = root / slugify(info.get("title") or "", info.get("id") or "video")

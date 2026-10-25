@@ -718,8 +718,8 @@ async def youtube_dub(url: str, cookies: Literal["auto", "none", "firefox", "chr
     saved as a local MP4 under ~/Videos/AICut中文配音/<title>/. The Chinese lines follow the original
     narration's own timing (Whisper word timestamps), each one fitted to its time slot; the original
     sound plays only before the first narration line (keep_intro_sound), then it is muted. intro:
-    a Chinese hook over a silent opening. cookies: browser to take the YouTube login from when
-    YouTube asks for it. delogo 'x=..:y=..:w=..:h=..' removes a watermark. style_note: extra wishes
+    a Chinese hook over a silent opening. cookies: 'chrome' = AICut's own Chrome profile for YouTube (the first time a
+    Chrome window opens for the user to sign in, then it is reused); 'auto' signs in only when YouTube asks. delogo 'x=..:y=..:w=..:h=..' removes a watermark. style_note: extra wishes
     for the Chinese text. open_project builds an editable AICut project too (replaces the open
     project: ask first, discard_unsaved). Takes many minutes; poll task_status."""
     bgm: dict[str, Any] = {"mode": {"online": "online", "file": "files"}.get(bgm_mode, bgm_mode)}

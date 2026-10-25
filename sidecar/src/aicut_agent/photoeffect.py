@@ -67,7 +67,7 @@ async def make_photo_effect(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *,
     at = min(dur - 0.1, max(1.0, dur * 0.5))
 
     if output == "preview":
-        snap = await sc.call("preview.snapshot", position_sec=at, width=min(W, 720))
+        snap = await sc.call("preview.snapshot", position_sec=at, width=min(W, 1280))
         return {"summary": f"预览：{labels}", "preview": snap["path"], "width": W, "height": H}
 
     if not path:

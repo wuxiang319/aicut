@@ -202,6 +202,9 @@
     回放事件只保留 user / assistant / tool_result（截 300 字）/ error
   - 一键小视频：素材用 `affineSizePosition` 的 cover 矩形铺满；字幕模板只取颜色字体，位置固定（竖屏 `8%/64%:84%x11%`）；
     非横屏不加暗角（圆形暗角在竖屏上是一圈黑环）
+- YouTube 中文配音（`ytdub.py`）：下载 → Whisper 词级时间 → 句子锚点（`merge_short` 合并短于 2.2 秒的碎句）→ 字数预算 `budget = int((gap-0.2)*cps)`（cps 按实测 4.2，地板 10 字，短槽 5 字）→ LLM 批量改写（前后文衔接、译名表、超预算精简）→ Azure / Edge 合成并 `trim_silence` → `assemble`：`start = max(anchor, 上一句结束+0.18)`，念不完的句子精简重配 → `gate` 压制前检查 → ffmpeg 滤镜图（`apad` 补齐 + `amix` 后乘 N，兼容没有 `normalize` 的旧 ffmpeg）→ 质检。工程模式先按原片分辨率 / 帧率建工程再插入素材：YouTube 视频多是可变帧率，“自动”视频模式会让 `MAIN.open` 弹模态的转换对话框。YouTube 登录用 AICut 专用 Chrome 配置导出 cookie（`youtube_cookie_file`），不直接读运行中的 Chrome
+- 一键发布（`publish.py`）：Playwright 驱动系统 Chrome，每个平台一个持久化配置目录（登录就是 cookie，由 Chrome 自己加密）；`open_browser` 在浏览器已开着时报明确的错；填表失败时窗口留着等用户手动完成；`DEFAULT_DECLARATION` 是自主声明默认值
+- 模态对话框与遥控接口：`RemoteServer::processQueue` 在有模态框 / 弹出菜单时压住请求（避免在对话框的嵌套事件循环里重入）；对话框设置属性 `aicutRemoteOk` 可以放行（图片特效的预览需要）；其余对话框需要的数据要在打开前取好（如发布对话框的字幕文本由对话框读出再传给服务）
 - 稳定性修复：
   - 批量放片后 Shotcut 崩溃（avcodec / libwinpthread 访问冲突、FFmpeg `Assertion fctx->async_lock failed`）。
     用带符号的 MLT（`scripts/build-mlt-debug.ps1` + `debug-shotcut.ps1 -MltDebug`）定位：每个 avformat producer

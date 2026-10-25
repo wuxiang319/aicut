@@ -23,7 +23,7 @@
 | 智能粗剪 | 口播素材：去停顿、去重说 / 说了一半、按文稿只留需要的话、去“嗯呃”；所有轨一起剪，可先只标记 |
 | 模板 | 片头片尾、字幕样式、特效组合；选中片段可把它的滤镜原样存成模板 |
 | 一键图片成片 | 照片/文件夹 → 横屏、竖屏或方形工程：EXIF 转正、模糊背景铺满、运动、转场、调色、配乐卡点、AI 标题/字幕/旁白 |
-| 图片特效 | 一张照片 + 特效预设（可预览）→ 原尺寸图片、GIF 或 MP4 |
+| 图片特效 | 一张照片 + 特效预设（可预览，左右面板可拖动调宽）→ 原尺寸图片、GIF 或 MP4 |
 | 成片质检 | 时间线或成片文件：响度（LUFS）、真峰值、突然变响、静音、黑屏、静止画面；可自动调整体音量 |
 | 在线素材 | 面板（AI 菜单）和 AI 助手：Pexels / Pixabay 视频图片、Freesound / Jamendo 配乐音效；中文搜索、预览、下载高清放上时间线或拖进去，记录作者和授权 |
 | 快速导出 MP4 | H.264 + AAC，进度在 Jobs 面板 |
@@ -61,6 +61,9 @@ delete_template）、发布（publish_video、publish_status、publish_login）�
 | 启动时弹“恢复自动保存” | 选 Yes 恢复上次未保存的工程，No 丢弃 |
 | AI 菜单提示服务未运行 | AI → 重启 AI 服务；仍失败看 Help → Show Log 里 `[aicut-service]` 的报错 |
 | Azure 测试 404 | “自定义地址”留空或改成 `https://<区域>.tts.speech.microsoft.com` |
+| YouTube 中文配音读取视频信息失败（Could not copy Chrome cookie database） | YouTube 登录改选“用 Chrome 登录 YouTube”：第一次弹出 AICut 专用的 Chrome 窗口，登录后关掉即可；之后自动使用 |
+| 一键发布提示 Chrome 窗口已经开着 | 上次发布 / 登录的 Chrome 窗口没关，关掉再试 |
+| 对话框太高、按钮看不见 | 现在所有 AI 对话框的默认大小不超过屏幕，内容多时有滚动条 |
 | Kiro 里 aicut 工具连不上 | 确认 Shotcut 已启动；在 Kiro 的 MCP 面板重连 aicut |
 | 更新 sidecar 依赖时 `uv sync` 报文件被占用 | 先在 Kiro 里断开 aicut MCP（它占用 aicut-mcp.exe） |
 
@@ -78,7 +81,7 @@ git -C third_party\shotcut am ..\..\patches\shotcut-aicut.patch
 .\scripts\build-shotcut.ps1          # 编译 Shotcut fork 并安装到 dist\shotcut（需先关闭 Shotcut）
 cd sidecar; uv sync                  # Python 依赖
 .\scripts\make-samples.ps1           # 生成测试素材
-uv run pytest (Get-ChildItem tests\test_*.py)   # 离线单元测试（215 个）
+uv run pytest (Get-ChildItem tests\test_*.py)   # 离线单元测试（218 个）
 uv run python tests\smoke_remote.py  # 以下需要 Shotcut 在运行（会清空当前工程），46 项
 uv run python tests\smoke_mcp.py
 uv run python tests\smoke_ai.py
