@@ -35,7 +35,7 @@ HIDDEN = {"call_method"}
 # Long-running AI tools: wait for completion inside the turn.
 LONG = {"auto_subtitle": 900, "voiceover": 600, "export_video": 1800, "task_status": 900,
         "make_photo_video": 1800, "make_photo_effect": 600, "check_video": 1800,
-        "revoice_commentary": 600}
+        "revoice_commentary": 600, "rough_cut": 1800}
 
 SYSTEM_PROMPT = """你是 AICut 视频剪辑器（基于 Shotcut）里的剪辑助手，用中文和用户交流，通过工具直接修改用户正在编辑的工程。
 
@@ -58,6 +58,12 @@ SYSTEM_PROMPT = """你是 AICut 视频剪辑器（基于 Shotcut）里的剪辑�
   用户要逐步控制时再手动：add_media（duration_sec 设每张时长）→ add_transition → add_effect 运动 → snapshot 检查。
 - 卡点：analyze_music 看节拍，add_beat_markers 在时间线上标出节拍。
 - 单张照片出成品（图片 / GIF / MP4）可以用 make_photo_effect 一步完成。
+- 口播、讲解、采访素材的粗剪用 rough_cut：去停顿 mode=silence；去重说和说了一半 mode=retakes；
+  用户给了文稿 mode=script（script 传全文）。有配乐轨时用 speech_tracks 只选人声所在的轨。
+  用户没说清楚剪多狠时先 dry_run=true 标出来给他看，再正式剪。剪完提醒已有字幕不会跟着动。
+  要剪掉指定时间段用 remove_ranges（所有轨一起剪，后面的内容自动前移）。
+- 模板：list_templates 看有哪些（特效组合、片头片尾、字幕样式）；apply_template 套用（片头片尾的 {title} 用 title 填）。
+  用户说“把这个效果存起来 / 以后都用这个”时用 save_template（特效从片段复制：from_clip_uuid）。
 - 在线素材（用户没有素材、要空镜/背景/配乐/音效时）：search_stock 搜（query 用英文关键词，kind = video / image /
   music / sfx，横竖屏按工程选 orientation），缩略图会自动显示给用户；按编号介绍几个候选，让用户挑，
   想先看/听就用 preview_stock；选定后 add_stock(id) 下载高清并放上时间线（配乐、音效自动进音频轨）。
@@ -116,9 +122,76 @@ def needs_confirmation(name: str, args: dict[str, Any]) -> str | None:
     if name == "open_project":
         return f"打开工程 {args.get('path')}（当前工程会被关闭" + \
             ("，未保存的修改会丢弃）" if args.get("discard_unsaved") else "）")
+    if name == "rough_cut" and not args.get("dry_run"):
+        return "按" + {"silence": "停顿", "retakes": "停顿和重说", "script": "文稿"}.get(args.get("mode", "silence"), "") + \
+            "剪掉时间线上的片段（所有轨一起，可撤销）"
+    if name == "remove_ranges":
+        return f"剪掉 {len(args.get('ranges') or [])} 段时间（所有轨一起，可撤销）"
     if name == "batch" and any(c.get("method") == "timeline.remove" for c in args.get("calls", [])):
         return "批量操作中包含删除片段"
     return None
+
+
+class _NoStream(RuntimeError):
+    pass
+
+
+def _merge_delta(dst: dict[str, Any], src: dict[str, Any]) -> None:
+    """Streaming deltas: strings are appended, dicts merged, everything else replaced."""
+    for k, v in src.items():
+        if v is None:
+            continue
+        if isinstance(v, str) and isinstance(dst.get(k), str) and k not in ("id", "type", "role", "name"):
+            dst[k] += v
+        elif isinstance(v, dict):
+            _merge_delta(dst.setdefault(k, {}), v)
+        else:
+            dst[k] = v
+
+
+class StreamAccumulator:
+    """Builds the assistant message from OpenAI-style SSE lines ('data: {...}').
+    feed() returns the new visible text of that line."""
+
+    def __init__(self):
+        self.msg: dict[str, Any] = {"role": "assistant"}
+        self.calls: dict[int, dict[str, Any]] = {}
+
+    def feed(self, line: str) -> str:
+        line = line.strip()
+        if not line.startswith("data:"):
+            return ""
+        data = line[5:].strip()
+        if not data or data == "[DONE]":
+            return ""
+        try:
+            chunk = json.loads(data)
+        except json.JSONDecodeError:
+            return ""
+        if chunk.get("error"):
+            raise RuntimeError(f"大模型接口出错：{str(chunk['error'])[:300]}")
+        text = ""
+        for choice in chunk.get("choices") or []:
+            delta = choice.get("delta") or choice.get("message") or {}
+            for tc in delta.get("tool_calls") or []:
+                idx = int(tc.get("index", len(self.calls)))
+                _merge_delta(self.calls.setdefault(idx, {"type": "function", "function": {"name": "", "arguments": ""}}),
+                             {k: v for k, v in tc.items() if k != "index"})
+            rest = {k: v for k, v in delta.items() if k != "tool_calls"}
+            if isinstance(rest.get("content"), str):
+                text += rest["content"]
+            _merge_delta(self.msg, rest)
+        return text
+
+    def message(self) -> dict[str, Any]:
+        msg = dict(self.msg)
+        if self.calls:
+            msg["tool_calls"] = [self.calls[i] for i in sorted(self.calls)]
+            for n, c in enumerate(msg["tool_calls"]):
+                c.setdefault("id", f"call_{n}")
+        if not msg.get("content"):
+            msg["content"] = msg.get("content") or None
+        return msg
 
 
 class ChatSession:
@@ -132,6 +205,7 @@ class ChatSession:
         self._seq = itertools.count(1)
         self.task: asyncio.Task | None = None
         self._confirm: dict[str, asyncio.Future] = {}
+        self._pending: list[str] = []
         self.last_used = time.time()
 
     # -- events ------------------------------------------------------------
@@ -150,10 +224,23 @@ class ChatSession:
 
     # -- control -----------------------------------------------------------
     def start(self, text: str) -> None:
+        """A message while a turn is running is not an error: it is handed to the model before
+        its next step (补充 / 修改指令), so the user can steer without stopping."""
         if self.running:
-            raise RuntimeError("上一条消息还在处理中")
+            self._pending.append(text)
+            self.emit("user", text=text, queued=True)
+            return
         self.emit("user", text=text)
         self.task = asyncio.create_task(self._turn(text))
+
+    def _take_pending(self) -> bool:
+        if not self._pending:
+            return False
+        for text in self._pending:
+            self.messages.append({"role": "user", "content": f"（用户在你执行过程中补充 / 修改了指令，请按新的要求继续）{text}"})
+        self._pending.clear()
+        self.emit("status", text="收到补充的指令，继续…")
+        return True
 
     def cancel(self) -> None:
         if self.running and self.task:
@@ -170,11 +257,38 @@ class ChatSession:
                    "messages": [{"role": "system", "content": SYSTEM_PROMPT + await self._context()}]
                    + self.messages,
                    "tools": tools}
+        if self.cfg.get("llm", "stream") and not ChatSession._no_stream:
+            try:
+                return await self._llm_stream(client, payload)
+            except _NoStream as e:
+                log.info("streaming not supported by the LLM endpoint, falling back: %s", e)
+                ChatSession._no_stream = True
         resp = await client.post("/chat/completions", json=payload)
         if resp.status_code >= 400:
             raise RuntimeError(f"大模型接口 HTTP {resp.status_code}: {resp.text[:400]}")
         choice = resp.json()["choices"][0]
         return choice["message"]
+
+    _no_stream = False  # the endpoint rejected stream=true once; do not try again
+
+    async def _llm_stream(self, client: httpx.AsyncClient, payload: dict[str, Any]) -> dict[str, Any]:
+        """SSE chat completion; text arrives as 'delta' events while the model writes."""
+        acc = StreamAccumulator()
+        async with client.stream("POST", "/chat/completions", json={**payload, "stream": True}) as resp:
+            if resp.status_code >= 400:
+                body = (await resp.aread()).decode("utf-8", "replace")
+                if resp.status_code in (400, 404, 422) and "stream" in body.lower():
+                    raise _NoStream(body[:200])
+                raise RuntimeError(f"大模型接口 HTTP {resp.status_code}: {body[:400]}")
+            if "text/event-stream" not in resp.headers.get("content-type", "") and \
+                    "json" in resp.headers.get("content-type", ""):
+                data = json.loads(await resp.aread())  # the server ignored stream=true
+                return data["choices"][0]["message"]
+            async for line in resp.aiter_lines():
+                text = acc.feed(line)
+                if text:
+                    self.emit("delta", text=text)
+        return acc.message()
 
     async def _context(self) -> str:
         from .mcp_server import _call
@@ -247,6 +361,8 @@ class ChatSession:
                         self.emit("assistant", text=msg["content"])
                     calls = msg.get("tool_calls") or []
                     if not calls:
+                        if self._take_pending():  # the user added something while it answered
+                            continue
                         break
                     pending_images: list[str] = []
                     for call in calls:
@@ -281,10 +397,12 @@ class ChatSession:
                             {"type": "text", "text": "（上面工具返回的图片：snapshot 是截帧，search_stock 是带编号的素材缩略图）"},
                             *({"type": "image_url", "image_url": {"url": u}} for u in pending_images)]})
                         self._trim_images()
+                    self._take_pending()
                 else:
                     self.emit("assistant", text=f"（已达到单轮最多 {MAX_STEPS} 步工具调用，先停在这里。）")
             self.emit("done")
         except asyncio.CancelledError:
+            self._pending.clear()
             self.emit("done", cancelled=True)
             # Drop a dangling assistant tool request so the next turn is valid.
             self._repair_history()

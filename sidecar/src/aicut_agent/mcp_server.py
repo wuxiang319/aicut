@@ -642,6 +642,106 @@ async def check_video(path: str | None = None, target: Literal["web", "broadcast
     return await _run_task("qc", {"path": path, "target": target, "fix": fix_loudness}, wait_sec)
 
 
+@mcp.tool()
+async def rough_cut(mode: Literal["silence", "retakes", "script"] = "silence", script: str = "",
+                    min_silence_sec: float = 0.6, threshold_db: float = -35.0, pad_sec: float = 0.12,
+                    remove_fillers: bool = True, speech_tracks: list[int] | None = None,
+                    dry_run: bool = False, wait_sec: float = 50) -> str:
+    """智能粗剪 for talking-head / voice footage on the timeline. Cuts the same time ranges out of
+    ALL tracks (ripple, one undo step). mode: silence = pauses longer than min_silence_sec;
+    retakes = also drop earlier takes of a repeated sentence and false starts (keeps the last
+    take; uses speech recognition); script = keep only speech matching 'script' (the user's
+    文稿), last take per line. remove_fillers cuts 嗯/呃. speech_tracks: timeline track indexes
+    with the voice (leave out a music track so it does not hide pauses). dry_run marks the cuts
+    as red timeline markers instead of cutting (good for a first look)."""
+    return await _run_task("rough_cut", {"mode": mode, "script": script, "min_silence": min_silence_sec,
+                                         "threshold_db": threshold_db, "pad": pad_sec, "fillers": remove_fillers,
+                                         "speech_tracks": speech_tracks, "dry_run": dry_run}, wait_sec)
+
+
+@mcp.tool()
+async def remove_ranges(ranges: list[dict[str, float]], tracks: list[int] | None = None) -> str:
+    """Cut time ranges [{start_sec, end_sec}] out of the timeline (all tracks unless 'tracks')
+    and close the gaps; markers move along; one undo step."""
+    return _text(await _call("timeline.remove_ranges", {"ranges": ranges, "tracks": tracks, "label": "AI 剪掉片段"}))
+
+
+# --- templates (模板) ---------------------------------------------------------------------
+
+def _template_error(fn):
+    import functools
+
+    @functools.wraps(fn)
+    async def wrapper(*a, **kw):
+        from .templates import TemplateError
+
+        try:
+            return await fn(*a, **kw)
+        except TemplateError as e:
+            raise RuntimeError(str(e)) from e
+    return wrapper
+
+
+@mcp.tool()
+async def list_templates(kind: Literal["effects", "title", "subtitle_style"] | None = None) -> str:
+    """Saved templates (模板): effects = effect combos for clips, title = 片头/片尾 cards,
+    subtitle_style = subtitle looks. Built-in ones plus those the user saved."""
+    from . import templates
+
+    return _text({"templates": [{"name": t["name"], "kind": t["kind"], "description": t.get("description", ""),
+                                 "builtin": t["builtin"]} for t in templates.list_templates(kind)]})
+
+
+@mcp.tool()
+@_template_error
+async def save_template(name: str, kind: Literal["effects", "title", "subtitle_style"] = "effects",
+                        from_clip_uuid: str | None = None, from_track: int | None = None,
+                        presets: list[dict[str, Any]] | None = None, text: str | None = None,
+                        where: Literal["start", "end", "playhead"] = "start", duration_sec: float = 3.0,
+                        style: dict[str, Any] | None = None, description: str = "") -> str:
+    """Save a template. effects: from_clip_uuid / from_track copies the filters the user put on
+    that clip (exact look, incl. their tweaks), or presets=[{preset, intensity, duration_sec?}].
+    title: text ('{title}' = filled in when applied), where, duration_sec, style (font, size,
+    color #AARRGGBB, outline_color, outline, geometry 'x/y:WxH' %, halign, valign) and
+    presets for its animation. subtitle_style: style = {font, size?, color, outline_color,
+    outline, bg_color, geometry}. Same name replaces."""
+    from . import templates
+
+    if kind == "effects" and (from_clip_uuid or from_track is not None):
+        t = await templates.save_from_clip(_call, name, uuid=from_clip_uuid, track=from_track, description=description)
+    elif kind == "effects":
+        t = templates.save(name, kind, {"presets": presets or []}, description)
+    elif kind == "title":
+        t = templates.save(name, kind, {"text": text or "{title}", "where": where, "duration_sec": duration_sec,
+                                        "style": style or {}, "presets": presets or []}, description)
+    else:
+        t = templates.save(name, kind, style or {}, description)
+    return _text({"saved": t["name"], "kind": t["kind"], "file": str(templates._file(t["name"]))})
+
+
+@mcp.tool()
+@_template_error
+async def apply_template(name: str, clip_uuids: list[str] | None = None, track: int | None = None,
+                         title: str = "", start_sec: float | None = None, subtitle_track: str | None = None) -> str:
+    """Apply a template. effects -> clip_uuids or track; title -> adds the card at the start /
+    end / playhead (or start_sec), '{title}' becomes 'title'; subtitle_style -> restyles the
+    burned-in subtitles of subtitle_track (default: the last subtitle track). Check with snapshot."""
+    from . import templates
+
+    return _text(await templates.apply(_call, name, uuids=clip_uuids, track=track, title=title,
+                                       position_sec=start_sec, subtitle_track=subtitle_track))
+
+
+@mcp.tool()
+@_template_error
+async def delete_template(name: str) -> str:
+    """Delete a user template (built-ins cannot be deleted)."""
+    from . import templates
+
+    templates.delete(name)
+    return _text({"deleted": name})
+
+
 # --- online stock media (在线素材) ----------------------------------------------------------
 
 def _stock_brief(n: int, it: dict[str, Any]) -> dict[str, Any]:

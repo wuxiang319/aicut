@@ -16,6 +16,8 @@
 | AI 配音（文本转语音） | 文案逐句合成（Azure / Edge / OpenAI 兼容）→ 空闲音频轨 + 配音字幕 |
 | 一键生成解说（电影/剧集） | 选原片、时长、配乐、开场白/结束语基调 → 生成可编辑的解说工程（见下） |
 | 重配改过的解说句 | 在字幕面板改了解说字幕 → 只重配这几句，替换配音和字幕，一步撤销 |
+| 智能粗剪 | 口播素材：去停顿、去重说 / 说了一半、按文稿只留需要的话、去“嗯呃”；所有轨一起剪，可先只标记 |
+| 模板 | 片头片尾、字幕样式、特效组合；选中片段可把它的滤镜原样存成模板 |
 | 一键图片成片 | 照片/文件夹 → 横屏、竖屏或方形工程：EXIF 转正、模糊背景铺满、运动、转场、调色、配乐卡点、AI 标题/字幕/旁白 |
 | 图片特效 | 一张照片 + 特效预设（可预览）→ 原尺寸图片、GIF 或 MP4 |
 | 成片质检 | 时间线或成片文件：响度（LUFS）、真峰值、突然变响、静音、黑屏、静止画面；可自动调整体音量 |
@@ -45,7 +47,8 @@ add_text…）、特效与转场（list_effects、list_filters、add_effect、ge
 add_transition、set_transition）、查看（get_timeline、snapshot、export_frame）、AI（auto_subtitle、voiceover、
 list_voices、export_video、make_commentary、revoice_commentary、detect_intro、make_photo_video、make_photo_effect、
 analyze_music、add_beat_markers、check_video、ai_status）、在线素材（search_stock、preview_stock、add_stock、
-list_stock_library）、撤销（undo、batch）。共 52 个。
+list_stock_library）、粗剪（rough_cut、remove_ranges）、模板（list_templates、save_template、apply_template、
+delete_template）、撤销（undo、batch）。共 58 个。
 
 ## 常见问题
 
@@ -71,7 +74,7 @@ git -C third_party\shotcut am ..\..\patches\shotcut-aicut.patch
 .\scripts\build-shotcut.ps1          # 编译 Shotcut fork 并安装到 dist\shotcut（需先关闭 Shotcut）
 cd sidecar; uv sync                  # Python 依赖
 .\scripts\make-samples.ps1           # 生成测试素材
-uv run pytest (Get-ChildItem tests\test_*.py)   # 离线单元测试（167 个）
+uv run pytest (Get-ChildItem tests\test_*.py)   # 离线单元测试（180 个）
 uv run python tests\smoke_remote.py  # 以下需要 Shotcut 在运行（会清空当前工程），46 项
 uv run python tests\smoke_mcp.py
 uv run python tests\smoke_ai.py
@@ -88,6 +91,15 @@ uv run python tests\smoke_photo_effect.py <图片> <输出目录>  # 图片特�
 uv run python tests\smoke_stock.py         # 在线素材：真实 API 搜索、拼图、下载（不需要 AICut）
 uv run python tests\smoke_stock_mcp.py     # 在线素材 MCP 工具（替换当前工程）
 uv run python tests\smoke_stock_service.py # 素材面板用的 AI 服务接口（替换当前工程）
+uv run python tests\make_retake_sample.py  # 生成 samples\retakes_zh.mp4（带停顿、重说的口播样例）
+uv run python tests\smoke_roughcut.py      # 剪时间段、智能粗剪三种方式、模板（替换当前工程，用本地 Whisper）
+uv run python tests\smoke_chat_stream.py   # AI 助手流式输出 + 执行中改指令（调用大模型）
+```
+
+便携版：`.\scripts\package-portable.ps1 [-Zip]` → `package\AICut\`（双击 `AICut.cmd`）；`.\scripts\check-portable.ps1`
+用不含 MSYS2 的环境启动它，列出从包外加载的库。中文翻译修正：`scripts\fix_zh_translations.py`（编译时生成 .qm）。
+
+```powershell
 uv run python tests\smoke_chat_stock.py    # AI 助手挑素材（调用大模型）
 ```
 

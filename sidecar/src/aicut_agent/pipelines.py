@@ -289,7 +289,14 @@ async def commentary_revoice(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *
     return await revoice(ctx, cfg, sc, **params)
 
 
+async def rough_cut(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **params: Any) -> dict[str, Any]:
+    from .roughcut import rough_cut as run
+
+    return await run(ctx, cfg, sc, **params)
+
+
 PIPELINES = {
+    "rough_cut": rough_cut,
     "commentary_revoice": commentary_revoice,
     "qc": quality_check,
     "photo_effect": photo_effect,

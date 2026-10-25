@@ -12,6 +12,7 @@ rejects browser requests (Origin header) and exits when Shotcut exits.
     GET  /stock/search?q=&kind=video|image|music|sfx[&provider&orientation&min_sec&max_sec&page&count]
     POST /stock/download         {id, quality?=hd, to_timeline?, at?=end|playhead} -> {path, credit, cached, file, clip?}
     POST /stock/preview          {id, hd?} -> {path, credit}   (在线素材 panel)
+    GET  /templates?kind=        模板 list; POST /templates/apply|save_from_clip|delete
     POST /tasks                  {name, params} -> {id}
     GET  /tasks/{id}             {state, progress, message, result, error}
     POST /tasks/{id}/cancel
@@ -139,6 +140,41 @@ def create_app(token: str, cfg: Config, tasks: TaskManager) -> Starlette:
             return error(str(e), 400)
         return JSONResponse({"path": path, "credit": stock.credit(item)})
 
+    async def template_list(request: Request):
+        from . import templates
+
+        return JSONResponse({"templates": templates.list_templates(request.query_params.get("kind") or None),
+                             "dir": str(templates.templates_dir())})
+
+    async def template_action(request: Request):
+        """POST /templates/{action}: apply {name, uuids?, track?, title?, subtitle_track?} |
+        save_from_clip {name, uuid | track, description?} | delete {name}."""
+        from . import templates
+        from .client import ShotcutClient, ShotcutError
+
+        action = request.path_params["action"]
+        body = await request.json()
+        try:
+            if action == "delete":
+                templates.delete(body.get("name", ""))
+                return JSONResponse({"deleted": body.get("name")})
+            async with ShotcutClient() as sc:
+                call = lambda m, p: sc.call(m, p)  # noqa: E731
+                if action == "apply":
+                    r = await templates.apply(call, body.get("name", ""), uuids=body.get("uuids"), track=body.get("track"),
+                                              title=body.get("title") or "", subtitle_track=body.get("subtitle_track"))
+                elif action == "save_from_clip":
+                    t = await templates.save_from_clip(call, body.get("name", ""), uuid=body.get("uuid"),
+                                                       track=body.get("track"), description=body.get("description") or "")
+                    r = {"saved": t["name"], "description": t["description"]}
+                else:
+                    return error(f"unknown action '{action}'", 404)
+        except templates.TemplateError as e:
+            return error(str(e), 400)
+        except ShotcutError as e:
+            return error(e.message, 409)
+        return JSONResponse(r)
+
     async def start_task(request: Request):
         body = await request.json()
         try:
@@ -215,6 +251,8 @@ def create_app(token: str, cfg: Config, tasks: TaskManager) -> Starlette:
         Route("/stock/search", guarded(stock_search)),
         Route("/stock/download", guarded(stock_download), methods=["POST"]),
         Route("/stock/preview", guarded(stock_preview), methods=["POST"]),
+        Route("/templates", guarded(template_list)),
+        Route("/templates/{action}", guarded(template_action), methods=["POST"]),
         Route("/tasks", guarded(start_task), methods=["POST"]),
         Route("/tasks/{id}", guarded(get_task)),
         Route("/tasks/{id}/cancel", guarded(cancel_task), methods=["POST"]),

@@ -1,7 +1,7 @@
 From cf4586a3ddb0cfeb3747d271322851074d6d1bd6 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 17:45:47 +0800
-Subject: [PATCH 01/10] AICut: remote control API, AI service integration and
+Subject: [PATCH 01/11] AICut: remote control API, AI service integration and
  AI menu
 
 - src/remote/: JSON-RPC over WebSocket (127.0.0.1 + token) exposing timeline, subtitles, export, preview and undo through the existing QUndoCommand layer
@@ -2897,7 +2897,7 @@ index 0000000..2f46ea7
 From b5ff8f591f2df81fa27b1df235c9654e3603a9fe Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 18:02:32 +0800
-Subject: [PATCH 02/10] AICut: AI assistant chat panel, voice/style dropdowns
+Subject: [PATCH 02/11] AICut: AI assistant chat panel, voice/style dropdowns
 
 - AiChatDock: chat with the configured LLM, which edits the timeline via the sidecar agent; confirmation dialogs for destructive operations; inline snapshots
 
@@ -3458,7 +3458,7 @@ index bf00eba..283be88 100644
 From 1de84e96b3ac0391e682582c9a1081eb2dcdd1a0 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 20:09:03 +0800
-Subject: [PATCH 03/10] AICut: one-click commentary dialog, bulk timeline API,
+Subject: [PATCH 03/11] AICut: one-click commentary dialog, bulk timeline API,
  safe remote request queue
 
 - AI menu: one-click film/TV commentary dialog (BGM files or library, opening/ending tone)
@@ -4130,7 +4130,7 @@ index 2f46ea7..d996f53 100644
 From 1a1fd6333e7847cc7365ea956bf0ead82df631c0 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 21:56:41 +0800
-Subject: [PATCH 04/10] AICut: track/clip filter API, hard-subtitle option, fix
+Subject: [PATCH 04/11] AICut: track/clip filter API, hard-subtitle option, fix
  bulk-edit crash
 
 - timeline.add_filter / remove_filter (track or clip), track filters in timeline.state
@@ -4395,7 +4395,7 @@ index 3a7f4d3..693b4af 100644
 From b0f2d4a369073b034f499838b6dfa6168479de25 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 00:11:48 +0800
-Subject: [PATCH 05/10] remote: markers.list/add/remove; pause consumer and
+Subject: [PATCH 05/11] remote: markers.list/add/remove; pause consumer and
  raise cache for filter edits; commentary dialog: previous episode and
  excluded ranges
 
@@ -4622,7 +4622,7 @@ index 693b4af..71ef51c 100644
 From 0cb3ca4770eadd9d17719901c2f61778e38f9144 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 00:35:00 +0800
-Subject: [PATCH 06/10] commentary dialog: name the cover filter as shown in
+Subject: [PATCH 06/11] commentary dialog: name the cover filter as shown in
  the Chinese UI
 
 ---
@@ -4649,7 +4649,7 @@ index 5c30b16..f47b885 100644
 From 51a827010f6aa53f611c2f3c12dbd0131ebf28ad Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 08:50:17 +0800
-Subject: [PATCH 07/10] remote: undoable filter.* API, timeline transitions,
+Subject: [PATCH 07/11] remote: undoable filter.* API, timeline transitions,
  JPG/black-background snapshots; chat panel: white text in user bubbles
 
 ---
@@ -5479,7 +5479,7 @@ index 71ef51c..16bd312 100644
 From 77b131aa6b504de32c82c02d3b094d96652e8714 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 10:18:06 +0800
-Subject: [PATCH 08/10] AICut P1: photo video, photo effect, quality check,
+Subject: [PATCH 08/11] AICut P1: photo video, photo effect, quality check,
  re-voice dialogs; project.new profile; subtitles.set_item/replace_range;
  flush subtitle edits before save; project.open refuses unsaved changes
 
@@ -6398,7 +6398,7 @@ index 16bd312..dc910fd 100644
 From 1501178a7bc19f36482c84e014236cdd7476cdd9 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 11:10:18 +0800
-Subject: [PATCH 09/10] remote: project.new profile survives the first clip;
+Subject: [PATCH 09/11] remote: project.new profile survives the first clip;
  project.open only guards project loads; chat labels for stock tools
 
 ---
@@ -6523,7 +6523,7 @@ index 25e277e..1ad7531 100644
 From 8d7f931e521400ba6bdbdb20259da8892e07fded Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 11:57:52 +0800
-Subject: [PATCH 10/10] =?UTF-8?q?AI=20>=20=E5=9C=A8=E7=BA=BF=E7=B4=A0?=
+Subject: [PATCH 10/11] =?UTF-8?q?AI=20>=20=E5=9C=A8=E7=BA=BF=E7=B4=A0?=
  =?UTF-8?q?=E6=9D=90=20panel:=20search,=20preview=20in=20the=20Source=20pl?=
  =?UTF-8?q?ayer,=20add=20to=20timeline,=20drag=20downloaded=20stock=20medi?=
  =?UTF-8?q?a?=
@@ -7135,6 +7135,820 @@ index 0000000..8dade97
 +};
 +
 +#endif // STOCKDOCK_H
+-- 
+2.34.0.windows.1
+
+
+From 1ae1282cdf6fea34a420c62d324737c3ec6d41f9 Mon Sep 17 00:00:00 2001
+From: XIANG WU <xiangwu@cn.ibm.com>
+Date: Sun, 25 Oct 2026 13:05:35 +0800
+Subject: [PATCH 11/11] AICut P2/P3: timeline.remove_ranges, rough-cut and
+ templates dialogs, streaming chat with mid-turn corrections, zh translation
+ fixes, portable sidecar launch
+
+---
+ src/models/multitrackmodel.cpp  |  15 ++
+ src/models/multitrackmodel.h    |   3 +
+ src/remote/aichatdock.cpp       |  46 +++++-
+ src/remote/aichatdock.h         |   2 +
+ src/remote/aiservice.cpp        | 266 +++++++++++++++++++++++++++++++-
+ src/remote/aiservice.h          |   2 +
+ src/remote/remoteapi.cpp        | 126 +++++++++++++++
+ src/remote/remoteapi.h          |   1 +
+ translations/shotcut_zh-Hans.ts |  14 +-
+ translations/shotcut_zh_CN.ts   |  16 +-
+ 10 files changed, 469 insertions(+), 22 deletions(-)
+
+diff --git a/src/models/multitrackmodel.cpp b/src/models/multitrackmodel.cpp
+index dacc26a..833840e 100644
+--- a/src/models/multitrackmodel.cpp
++++ b/src/models/multitrackmodel.cpp
+@@ -4008,6 +4008,21 @@ void MultitrackModel::loadPlaylist()
+     retainPlaylist();
+ }
+ 
++void MultitrackModel::removeTimeRange(const QList<int> &trackIndexes, int position, int length)
++{
++    if (!m_tractor || length <= 0)
++        return;
++    for (int t : trackIndexes) {
++        if (t < 0 || t >= m_trackList.size())
++            continue;
++        QScopedPointer<Mlt::Producer> track(m_tractor->track(m_trackList.at(t).mlt_index));
++        if (!track || track->get_int(kTrackLockProperty))
++            continue;
++        removeRegion(t, position, length);
++    }
++    emit modified();
++}
++
+ void MultitrackModel::removeRegion(int trackIndex, int position, int length)
+ {
+     int i = m_trackList.at(trackIndex).mlt_index;
+diff --git a/src/models/multitrackmodel.h b/src/models/multitrackmodel.h
+index 4693908..1a58e91 100644
+--- a/src/models/multitrackmodel.h
++++ b/src/models/multitrackmodel.h
+@@ -227,6 +227,9 @@ public slots:
+     void onFilterChanged(Mlt::Service *service);
+     void reload(bool asynchronous = false);
+     void replace(int trackIndex, int clipIndex, Mlt::Producer &clip, bool copyFilters = true);
++    // AICut: cut [position, position + length) out of the given tracks (blanks included) and
++    // close the gap, like ripple-all-tracks delete. Ranges must be applied last to first.
++    void removeTimeRange(const QList<int> &trackIndexes, int position, int length);
+ 
+ private:
+     Mlt::Tractor *m_tractor;
+diff --git a/src/remote/aichatdock.cpp b/src/remote/aichatdock.cpp
+index 1434c03..d02acdc 100644
+--- a/src/remote/aichatdock.cpp
++++ b/src/remote/aichatdock.cpp
+@@ -63,6 +63,9 @@ QString toolLabel(const QString &name)
+         {"analyze_music", "分析音乐节拍"}, {"add_beat_markers", "标出节拍"},
+         {"make_photo_effect", "图片特效"}, {"check_video", "成片质检"}, {"detect_intro", "检测片头和前情提要"},
+         {"revoice_commentary", "重配解说句"}, {"search_stock", "搜索在线素材"},
++        {"rough_cut", "智能粗剪"}, {"remove_ranges", "剪掉时间段"},
++        {"list_templates", "查看模板"}, {"save_template", "保存模板"}, {"apply_template", "套用模板"},
++        {"delete_template", "删除模板"},
+         {"preview_stock", "预览素材"}, {"add_stock", "下载素材"}, {"list_stock_library", "查看素材库"},
+     };
+     return names.value(name, name);
+@@ -155,7 +158,7 @@ AiChatDock::AiChatDock(AiService *service, QWidget *parent)
+     layout->addLayout(bottom);
+     setWidget(body);
+ 
+-    m_timer->setInterval(400);
++    m_timer->setInterval(250); // streamed replies arrive as events too
+     connect(m_timer, &QTimer::timeout, this, &AiChatDock::poll);
+ }
+ 
+@@ -175,7 +178,8 @@ bool AiChatDock::eventFilter(QObject *watched, QEvent *event)
+ void AiChatDock::send()
+ {
+     const QString text = m_input->toPlainText().trimmed();
+-    if (text.isEmpty() || m_running)
++    // While a turn runs, a new message is a correction / addition the agent picks up at its next step.
++    if (text.isEmpty())
+         return;
+     m_service->whenReady([this, text]() {
+         if (m_session.isEmpty()) {
+@@ -238,8 +242,13 @@ void AiChatDock::newChat()
+ void AiChatDock::setRunning(bool running)
+ {
+     m_running = running;
+-    m_send->setEnabled(!running);
++    m_send->setText(running ? tr("补充") : tr("发送"));
++    m_send->setToolTip(running ? tr("AI 正在执行：发送的话会在它下一步时收到（可以改主意或补充要求）") : QString());
++    m_input->setPlaceholderText(running ? tr("可以随时补充或修改要求，例如“标题换成红色”") 
++                                        : tr("输入指令，Enter 发送，Shift+Enter 换行"));
+     m_stop->setEnabled(running);
++    if (!running)
++        m_liveStart = -1;
+     if (running)
+         m_timer->start();
+ }
+@@ -279,9 +288,24 @@ void AiChatDock::handleEvent(const QJsonObject &e)
+     const QString type = e.value(QLatin1String("type")).toString();
+     const QString text = e.value(QLatin1String("text")).toString();
+     if (type == QLatin1String("user")) {
+-        appendUser(text);
++        m_liveStart = -1;
++        appendUser(e.value(QLatin1String("queued")).toBool() ? tr("（补充）") + text : text);
++    } else if (type == QLatin1String("delta")) {
++        appendLive(text);
+     } else if (type == QLatin1String("assistant")) {
+-        appendAssistant(text);
++        if (m_liveStart >= 0) {
++            // Replace the streamed plain text with the rendered markdown.
++            QTextCursor c(m_view->document());
++            c.setPosition(m_liveStart);
++            c.movePosition(QTextCursor::End, QTextCursor::KeepAnchor);
++            c.removeSelectedText();
++            c.insertMarkdown(text);
++            c.insertBlock();
++            m_liveStart = -1;
++            scrollToEnd();
++        } else {
++            appendAssistant(text);
++        }
+     } else if (type == QLatin1String("status")) {
+         m_status->setText(text);
+     } else if (type == QLatin1String("tool_call")) {
+@@ -336,6 +360,18 @@ void AiChatDock::appendAssistant(const QString &markdown)
+     scrollToEnd();
+ }
+ 
++void AiChatDock::appendLive(const QString &text)
++{
++    QTextCursor c(m_view->document());
++    c.movePosition(QTextCursor::End);
++    if (m_liveStart < 0) {
++        c.insertBlock();
++        m_liveStart = c.position();
++    }
++    c.insertText(text);
++    scrollToEnd();
++}
++
+ void AiChatDock::appendNote(const QString &html)
+ {
+     QTextCursor c(m_view->document());
+diff --git a/src/remote/aichatdock.h b/src/remote/aichatdock.h
+index d184109..9c1f305 100644
+--- a/src/remote/aichatdock.h
++++ b/src/remote/aichatdock.h
+@@ -51,6 +51,7 @@ private:
+ 
+     void appendUser(const QString &text);
+     void appendAssistant(const QString &markdown);
++    void appendLive(const QString &text);
+     void appendNote(const QString &html);
+     void appendImage(const QString &path);
+     void scrollToEnd();
+@@ -66,6 +67,7 @@ private:
+     int m_after = 0;
+     bool m_running = false;
+     bool m_polling = false;
++    int m_liveStart = -1; // document position of the reply being streamed, -1 = none
+ };
+ 
+ #endif // AICHATDOCK_H
+diff --git a/src/remote/aiservice.cpp b/src/remote/aiservice.cpp
+index 5b924f8..9d19c78 100644
+--- a/src/remote/aiservice.cpp
++++ b/src/remote/aiservice.cpp
+@@ -23,6 +23,7 @@
+ #include "docks/timelinedock.h"
+ #include "mainwindow.h"
+ #include "mltcontroller.h"
++#include "models/multitrackmodel.h"
+ #include "settings.h"
+ #include "util.h"
+ 
+@@ -42,6 +43,8 @@
+ #include <QFormLayout>
+ #include <QHBoxLayout>
+ #include <QHostAddress>
++#include <QInputDialog>
++#include <QUuid>
+ #include <QJsonArray>
+ #include <QJsonDocument>
+ #include <QLabel>
+@@ -143,8 +146,17 @@ void AiService::launch()
+         m_process->kill();
+         m_process->waitForFinished(2000);
+     }
+-    const QString program = QDir(sidecarDir()).absoluteFilePath(
++    QString program = QDir(sidecarDir()).absoluteFilePath(
+         QStringLiteral(".venv/Scripts/aicut-service.exe"));
++    QStringList arguments;
++    // Portable package (scripts/package-portable.ps1): a bundled Python with the sidecar
++    // installed into it; console-script launchers would hold an absolute path, so use -m.
++    const QString bundled = QDir(sidecarDir()).absoluteFilePath(QStringLiteral("python/python.exe"));
++    if (!QFileInfo::exists(program) && QFileInfo::exists(bundled)) {
++        program = bundled;
++        arguments = {QStringLiteral("-X"), QStringLiteral("utf8"), QStringLiteral("-m"),
++                     QStringLiteral("aicut_agent.service")};
++    }
+     if (!QFileInfo::exists(program)) {
+         m_lastError = tr("找不到 AI 服务程序：\n%1\n\n请在 sidecar 目录运行 uv sync。")
+                           .arg(QDir::toNativeSeparators(program));
+@@ -171,7 +183,7 @@ void AiService::launch()
+     env.insert(QStringLiteral("AICUT_PARENT_PID"), QString::number(QCoreApplication::applicationPid()));
+     m_process->setProcessEnvironment(env);
+     m_process->setWorkingDirectory(sidecarDir());
+-    m_process->start(program, QStringList());
++    m_process->start(program, arguments);
+     LOG_INFO() << "AICut AI service starting on port" << m_port;
+     m_lastError.clear();
+ 
+@@ -305,6 +317,8 @@ void AiService::installMenu()
+                 runTask(QStringLiteral("commentary_revoice"), QJsonObject(), tr("重配解说句"));
+         });
+     });
++    m_menu->addAction(tr("智能粗剪（去停顿 / 去重说 / 按文稿）…"), this, [this]() { whenReady([this]() { showRoughCutDialog(); }); });
++    m_menu->addAction(tr("模板（片头片尾 / 字幕样式 / 特效组合）…"), this, [this]() { whenReady([this]() { showTemplatesDialog(); }); });
+     m_menu->addAction(tr("一键图片成片…"), this, [this]() { whenReady([this]() { showPhotoVideoDialog(); }); });
+     m_menu->addAction(tr("图片特效…"), this, [this]() { whenReady([this]() { showPhotoEffectDialog(); }); });
+     m_menu->addAction(tr("快速导出 MP4…"), this, [this]() { whenReady([this]() { showExportDialog(); }); });
+@@ -1638,6 +1652,254 @@ void AiService::showQualityCheckDialog()
+     runTask(QStringLiteral("qc"), params, tr("成片质检"));
+ }
+ 
++void AiService::showRoughCutDialog()
++{
++    if (!MAIN.isMultitrackValid()) {
++        QMessageBox::information(&MAIN, tr("智能粗剪"), tr("时间线是空的：先把口播 / 讲解的视频放上时间线。"));
++        return;
++    }
++    QDialog dialog(&MAIN);
++    dialog.setWindowTitle(tr("智能粗剪"));
++    dialog.resize(620, 560);
++    auto *form = new QFormLayout(&dialog);
++    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
++    auto *mode = new QComboBox;
++    mode->addItem(tr("去停顿（只剪掉没声音的地方）"), QStringLiteral("silence"));
++    mode->addItem(tr("去停顿 + 去重说（同一句说了几遍只留最后一遍，去掉说了一半的）"), QStringLiteral("retakes"));
++    mode->addItem(tr("按文稿（只留文稿里的话，每句留最后一遍）"), QStringLiteral("script"));
++    form->addRow(tr("方式"), mode);
++    auto *script = new QPlainTextEdit;
++    script->setPlaceholderText(tr("粘贴文稿（按句号、问号分句）"));
++    form->addRow(tr("文稿"), script);
++    auto *minSilence = new QDoubleSpinBox;
++    minSilence->setRange(0.2, 5.0);
++    minSilence->setDecimals(1);
++    minSilence->setSingleStep(0.1);
++    minSilence->setValue(0.6);
++    minSilence->setSuffix(tr(" 秒"));
++    form->addRow(tr("停顿超过"), minSilence);
++    auto *threshold = new QSpinBox;
++    threshold->setRange(-60, -15);
++    threshold->setValue(-35);
++    threshold->setSuffix(QStringLiteral(" dB"));
++    threshold->setToolTip(tr("低于这个音量算没声音；环境噪声大就调高（如 -30）"));
++    form->addRow(tr("静音阈值"), threshold);
++    auto *pad = new QDoubleSpinBox;
++    pad->setRange(0.0, 0.5);
++    pad->setDecimals(2);
++    pad->setSingleStep(0.02);
++    pad->setValue(0.12);
++    pad->setSuffix(tr(" 秒"));
++    pad->setToolTip(tr("说话前后留一点空，避免切到字头字尾"));
++    form->addRow(tr("前后留白"), pad);
++    auto *fillers = new QCheckBox(tr("去掉“嗯”“呃”等口头禅（需要本地 Whisper）"));
++    fillers->setChecked(true);
++    form->addRow(QString(), fillers);
++
++    // Tracks with the voice: a music track would hide the pauses.
++    auto *model = MAIN.timelineDock()->model();
++    auto *tracksBox = new QWidget;
++    auto *tracksLayout = new QVBoxLayout(tracksBox);
++    tracksLayout->setContentsMargins(0, 0, 0, 0);
++    QList<QPair<int, QCheckBox *>> trackChecks;
++    for (int i = 0; i < model->rowCount(); ++i) {
++        const QModelIndex idx = model->index(i);
++        const QString name = model->data(idx, MultitrackModel::NameRole).toString();
++        auto *c = new QCheckBox(name);
++        const QString lower = name.toLower();
++        c->setChecked(!(lower.contains(QLatin1String("bgm")) || name.contains(QStringLiteral("配乐"))
++                        || name.contains(QStringLiteral("音乐")) || lower.contains(QLatin1String("music"))));
++        tracksLayout->addWidget(c);
++        trackChecks.append({i, c});
++    }
++    form->addRow(tr("有人声的轨道"), tracksBox);
++    auto *dry = new QCheckBox(tr("只预览：把要剪掉的部分用红色标记标在时间线上，不真的剪"));
++    form->addRow(QString(), dry);
++    auto *note = new QLabel(tr("所有轨道一起剪，后面的内容自动前移，Ctrl+Z 一步撤销。已有的字幕不会跟着移动，建议剪完再加字幕。"));
++    note->setWordWrap(true);
++    form->addRow(note);
++    auto updateMode = [mode, script, fillers]() {
++        script->setEnabled(mode->currentData().toString() == QLatin1String("script"));
++        Q_UNUSED(fillers)
++    };
++    connect(mode, &QComboBox::currentIndexChanged, &dialog, updateMode);
++    updateMode();
++    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
++    buttons->button(QDialogButtonBox::Ok)->setText(tr("开始"));
++    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&]() {
++        if (mode->currentData().toString() == QLatin1String("script") && script->toPlainText().trimmed().isEmpty())
++            QMessageBox::information(&dialog, tr("智能粗剪"), tr("请粘贴文稿。"));
++        else
++            dialog.accept();
++    });
++    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
++    form->addRow(buttons);
++    if (dialog.exec() != QDialog::Accepted)
++        return;
++    QJsonArray speech;
++    for (const auto &tc : trackChecks)
++        if (tc.second->isChecked())
++            speech.append(tc.first);
++    QJsonObject params{{"mode", mode->currentData().toString()},
++                       {"script", script->toPlainText()},
++                       {"min_silence", minSilence->value()},
++                       {"threshold_db", threshold->value()},
++                       {"pad", pad->value()},
++                       {"fillers", fillers->isChecked()},
++                       {"dry_run", dry->isChecked()}};
++    if (!speech.isEmpty() && speech.size() < trackChecks.size())
++        params.insert("speech_tracks", speech);
++    runTask(QStringLiteral("rough_cut"), params, tr("智能粗剪"));
++}
++
++void AiService::showTemplatesDialog()
++{
++    request("GET", QStringLiteral("/templates"), QJsonObject(), [this](const QJsonObject &r, const QString &err) {
++        if (!err.isEmpty()) {
++            QMessageBox::warning(&MAIN, tr("模板"), err);
++            return;
++        }
++        auto *dialog = new QDialog(&MAIN);
++        dialog->setAttribute(Qt::WA_DeleteOnClose);
++        dialog->setWindowTitle(tr("模板"));
++        dialog->resize(560, 520);
++        auto *layout = new QVBoxLayout(dialog);
++        auto *hint = new QLabel(tr("特效组合：先在时间线上选中片段再套用。片头 / 片尾：加在开头 / 结尾。字幕样式：改最后一条字幕轨的样式。"));
++        hint->setWordWrap(true);
++        layout->addWidget(hint);
++        auto *list = new QListWidget;
++        layout->addWidget(list, 1);
++        auto *info = new QLabel;
++        info->setWordWrap(true);
++        layout->addWidget(info);
++        auto *row = new QHBoxLayout;
++        auto *apply = new QPushButton(tr("套用"));
++        auto *saveClip = new QPushButton(tr("把选中片段的效果存成模板…"));
++        auto *remove = new QPushButton(tr("删除"));
++        auto *close = new QPushButton(tr("关闭"));
++        row->addWidget(apply);
++        row->addWidget(saveClip);
++        row->addStretch(1);
++        row->addWidget(remove);
++        row->addWidget(close);
++        layout->addLayout(row);
++
++        const QHash<QString, QString> kindNames{{"effects", tr("特效组合")}, {"title", tr("片头 / 片尾")},
++                                                {"subtitle_style", tr("字幕样式")}};
++        auto fill = [list, kindNames](const QJsonArray &items) {
++            list->clear();
++            QString last;
++            for (const auto &v : items) {
++                const QJsonObject t = v.toObject();
++                const QString kind = t.value(QLatin1String("kind")).toString();
++                if (kind != last) {
++                    auto *header = new QListWidgetItem(kindNames.value(kind, kind));
++                    QFont bold = header->font();
++                    bold.setBold(true);
++                    header->setFont(bold);
++                    header->setFlags(Qt::NoItemFlags);
++                    list->addItem(header);
++                    last = kind;
++                }
++                auto *item = new QListWidgetItem(QStringLiteral("    %1%2").arg(t.value(QLatin1String("name")).toString(),
++                                                                         t.value(QLatin1String("builtin")).toBool()
++                                                                             ? tr("（内置）") : QString()));
++                item->setData(Qt::UserRole, t);
++                list->addItem(item);
++            }
++        };
++        fill(r.value(QLatin1String("templates")).toArray());
++        auto reload = [this, fill]() {
++            request("GET", QStringLiteral("/templates"), QJsonObject(), [fill](const QJsonObject &r2, const QString &e2) {
++                if (e2.isEmpty())
++                    fill(r2.value(QLatin1String("templates")).toArray());
++            });
++        };
++        auto current = [list]() {
++            return list->currentItem() ? list->currentItem()->data(Qt::UserRole).toJsonObject() : QJsonObject();
++        };
++        auto selectedUuids = []() {
++            QJsonArray uuids;
++            for (const auto &pt : MAIN.timelineDock()->selection()) {
++                const QUuid u = MAIN.timelineClipUuid(pt.y(), pt.x());
++                if (!u.isNull())
++                    uuids.append(u.toString(QUuid::WithoutBraces));
++            }
++            return uuids;
++        };
++        connect(list, &QListWidget::currentItemChanged, dialog, [info, current, remove]() {
++            const QJsonObject t = current();
++            info->setText(t.value(QLatin1String("description")).toString());
++            remove->setEnabled(!t.isEmpty() && !t.value(QLatin1String("builtin")).toBool());
++        });
++        remove->setEnabled(false);
++        connect(close, &QPushButton::clicked, dialog, &QDialog::close);
++        connect(apply, &QPushButton::clicked, dialog, [this, dialog, current, selectedUuids]() {
++            const QJsonObject t = current();
++            if (t.isEmpty())
++                return;
++            QJsonObject body{{"name", t.value(QLatin1String("name"))}};
++            const QString kind = t.value(QLatin1String("kind")).toString();
++            if (kind == QLatin1String("effects")) {
++                const QJsonArray uuids = selectedUuids();
++                if (uuids.isEmpty()) {
++                    QMessageBox::information(dialog, tr("模板"), tr("先在时间线上选中要套用的片段（可以按住 Ctrl 多选）。"));
++                    return;
++                }
++                body.insert("uuids", uuids);
++            } else if (kind == QLatin1String("title")
++                       && t.value(QLatin1String("data")).toObject().value(QLatin1String("text")).toString().contains(
++                           QLatin1String("{title}"))) {
++                bool ok = false;
++                const QString title = QInputDialog::getText(dialog, tr("模板"), tr("标题文字："), QLineEdit::Normal,
++                                                            QString(), &ok);
++                if (!ok)
++                    return;
++                body.insert("title", title);
++            }
++            request("POST", QStringLiteral("/templates/apply"), body, [dialog](const QJsonObject &, const QString &e) {
++                if (!e.isEmpty())
++                    QMessageBox::warning(dialog, tr("模板"), e);
++                else
++                    MAIN.showStatusMessage(tr("已套用模板（可撤销）"));
++            }, 60000);
++        });
++        connect(saveClip, &QPushButton::clicked, dialog, [this, dialog, selectedUuids, reload]() {
++            const QJsonArray uuids = selectedUuids();
++            if (uuids.size() != 1) {
++                QMessageBox::information(dialog, tr("模板"), tr("先在时间线上选中一个调好效果的片段。"));
++                return;
++            }
++            bool ok = false;
++            const QString name = QInputDialog::getText(dialog, tr("保存模板"), tr("模板名称："), QLineEdit::Normal,
++                                                       QString(), &ok).trimmed();
++            if (!ok || name.isEmpty())
++                return;
++            request("POST", QStringLiteral("/templates/save_from_clip"), QJsonObject{{"name", name}, {"uuid", uuids.first()}},
++                    [dialog, reload](const QJsonObject &, const QString &e) {
++                        if (!e.isEmpty())
++                            QMessageBox::warning(dialog, tr("模板"), e);
++                        else
++                            reload();
++                    });
++        });
++        connect(remove, &QPushButton::clicked, dialog, [this, dialog, current, reload]() {
++            const QJsonObject t = current();
++            if (t.isEmpty() || QMessageBox::question(dialog, tr("模板"), tr("删除模板“%1”？").arg(t.value(QLatin1String("name")).toString()))
++                                   != QMessageBox::Yes)
++                return;
++            request("POST", QStringLiteral("/templates/delete"), QJsonObject{{"name", t.value(QLatin1String("name"))}},
++                    [dialog, reload](const QJsonObject &, const QString &e) {
++                        if (!e.isEmpty())
++                            QMessageBox::warning(dialog, tr("模板"), e);
++                        else
++                            reload();
++                    });
++        });
++        dialog->show();
++    });
++}
++
+ void AiService::showExportDialog()
+ {
+     if (!MAIN.isMultitrackValid()) {
+diff --git a/src/remote/aiservice.h b/src/remote/aiservice.h
+index f87bee5..52b548a 100644
+--- a/src/remote/aiservice.h
++++ b/src/remote/aiservice.h
+@@ -79,6 +79,8 @@ private:
+     void showPhotoVideoDialog();
+     void showPhotoEffectDialog();
+     void showQualityCheckDialog();
++    void showRoughCutDialog();
++    void showTemplatesDialog();
+     /// Runs a sidecar task without the progress dialog; \a done gets the task's final state.
+     void runQuietTask(const QString &name, const QJsonObject &params,
+                       std::function<void(const QJsonObject &task)> done);
+diff --git a/src/remote/remoteapi.cpp b/src/remote/remoteapi.cpp
+index 1ad7531..305c1bb 100644
+--- a/src/remote/remoteapi.cpp
++++ b/src/remote/remoteapi.cpp
+@@ -55,6 +55,7 @@
+ #include <QUndoStack>
+ #include <QUuid>
+ 
++#include <algorithm>
+ #include <cmath>
+ #include <functional>
+ #include <memory>
+@@ -611,6 +612,11 @@ void RemoteApi::registerMethods()
+         "Remove a clip. ripple=true closes the gap, false leaves a blank. {uuid | track+clip, "
+         "ripple?=true}",
+         bind(&RemoteApi::timelineRemove));
++    add("timeline.remove_ranges",
++        "Cut time ranges out of the timeline and close the gaps (all tracks, or {tracks: [..]}), "
++        "markers move with it, ONE undo step. {ranges: [{start, end}] (frames, strings or *_sec), "
++        "tracks?, label?} -> {removed, duration}",
++        bind(&RemoteApi::timelineRemoveRanges));
+     add("timeline.fade", "Set fade in/out durations. {uuid | track+clip, in?, out?}",
+         bind(&RemoteApi::timelineFade));
+     add("timeline.select", "Select clips in the UI. {clips: [{track, clip} | {uuid}]}",
+@@ -1167,6 +1173,123 @@ QJsonValue RemoteApi::timelineRemove(const QJsonObject &p)
+     return QJsonObject{{"removed", removed}, {"ripple", ripple}};
+ }
+ 
++namespace {
++
++/// Cuts time ranges out of several tracks at once (all of them by default) and closes the
++/// gaps, like a ripple-all-tracks delete; markers after a cut move left. One undo step.
++class RemoveRangesCommand : public QUndoCommand
++{
++public:
++    RemoveRangesCommand(MultitrackModel &model, MarkersModel &markers, QList<int> tracks,
++                        QList<QPair<int, int>> ranges, const QString &text)
++        : m_model(model)
++        , m_markers(markers)
++        , m_tracks(std::move(tracks))
++        , m_ranges(std::move(ranges))
++        , m_undoHelper(model)
++    {
++        // last to first, so earlier cuts do not move later ones
++        std::sort(m_ranges.begin(), m_ranges.end(), [](auto a, auto b) { return a.first > b.first; });
++        setText(text);
++        m_undoHelper.setText(text);
++    }
++    void redo() override
++    {
++        m_undoHelper.setHints(UndoHelper::RestoreTracks);
++        m_undoHelper.recordBeforeState(QSet<int>(m_tracks.cbegin(), m_tracks.cend()));
++        for (const auto &r : std::as_const(m_ranges))
++            m_model.removeTimeRange(m_tracks, r.first, r.second - r.first);
++        m_undoHelper.recordAfterState();
++
++        m_before = m_markers.getMarkers();
++        QList<Markers::Marker> after;
++        bool changed = false;
++        for (auto m : std::as_const(m_before)) {
++            bool inside = false;
++            int shift = 0;
++            for (const auto &r : std::as_const(m_ranges)) {
++                if (m.start >= r.first && m.start < r.second)
++                    inside = true;
++                else if (m.start >= r.second)
++                    shift += r.second - r.first;
++            }
++            if (inside) {
++                changed = true;
++                continue;
++            }
++            if (shift) {
++                m.start -= shift;
++                m.end -= shift;
++                changed = true;
++            }
++            after.append(m);
++        }
++        if (changed)
++            m_markers.doReplace(after);
++        else
++            m_before.clear();
++    }
++    void undo() override
++    {
++        m_undoHelper.undoChanges();
++        if (!m_before.isEmpty())
++            m_markers.doReplace(m_before);
++    }
++
++private:
++    MultitrackModel &m_model;
++    MarkersModel &m_markers;
++    QList<int> m_tracks;
++    QList<QPair<int, int>> m_ranges;
++    UndoHelper m_undoHelper;
++    QList<Markers::Marker> m_before;
++};
++
++} // namespace
++
++QJsonValue RemoteApi::timelineRemoveRanges(const QJsonObject &p)
++{
++    if (!MAIN.isMultitrackValid() || trackCount() == 0)
++        fail(QStringLiteral("the timeline is empty"));
++    QList<int> tracks;
++    if (p.value(QLatin1String("tracks")).isArray()) {
++        for (const auto &v : p.value(QLatin1String("tracks")).toArray()) {
++            checkTrack(v.toInt(-1));
++            tracks << v.toInt();
++        }
++    } else {
++        for (int t = 0; t < trackCount(); ++t)
++            tracks << t;
++    }
++    const int length = model().tractor()->get_playtime();
++    QList<QPair<int, int>> ranges;
++    for (const auto &v : p.value(QLatin1String("ranges")).toArray()) {
++        const QJsonObject o = v.toObject();
++        int a = 0, b = 0;
++        if (!readTime(o, QStringLiteral("start"), a) || !readTime(o, QStringLiteral("end"), b))
++            badParam(QStringLiteral("every range needs start and end (frames, strings or *_sec)"));
++        a = qBound(0, a, length);
++        b = qBound(0, b, length);
++        if (b > a)
++            ranges.append({a, b});
++    }
++    if (ranges.isEmpty())
++        badParam(QStringLiteral("'ranges' is empty"));
++    std::sort(ranges.begin(), ranges.end());
++    for (int i = 1; i < ranges.size(); ++i)
++        if (ranges[i].first < ranges[i - 1].second)
++            badParam(QStringLiteral("ranges must not overlap"));
++    int removed = 0;
++    for (const auto &r : ranges)
++        removed += r.second - r.first;
++    dock().setSelection();
++    ConsumerPause pause; // splits create many producers at once (see ConsumerPause)
++    MAIN.undoStack()->push(new RemoveRangesCommand(model(), *dock().markersModel(), tracks, ranges,
++                                                   p.value(QLatin1String("label")).toString(QObject::tr("Remove ranges"))));
++    return QJsonObject{{"removed", timeJson(removed)}, {"ranges", int(ranges.size())},
++                       {"duration", timeJson(model().tractor()->get_playtime())}};
++}
++
+ QJsonValue RemoteApi::timelineFade(const QJsonObject &p)
+ {
+     int track = -1, clip = -1;
+@@ -1288,6 +1411,8 @@ QJsonValue RemoteApi::editUndo(const QJsonObject &p)
+     const int steps = qMax(1, p.value(QLatin1String("steps")).toInt(1));
+     auto *stack = MAIN.undoStack();
+     int done = 0;
++    // Undoing a whole-track restore (rough cut, batches) rebuilds many producers at once.
++    ConsumerPause pause;
+     for (; done < steps && stack->canUndo(); ++done)
+         stack->undo();
+     return QJsonObject{{"undone", done}, {"index", stack->index()}};
+@@ -1298,6 +1423,7 @@ QJsonValue RemoteApi::editRedo(const QJsonObject &p)
+     const int steps = qMax(1, p.value(QLatin1String("steps")).toInt(1));
+     auto *stack = MAIN.undoStack();
+     int done = 0;
++    ConsumerPause pause;
+     for (; done < steps && stack->canRedo(); ++done)
+         stack->redo();
+     return QJsonObject{{"redone", done}, {"index", stack->index()}};
+diff --git a/src/remote/remoteapi.h b/src/remote/remoteapi.h
+index dc910fd..fc2951d 100644
+--- a/src/remote/remoteapi.h
++++ b/src/remote/remoteapi.h
+@@ -83,6 +83,7 @@ private:
+     QJsonValue timelineTrim(const QJsonObject &p);
+     QJsonValue timelineMove(const QJsonObject &p);
+     QJsonValue timelineRemove(const QJsonObject &p);
++    QJsonValue timelineRemoveRanges(const QJsonObject &p);
+     QJsonValue timelineFade(const QJsonObject &p);
+     QJsonValue timelineSelect(const QJsonObject &p);
+     QJsonValue timelinePlaceClips(const QJsonObject &p);
+diff --git a/translations/shotcut_zh-Hans.ts b/translations/shotcut_zh-Hans.ts
+index e34445e..86d688b 100644
+--- a/translations/shotcut_zh-Hans.ts
++++ b/translations/shotcut_zh-Hans.ts
+@@ -10001,12 +10001,12 @@ If yes, choose a format below and then click OK to choose a file name. After cho
+     <message>
+         <location filename="../src/qml/filters/size_position/SizePositionUI.qml" line="377"/>
+         <source>Slow Zoom In</source>
+-        <translation>逐渐缩小</translation>
++        <translation>缓慢放大</translation>
+     </message>
+     <message>
+         <location filename="../src/qml/filters/size_position/SizePositionUI.qml" line="379"/>
+         <source>Slow Zoom Out</source>
+-        <translation>逐渐缩小</translation>
++        <translation>缓慢缩小</translation>
+     </message>
+     <message>
+         <location filename="../src/qml/filters/size_position/SizePositionUI.qml" line="381"/>
+@@ -10056,7 +10056,7 @@ If yes, choose a format below and then click OK to choose a file name. After cho
+     <message>
+         <location filename="../src/qml/filters/size_position/SizePositionUI.qml" line="394"/>
+         <source>Slow Zoom In, Move Up Left</source>
+-        <translation>緩慢放大，往左上移動</translation>
++        <translation>慢速放大，向左上移动</translation>
+     </message>
+     <message>
+         <location filename="../src/qml/filters/size_position/SizePositionUI.qml" line="396"/>
+@@ -14980,7 +14980,7 @@ IRE：%2</translation>
+     <message>
+         <location filename="../src/qml/filters/trails/meta.qml" line="6"/>
+         <source>Trails</source>
+-        <translation>落后</translation>
++        <translation>拖影</translation>
+     </message>
+     <message>
+         <location filename="../src/qml/filters/trails/meta.qml" line="7"/>
+@@ -17807,13 +17807,13 @@ Used to correct for excessive amplitude caused by the extra dynamic range.</sour
+         <location filename="../src/qml/filters/dynamictext/ui.qml" line="101"/>
+         <location filename="../src/qml/filters/richtext/ui.qml" line="242"/>
+         <source>Slow Zoom In</source>
+-        <translation>逐渐放大</translation>
++        <translation>缓慢放大</translation>
+     </message>
+     <message>
+         <location filename="../src/qml/filters/dynamictext/ui.qml" line="103"/>
+         <location filename="../src/qml/filters/richtext/ui.qml" line="244"/>
+         <source>Slow Zoom Out</source>
+-        <translation>逐渐缩小</translation>
++        <translation>缓慢缩小</translation>
+     </message>
+     <message>
+         <location filename="../src/qml/filters/dynamictext/ui.qml" line="105"/>
+@@ -17863,7 +17863,7 @@ Used to correct for excessive amplitude caused by the extra dynamic range.</sour
+     <message>
+         <location filename="../src/qml/filters/dynamictext/ui.qml" line="118"/>
+         <source>Slow Zoom In, Move Up Left</source>
+-        <translation>緩慢放大，往左上移動</translation>
++        <translation>慢速放大，向左上移动</translation>
+     </message>
+     <message>
+         <location filename="../src/qml/filters/dynamictext/ui.qml" line="120"/>
+diff --git a/translations/shotcut_zh_CN.ts b/translations/shotcut_zh_CN.ts
+index c9ecc2a..c8bbf95 100644
+--- a/translations/shotcut_zh_CN.ts
++++ b/translations/shotcut_zh_CN.ts
+@@ -4777,7 +4777,7 @@ the list. This does not stop a currently running job. Right-
+     <message>
+         <location filename="../src/widgets/lumamixtransition.ui" line="95"/>
+         <source>Dissolve</source>
+-        <translation>解散</translation>
++        <translation>溶解</translation>
+     </message>
+     <message>
+         <location filename="../src/widgets/lumamixtransition.ui" line="100"/>
+@@ -9999,12 +9999,12 @@ If yes, choose a format below and then click OK to choose a file name. After cho
+     <message>
+         <location filename="../src/qml/filters/size_position/SizePositionUI.qml" line="377"/>
+         <source>Slow Zoom In</source>
+-        <translation>逐渐缩小</translation>
++        <translation>缓慢放大</translation>
+     </message>
+     <message>
+         <location filename="../src/qml/filters/size_position/SizePositionUI.qml" line="379"/>
+         <source>Slow Zoom Out</source>
+-        <translation>逐渐缩小</translation>
++        <translation>缓慢缩小</translation>
+     </message>
+     <message>
+         <location filename="../src/qml/filters/size_position/SizePositionUI.qml" line="381"/>
+@@ -10350,7 +10350,7 @@ If the duration is 0, no transition will be created.</source>
+     <message>
+         <location filename="../src/widgets/slideshowgeneratorwidget.cpp" line="137"/>
+         <source>Dissolve</source>
+-        <translation>解散</translation>
++        <translation>溶解</translation>
+     </message>
+     <message>
+         <location filename="../src/widgets/slideshowgeneratorwidget.cpp" line="138"/>
+@@ -14978,7 +14978,7 @@ IRE: %2</translation>
+     <message>
+         <location filename="../src/qml/filters/trails/meta.qml" line="6"/>
+         <source>Trails</source>
+-        <translation>落后</translation>
++        <translation>拖影</translation>
+     </message>
+     <message>
+         <location filename="../src/qml/filters/trails/meta.qml" line="7"/>
+@@ -17803,13 +17803,13 @@ Used to correct for excessive amplitude caused by the extra dynamic range.</sour
+         <location filename="../src/qml/filters/dynamictext/ui.qml" line="101"/>
+         <location filename="../src/qml/filters/richtext/ui.qml" line="242"/>
+         <source>Slow Zoom In</source>
+-        <translation>逐渐放大</translation>
++        <translation>缓慢放大</translation>
+     </message>
+     <message>
+         <location filename="../src/qml/filters/dynamictext/ui.qml" line="103"/>
+         <location filename="../src/qml/filters/richtext/ui.qml" line="244"/>
+         <source>Slow Zoom Out</source>
+-        <translation>逐渐缩小</translation>
++        <translation>缓慢缩小</translation>
+     </message>
+     <message>
+         <location filename="../src/qml/filters/dynamictext/ui.qml" line="105"/>
+@@ -17859,7 +17859,7 @@ Used to correct for excessive amplitude caused by the extra dynamic range.</sour
+     <message>
+         <location filename="../src/qml/filters/dynamictext/ui.qml" line="118"/>
+         <source>Slow Zoom In, Move Up Left</source>
+-        <translation>慢速放大，向上移动</translation>
++        <translation>慢速放大，向左上移动</translation>
+     </message>
+     <message>
+         <location filename="../src/qml/filters/dynamictext/ui.qml" line="120"/>
 -- 
 2.34.0.windows.1
 

@@ -178,6 +178,21 @@
     列表重写 `mimeData`，已下载的条目拖出去是文件 URL，时间线和播放列表都认。同一文件的并发下载用按路径的 asyncio 锁合并。
     `prepareTimelineFor` 原来在设置为“自动”时总是先用 `MAIN.open` 打开第一个文件让视频模式跟随它，
     这会覆盖 `project.new {profile}` 设的模式；现在记下那次设的尺寸和帧率，还一致时就不跟随
+- P2 / P3（详见 `docs/plan.md`）：
+  - `timeline.remove_ranges`：`MultitrackModel::removeTimeRange` 在每条未锁定的轨道上调用原有的 `removeRegion`
+    （会处理空白和跨片段，和“所有轨道波纹删除”同一套逻辑），从后往前剪；包在 `RemoveRangesCommand` 里，
+    `UndoHelper::RestoreTracks` 整轨快照撤销，标记点一起平移 / 删除。剪、撤销、重做都用 `ConsumerPause`
+    （之后紧接导出时出现过堆损坏崩溃）
+  - `roughcut.py`：停顿来自 ffmpeg `silencedetect`；重说 / 按文稿基于 Whisper 段落 + 逐字时间（段落起止收紧到首尾字），
+    相似度用 `difflib`，归一化去掉所有 `\W`（Whisper 会输出 `﹔` 这类全角标点）；按文稿是“每段归到覆盖最多的文稿句，
+    同一句取最后一串段落”，再去一遍“说了一半”
+  - `templates.py`：模板是 JSON；“从片段保存”用 `filter.list` 的属性，去掉 in/out、`mlt_service`、`shotcut:filter` 等
+    片段相关的键，再用 `filter.add` 原样加回
+  - AI 助手流式：`stream=true` 的 SSE 由 `StreamAccumulator` 拼回完整消息（文字增量追加，tool_calls 按 index 合并
+    参数字符串），增量作为 `delta` 事件给面板；面板先显示纯文本，`assistant` 事件到了再换成渲染后的 Markdown。
+    执行中发来的消息进 `_pending`，在下一次调用大模型前作为用户消息插入
+  - 便携版：objdump 递归解析导入表，从 `ucrt64\bin` 复制；AI 服务找不到 `.venv` 时用 `sidecar\python\python.exe -m`
+    （uv 的 console-script 启动器里写死了绝对路径，搬家会坏）
   - 成片质检：ffmpeg 一遍 `ebur128=peak=true:framelog=verbose`、`silencedetect`、`blackdetect`、`freezedetect`；
     调响度在有声轨道上加 `volume` 滤镜，增量 = `min(目标 − I, −1 − TP)`
 - 稳定性修复：

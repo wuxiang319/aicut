@@ -72,6 +72,8 @@ SCHEMA: tuple[Section, ...] = (
         Field("vision_model", "视觉模型", "", placeholder="留空 = 同对话模型",
               help="用于看截帧的多模态模型"),
         Field("timeout", "超时（秒）", 120, type="number"),
+        Field("stream", "AI 助手流式输出", True, type="bool",
+              help="回复边写边显示；接口不支持时会自动改回一次性返回"),
     )),
     Section("asr", "语音识别", help="生成字幕用。本地 Whisper 使用你已有的 Python 环境和显卡。", fields=(
         Field("engine", "默认引擎", "local", type="choice",

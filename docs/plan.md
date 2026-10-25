@@ -9,8 +9,8 @@ AICut = Shotcut fork（`third_party\shotcut`，分支 `aicut`）+ Python sidecar
 | 项 | 内容 | 验证 |
 |---|---|---|
 | M0 编译 | MSYS2 UCRT64（Qt 6.12、MLT 7.42）编译 Shotcut；`build-shotcut.ps1` / `run-shotcut.ps1` / `start-aicut.cmd` | 能打开、剪辑、导出 |
-| M1 遥控接口 | `src/remote/`：WebSocket JSON-RPC，49 个方法（工程、时间线、批量放片、滤镜、转场、标记、字幕、截帧、导出、撤销/批量） | `smoke_remote.py` 46/46 |
-| M2 MCP | `aicut-mcp.exe`，52 个工具，Kiro 已配置 | `smoke_mcp.py` |
+| M1 遥控接口 | `src/remote/`：WebSocket JSON-RPC，50 个方法（工程、时间线、批量放片、滤镜、转场、标记、字幕、截帧、导出、撤销/批量） | `smoke_remote.py` 46/46 |
+| M2 MCP | `aicut-mcp.exe`，58 个工具，Kiro 已配置 | `smoke_mcp.py` |
 | 稳定性 | 请求排队；批量操作暂停预览；**MLT 缓存 bug 补丁**（`patches\mlt-7.42-cache-item.patch`，随程序带 `libmlt-7.dll`）；客户端自动重连 | 多次解说全流程无崩溃 |
 
 ### AI 功能（AI 菜单）
@@ -79,6 +79,22 @@ AICut = Shotcut fork（`third_party\shotcut`，分支 `aicut`）+ Python sidecar
 - 验证：`smoke_stock_service.py`（面板用的接口）9/9；用 UI 自动化在真实界面上点过视频流程：中文搜索 → 预览 → 双击放上时间线 → 把已下载的拖到时间线
   都成功；单元测试 167 个
 
+### P2：编辑体验（2026-10-25 完成）
+| 项 | 内容 | 验证 |
+|---|---|---|
+| 1 智能粗剪 | AI 菜单“智能粗剪…”/ 工具 `rough_cut`：去停顿（ffmpeg silencedetect）、去重说和说了一半（Whisper 逐字时间，同一句只留最后一遍）、按文稿（每句文稿留最后一遍，文稿外的话剪掉）、去“嗯 / 呃”；可只预览（红色标记）；可选人声轨（配乐不挡停顿）。新遥控接口 `timeline.remove_ranges`：所有轨同时剪掉时间段、后面前移、标记跟着移，一步撤销；工具 `remove_ranges` | `smoke_roughcut.py` 15/15（连跑两遍）：去停顿 33.3→14.5 秒、重说和说了一半都去掉、按文稿剪掉文稿外的一句、撤销还原 |
+| 2 模板 | AI 菜单“模板…”/ 工具 `list/save/apply/delete_template`：特效组合（预设或从片段原样复制滤镜）、片头片尾（文字 + 样式 + 动画，`{title}` 占位）、字幕样式；8 个内置，用户模板存在 `%APPDATA%\aicut\templates\` | 同上脚本：套用、从片段存再套用得到同样 7 个滤镜、片头、字幕样式都通过；对话框截图确认 |
+| 3 AI 助手流式 + 中途修改 | 回复边写边显示（SSE；接口不支持时自动改回一次性）；AI 执行时可以继续发消息（按钮变“补充”），它在下一步收到 | `smoke_chat_stream.py`（真实大模型）5/5：9 段增量拼起来就是完整回复；“加标题 AAA”执行中改成“BBB”，时间线上只有 BBB |
+| 4 中文翻译 | “Slow Zoom In/Out”→缓慢放大 / 缓慢缩小，“Dissolve”→溶解，“Trails”→拖影，一处“向上移动”→向左上移动；`scripts\fix_zh_translations.py`（可重复运行），zh_CN 和 zh-Hans 都改 | 编出的 .qm 里有新词，没有旧词 |
+
+### P3：便携打包（2026-10-25 完成）
+- `scripts\package-portable.ps1 [-Zip]` → `package\AICut\`（约 530 MB）：shotcut + 用 objdump 递归找出的 223 个运行库、MLT 模块和数据、
+  frei0r、Qt 插件和 QML、melt / ffmpeg / ffprobe、带 sidecar 的 Python；`AICut.cmd` 按自身位置设好路径
+- AI 服务：没有 `.venv` 时用包里的 `sidecar\python\python.exe -m aicut_agent.service`
+- 不含本地 Whisper（GPU、几个 GB）和配置（仍在 `%APPDATA%\aicut`）
+- 验证：`scripts\check-portable.ps1` 用不含 MSYS2 / conda 的 PATH 启动：399 个模块里除 OneDrive 的外壳扩展外都来自包内或 Windows；
+  AI 服务由包里的 Python 启动；`smoke_remote.py` 46/46；导出用的是包里的 melt。没有在另一台电脑上试过
+
 ### 一键生成解说（电影 / 剧集）
 - 主流程：转写 → 场景 → 四幕大纲 → 每句解说绑定一句真实台词 → 1.22 倍配音 → 原声插句 → 分幕配乐 → 看图审查 → 可编辑工程
 - 第 1 批（1–5）：原片硬字幕检测并遮挡；首/中/尾三帧看图审查 + 说话人核对（最多 3 轮）；落后画面 3 秒以上的句子重新对齐；镜头切点防闪帧；原声插句复听并补全句子
@@ -95,22 +111,13 @@ AICut = Shotcut fork（`third_party\shotcut`，分支 `aicut`）+ Python sidecar
 | Whisper 回听常输出繁体 | 初筛误报多，靠大模型过滤，多花调用 | 加繁→简映射表 |
 | 前情承接只用切分的单个视频测过 | 真实剧集上的效果未知 | 用真实剧集测 |
 | AI 菜单里的对话框没用鼠标逐个点过 | 解说的“上一集”“排除区间”，以及图片成片、图片特效、成片质检、重配解说句只走过后台接口 | 手动点一遍 |
-| AI 助手回复不是流式 | 长回复要等 | 改 SSE |
-| 中文翻译有错 | “Slow Zoom In/Out”都译成“逐渐缩小”，“Dissolve”译成“解散”，“Trails”译成“落后” | 改 `shotcut_zh_CN.ts` |
+| 智能粗剪只在合成的口播（TTS 拼接）上测过 | 真人录音的停顿、口头禅、重说更杂 | 用真实口播测，调阈值和重说判断 |
+| 粗剪后已有字幕不跟着移动 | 先加字幕再粗剪会对不上 | 剪完再加字幕（提示里已写）；以后可把字幕一起移 |
+| 撤销大范围的时间线修改后紧接着导出，AICut 崩过两次（堆损坏 / libwinpthread） | 遥控的撤销 / 重做 / 剪时间段现在都暂停预览，之后连跑两遍 15 项没再崩；在界面上手动 Ctrl+Z 没加这个保护 | 继续观察；再崩就用 `debug-shotcut.ps1` 抓栈 |
 | 推近/平移动画不裁满画面 | 手动加在原始照片上时竖拍照片两侧留黑边（一键图片成片已预渲染铺满） | 手动用法也先铺满 |
 | “投影”只对带透明的叠加层有效 | 用在整幅照片上看不出效果 | 预设说明里已写明 |
 | AI 助手的白字气泡没在界面上截图确认 | 改动很小（HTML 颜色） | 打开面板看一眼 |
 
 ## 三、未来计划
 
-P0（AI 特效与转场）和 P1（新的一键功能）已完成，见上文。
-
-### P2：编辑体验
-1. 去静音、按文稿粗剪（设计文档 M4 里规划过，还没做）
-2. 模板系统：片头、片尾、字幕样式、特效预设保存成模板，AI 可调用
-3. AI 助手流式输出、可中途修改指令
-4. 中文翻译修正（见上表）
-
-### P3：其他
-- ~~推送到私有远程仓库~~ 已完成：https://github.ibm.com/xiangwu/aicut （私有；fork 以补丁形式保存在 `patches/`）
-- 便携打包（把 MSYS2 运行库收进 `dist`，不依赖 `C:\msys64`）
+P0、P1、P2、P3 都已完成。之后按上面的已知问题和实际使用再定。
