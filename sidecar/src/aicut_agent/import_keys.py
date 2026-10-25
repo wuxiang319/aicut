@@ -22,6 +22,7 @@ MAPPING: dict[str, tuple[str, str]] = {
     "PEXELS_API_KEY": ("stock", "pexels_key"),
     "PIXABAY_API_KEY": ("stock", "pixabay_key"),
     "FREESOUND_API_KEY": ("stock", "freesound_key"),
+    "JAMENDO_CLIENT_ID": ("stock", "jamendo_client_id"),
     "AZURE_SPEECH_KEY": ("tts", "azure_key"),
     "AZURE_SPEECH_REGION": ("tts", "azure_region"),
 }

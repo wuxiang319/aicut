@@ -10,7 +10,8 @@ rejects browser requests (Origin header) and exits when Shotcut exits.
     GET  /voices?engine=azure|edge|openai[&refresh=1]   voice dropdown items
     GET  /effects                effect presets and transition types (effects.catalog())
     GET  /stock/search?q=&kind=video|image|music|sfx[&provider&orientation&min_sec&max_sec&page&count]
-    POST /stock/download         {id, quality?=hd} -> {path, credit, cached, file}
+    POST /stock/download         {id, quality?=hd, to_timeline?, at?=end|playhead} -> {path, credit, cached, file, clip?}
+    POST /stock/preview          {id, hd?} -> {path, credit}   (在线素材 panel)
     POST /tasks                  {name, params} -> {id}
     GET  /tasks/{id}             {state, progress, message, result, error}
     POST /tasks/{id}/cancel
@@ -96,17 +97,47 @@ def create_app(token: str, cfg: Config, tasks: TaskManager) -> Starlette:
                                      count=int(q.get("count") or 12), commercial_ok=q.get("commercial_ok") == "1")
         except (stock.StockError, ValueError) as e:
             return error(str(e), 400)
+        thumbs = await stock.thumbnails(cfg, res["items"])
+        for it in res["items"]:
+            it["thumb_path"] = thumbs.get(it["id"], "")
+            it["label"] = stock.label_for(it)
+            it["downloaded"] = stock.downloaded_path(cfg, it) or ""
         return JSONResponse(res)
 
     async def stock_download(request: Request):
         from . import stock
+        from .client import ShotcutClient, ShotcutError
 
         body = await request.json()
         try:
             got = await stock.download(cfg, body.get("id", ""), body.get("quality") or "hd")
         except stock.StockError as e:
             return error(str(e), 400)
-        return JSONResponse({k: got[k] for k in ("path", "credit", "cached", "file")})
+        out = {k: got[k] for k in ("path", "credit", "cached", "file")}
+        if body.get("to_timeline"):
+            try:
+                async with ShotcutClient() as sc:
+                    out["clip"] = await stock.place(lambda m, p: sc.call(m, p), got["path"], got["item"]["kind"],
+                                                    body.get("at") or "end")
+            except ShotcutError as e:
+                return JSONResponse({**out, "error": f"已下载，但没能放上时间线：{e.message}"}, status_code=409)
+        return JSONResponse(out)
+
+    async def stock_preview(request: Request):
+        """{id, hd?} -> {path}: a low-res preview, or the HD file when hd (used when the timeline is
+        empty, because the first opened file sets the video mode)."""
+        from . import stock
+
+        body = await request.json()
+        try:
+            item = await stock.get_item(cfg, body.get("id", ""))
+            if body.get("hd") and item["kind"] in ("video", "image"):
+                path = (await stock.download(cfg, item["id"], "hd", item=item))["path"]
+            else:
+                path = str(await stock.preview_file(cfg, item))
+        except stock.StockError as e:
+            return error(str(e), 400)
+        return JSONResponse({"path": path, "credit": stock.credit(item)})
 
     async def start_task(request: Request):
         body = await request.json()
@@ -183,6 +214,7 @@ def create_app(token: str, cfg: Config, tasks: TaskManager) -> Starlette:
         Route("/effects", guarded(effect_catalog)),
         Route("/stock/search", guarded(stock_search)),
         Route("/stock/download", guarded(stock_download), methods=["POST"]),
+        Route("/stock/preview", guarded(stock_preview), methods=["POST"]),
         Route("/tasks", guarded(start_task), methods=["POST"]),
         Route("/tasks/{id}", guarded(get_task)),
         Route("/tasks/{id}/cancel", guarded(cancel_task), methods=["POST"]),

@@ -53,7 +53,7 @@ def test_freesound_adapter_license_and_label():
     it = stock._freesound(FREESOUND, "music")
     assert it["id"] == "freesound-music-607272" and it["files"][0]["url"].endswith("-hq.mp3")
     assert "BY-NC" in it["license"] and "不可商用" in it["license"]
-    assert stock.label_for(it) == "0:42  BY-NC  Piano beat cinematic"
+    assert stock.label_for(it) == "0:42  BY-NC  Piano beat cinema…  FS"
     assert stock._cc_name("http://creativecommons.org/publicdomain/zero/1.0/").startswith("CC0")
     assert stock._cc_name("https://creativecommons.org/licenses/by/4.0/") == "CC BY 4.0（需署名）"
 
@@ -104,3 +104,58 @@ def test_parse_env_and_import(tmp_path):
     assert any("PIXABAY" in s for s in skipped) and len(copied) == 2
     import_keys.import_keys(cfg, env, overwrite=True)
     assert cfg.get("stock", "pixabay_key") == "q v"
+
+
+JAMENDO = {"id": "2090758", "name": "Calm Piano", "duration": 442, "artist_id": "498010", "artist_name": "Bulbasound",
+           "license_ccurl": "http://creativecommons.org/licenses/by-nc-nd/3.0/",
+           "album_image": "https://usercontent.jamendo.com?type=album&id=539025&width=300",
+           "audio": "https://prod-1.storage.jamendo.com/?trackid=2090758&format=mp32",
+           "audiodownload": "https://prod-1.storage.jamendo.com/download/track/2090758/mp32/",
+           "audiodownload_allowed": True, "shareurl": "https://www.jamendo.com/track/2090758",
+           "musicinfo": {"vocalinstrumental": "instrumental",
+                         "tags": {"genres": ["ambient"], "instruments": ["piano"], "vartags": ["calm"]}}}
+
+
+def test_jamendo_adapter():
+    it = stock._jamendo(JAMENDO)
+    assert it["id"] == "jamendo-music-2090758" and it["duration"] == 442
+    assert it["files"][0]["url"].endswith("/mp32/") and it["preview"].startswith("https://prod-1")
+    assert set(it["tags"]) == {"ambient", "piano", "calm", "instrumental"}
+    assert "BY-NC-ND" in it["license"] and stock._ext(it["files"][0]["url"], "music") == ".mp3"
+    assert stock.label_for(it).endswith("JM")
+    no_dl = stock._jamendo({**JAMENDO, "audiodownload_allowed": False})
+    assert no_dl["files"][0]["url"] == JAMENDO["audio"]  # falls back to the stream
+
+
+def test_concurrent_fetch_downloads_once(tmp_path, monkeypatch):
+    import asyncio
+
+    calls = []
+
+    async def fake_now(url, dst, timeout):
+        calls.append(url)
+        await asyncio.sleep(0.05)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes(b"x" * 100)
+        return dst
+
+    monkeypatch.setattr(stock, "_fetch_now", fake_now)
+    dst = tmp_path / "video" / "a.mp4"
+
+    async def both():
+        return await asyncio.gather(stock._fetch("u", dst), stock._fetch("u", dst))
+
+    assert asyncio.run(both()) == [dst, dst] and calls == ["u"]
+
+
+def test_english_query_passthrough_and_fallback(tmp_path, monkeypatch):
+    import asyncio
+
+    from aicut_agent.config import Config
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    cfg = Config(tmp_path / "config.toml")
+    cfg.update({"tools": {"work_dir": str(tmp_path / "work")}, "llm": {"base_url": "http://127.0.0.1:9", "api_key": "x"}})
+    assert asyncio.run(stock.english_query(cfg, "city night", "video")) == "city night"
+    # the LLM is unreachable: search the original words
+    assert asyncio.run(stock.english_query(cfg, "海边日落", "video")) == "海边日落"

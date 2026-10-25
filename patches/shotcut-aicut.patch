@@ -1,8 +1,8 @@
 From cf4586a3ddb0cfeb3747d271322851074d6d1bd6 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 17:45:47 +0800
-Subject: [PATCH 1/9] AICut: remote control API, AI service integration and AI
- menu
+Subject: [PATCH 01/10] AICut: remote control API, AI service integration and
+ AI menu
 
 - src/remote/: JSON-RPC over WebSocket (127.0.0.1 + token) exposing timeline, subtitles, export, preview and undo through the existing QUndoCommand layer
 
@@ -2897,7 +2897,7 @@ index 0000000..2f46ea7
 From b5ff8f591f2df81fa27b1df235c9654e3603a9fe Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 18:02:32 +0800
-Subject: [PATCH 2/9] AICut: AI assistant chat panel, voice/style dropdowns
+Subject: [PATCH 02/10] AICut: AI assistant chat panel, voice/style dropdowns
 
 - AiChatDock: chat with the configured LLM, which edits the timeline via the sidecar agent; confirmation dialogs for destructive operations; inline snapshots
 
@@ -3458,7 +3458,7 @@ index bf00eba..283be88 100644
 From 1de84e96b3ac0391e682582c9a1081eb2dcdd1a0 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 20:09:03 +0800
-Subject: [PATCH 3/9] AICut: one-click commentary dialog, bulk timeline API,
+Subject: [PATCH 03/10] AICut: one-click commentary dialog, bulk timeline API,
  safe remote request queue
 
 - AI menu: one-click film/TV commentary dialog (BGM files or library, opening/ending tone)
@@ -4130,7 +4130,7 @@ index 2f46ea7..d996f53 100644
 From 1a1fd6333e7847cc7365ea956bf0ead82df631c0 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 21:56:41 +0800
-Subject: [PATCH 4/9] AICut: track/clip filter API, hard-subtitle option, fix
+Subject: [PATCH 04/10] AICut: track/clip filter API, hard-subtitle option, fix
  bulk-edit crash
 
 - timeline.add_filter / remove_filter (track or clip), track filters in timeline.state
@@ -4395,9 +4395,9 @@ index 3a7f4d3..693b4af 100644
 From b0f2d4a369073b034f499838b6dfa6168479de25 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 00:11:48 +0800
-Subject: [PATCH 5/9] remote: markers.list/add/remove; pause consumer and raise
- cache for filter edits; commentary dialog: previous episode and excluded
- ranges
+Subject: [PATCH 05/10] remote: markers.list/add/remove; pause consumer and
+ raise cache for filter edits; commentary dialog: previous episode and
+ excluded ranges
 
 ---
  src/remote/aiservice.cpp |  38 +++++++++++++-
@@ -4622,8 +4622,8 @@ index 693b4af..71ef51c 100644
 From 0cb3ca4770eadd9d17719901c2f61778e38f9144 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 00:35:00 +0800
-Subject: [PATCH 6/9] commentary dialog: name the cover filter as shown in the
- Chinese UI
+Subject: [PATCH 06/10] commentary dialog: name the cover filter as shown in
+ the Chinese UI
 
 ---
  src/remote/aiservice.cpp | 2 +-
@@ -4649,7 +4649,7 @@ index 5c30b16..f47b885 100644
 From 51a827010f6aa53f611c2f3c12dbd0131ebf28ad Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 08:50:17 +0800
-Subject: [PATCH 7/9] remote: undoable filter.* API, timeline transitions,
+Subject: [PATCH 07/10] remote: undoable filter.* API, timeline transitions,
  JPG/black-background snapshots; chat panel: white text in user bubbles
 
 ---
@@ -5479,7 +5479,7 @@ index 71ef51c..16bd312 100644
 From 77b131aa6b504de32c82c02d3b094d96652e8714 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 10:18:06 +0800
-Subject: [PATCH 8/9] AICut P1: photo video, photo effect, quality check,
+Subject: [PATCH 08/10] AICut P1: photo video, photo effect, quality check,
  re-voice dialogs; project.new profile; subtitles.set_item/replace_range;
  flush subtitle edits before save; project.open refuses unsaved changes
 
@@ -6398,7 +6398,7 @@ index 16bd312..dc910fd 100644
 From 1501178a7bc19f36482c84e014236cdd7476cdd9 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 11:10:18 +0800
-Subject: [PATCH 9/9] remote: project.new profile survives the first clip;
+Subject: [PATCH 09/10] remote: project.new profile survives the first clip;
  project.open only guards project loads; chat labels for stock tools
 
 ---
@@ -6516,6 +6516,625 @@ index 25e277e..1ad7531 100644
      } else if (!profile.isUndefined() && !profile.isNull()) {
          badParam(QStringLiteral("'profile' must be an MLT profile name or {width, height, fps}"));
      }
+-- 
+2.34.0.windows.1
+
+
+From 8d7f931e521400ba6bdbdb20259da8892e07fded Mon Sep 17 00:00:00 2001
+From: XIANG WU <xiangwu@cn.ibm.com>
+Date: Sun, 25 Oct 2026 11:57:52 +0800
+Subject: [PATCH 10/10] =?UTF-8?q?AI=20>=20=E5=9C=A8=E7=BA=BF=E7=B4=A0?=
+ =?UTF-8?q?=E6=9D=90=20panel:=20search,=20preview=20in=20the=20Source=20pl?=
+ =?UTF-8?q?ayer,=20add=20to=20timeline,=20drag=20downloaded=20stock=20medi?=
+ =?UTF-8?q?a?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ src/CMakeLists.txt       |   1 +
+ src/remote/aiservice.cpp |  13 ++
+ src/remote/aiservice.h   |   2 +
+ src/remote/stockdock.cpp | 440 +++++++++++++++++++++++++++++++++++++++
+ src/remote/stockdock.h   |  79 +++++++
+ 5 files changed, 535 insertions(+)
+ create mode 100644 src/remote/stockdock.cpp
+ create mode 100644 src/remote/stockdock.h
+
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 02a502c..9692f5a 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -327,6 +327,7 @@ target_sources(shotcut PRIVATE
+   remote/remoteserver.cpp remote/remoteserver.h
+   remote/aiservice.cpp remote/aiservice.h
+   remote/aichatdock.cpp remote/aichatdock.h
++  remote/stockdock.cpp remote/stockdock.h
+ )
+ 
+ file(GLOB_RECURSE QML_SRC "qml/*")
+diff --git a/src/remote/aiservice.cpp b/src/remote/aiservice.cpp
+index 962aebf..5b924f8 100644
+--- a/src/remote/aiservice.cpp
++++ b/src/remote/aiservice.cpp
+@@ -19,6 +19,7 @@
+ 
+ #include "Logger.h"
+ #include "aichatdock.h"
++#include "stockdock.h"
+ #include "docks/timelinedock.h"
+ #include "mainwindow.h"
+ #include "mltcontroller.h"
+@@ -278,6 +279,18 @@ void AiService::installMenu()
+         }
+     });
+     m_menu->addAction(chatAction);
++
++    m_stockDock = new StockDock(this, &MAIN);
++    MAIN.addDockWidget(Qt::RightDockWidgetArea, m_stockDock);
++    MAIN.tabifyDockWidget(m_chatDock, m_stockDock);
++    m_stockDock->hide();
++    auto *stockAction = m_stockDock->toggleViewAction();
++    stockAction->setText(tr("在线素材（免费视频 / 图片 / 配乐 / 音效）"));
++    connect(stockAction, &QAction::triggered, m_stockDock, [this](bool checked) {
++        if (checked)
++            m_stockDock->raise();
++    });
++    m_menu->addAction(stockAction);
+     m_menu->addSeparator();
+     m_menu->addAction(tr("AI 字幕（语音识别）…"), this, [this]() { whenReady([this]() { showSubtitleDialog(); }); });
+     m_menu->addAction(tr("AI 配音（文本转语音）…"), this, [this]() { whenReady([this]() { showVoiceoverDialog(); }); });
+diff --git a/src/remote/aiservice.h b/src/remote/aiservice.h
+index 48fdf73..f87bee5 100644
+--- a/src/remote/aiservice.h
++++ b/src/remote/aiservice.h
+@@ -27,6 +27,7 @@
+ #include <functional>
+ 
+ class AiChatDock;
++class StockDock;
+ class QComboBox;
+ class QMenu;
+ class QNetworkAccessManager;
+@@ -94,6 +95,7 @@ private:
+     QNetworkAccessManager *m_net;
+     QMenu *m_menu = nullptr;
+     AiChatDock *m_chatDock = nullptr;
++    StockDock *m_stockDock = nullptr;
+     QString m_token;
+     quint16 m_port = 0;
+     QUrl m_base;
+diff --git a/src/remote/stockdock.cpp b/src/remote/stockdock.cpp
+new file mode 100644
+index 0000000..9d209e9
+--- /dev/null
++++ b/src/remote/stockdock.cpp
+@@ -0,0 +1,440 @@
++/*
++ * Copyright (c) 2026 AICut contributors
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++#include "stockdock.h"
++
++#include "aiservice.h"
++#include "mainwindow.h"
++#include "player.h"
++
++#include <QCheckBox>
++#include <QComboBox>
++#include <QFileInfo>
++#include <QHBoxLayout>
++#include <QJsonArray>
++#include <QLabel>
++#include <QLineEdit>
++#include <QListWidget>
++#include <QMimeData>
++#include <QPainter>
++#include <QPixmap>
++#include <QPushButton>
++#include <QTimer>
++#include <QUrl>
++#include <QUrlQuery>
++#include <QVBoxLayout>
++
++namespace {
++
++constexpr int kItemRole = Qt::UserRole + 1;  // the search result (JSON object)
++constexpr int kPathRole = Qt::UserRole + 2;  // local file once downloaded
++constexpr int kIconW = 192;
++constexpr int kIconH = 108;
++constexpr int kPerPage = 24;
++
++/// List that drags the downloaded file (Shotcut's timeline and playlist accept file URLs).
++class StockList : public QListWidget
++{
++public:
++    using QListWidget::QListWidget;
++
++protected:
++    QMimeData *mimeData(const QList<QListWidgetItem *> &items) const override
++    {
++        QList<QUrl> urls;
++        for (auto *item : items) {
++            const QString path = item->data(kPathRole).toString();
++            if (!path.isEmpty() && QFileInfo::exists(path))
++                urls << QUrl::fromLocalFile(path);
++        }
++        if (urls.isEmpty())
++            return nullptr;  // not downloaded yet: nothing to drag
++        auto *mime = new QMimeData;
++        mime->setUrls(urls);
++        return mime;
++    }
++};
++
++/// Thumbnail letterboxed into the icon box, so covers, waveforms and 16:9 frames line up.
++QIcon thumbIcon(const QString &path)
++{
++    QPixmap canvas(kIconW, kIconH);
++    canvas.fill(QColor(0x22, 0x22, 0x22));
++    QPixmap pic(path);
++    if (!pic.isNull()) {
++        const QPixmap scaled = pic.scaled(kIconW, kIconH, Qt::KeepAspectRatio, Qt::SmoothTransformation);
++        QPainter p(&canvas);
++        p.drawPixmap((kIconW - scaled.width()) / 2, (kIconH - scaled.height()) / 2, scaled);
++    }
++    return QIcon(canvas);
++}
++
++QString kindName(const QString &kind)
++{
++    if (kind == QLatin1String("image"))
++        return QObject::tr("图片");
++    if (kind == QLatin1String("music"))
++        return QObject::tr("配乐");
++    if (kind == QLatin1String("sfx"))
++        return QObject::tr("音效");
++    return QObject::tr("视频");
++}
++
++bool timelineEmpty()
++{
++    return !MAIN.isMultitrackValid();
++}
++
++} // namespace
++
++StockDock::StockDock(AiService *service, QWidget *parent)
++    : QDockWidget(tr("在线素材"), parent)
++    , m_service(service)
++{
++    setObjectName(QStringLiteral("AiStockDock"));
++    setMinimumWidth(320);
++    auto *body = new QWidget(this);
++    auto *layout = new QVBoxLayout(body);
++    layout->setContentsMargins(4, 4, 4, 4);
++
++    auto *row1 = new QHBoxLayout;
++    m_kind = new QComboBox;
++    m_kind->addItem(tr("视频"), QStringLiteral("video"));
++    m_kind->addItem(tr("图片"), QStringLiteral("image"));
++    m_kind->addItem(tr("配乐"), QStringLiteral("music"));
++    m_kind->addItem(tr("音效"), QStringLiteral("sfx"));
++    m_query = new QLineEdit;
++    m_query->setPlaceholderText(tr("搜索，例如 海边日落 / city night / 舒缓钢琴"));
++    m_query->setClearButtonEnabled(true);
++    m_searchButton = new QPushButton(tr("搜索"));
++    row1->addWidget(m_kind);
++    row1->addWidget(m_query, 1);
++    row1->addWidget(m_searchButton);
++    layout->addLayout(row1);
++
++    auto *row2 = new QHBoxLayout;
++    m_orientation = new QComboBox;
++    m_orientation->addItem(tr("横竖不限"), QString());
++    m_orientation->addItem(tr("横屏"), QStringLiteral("landscape"));
++    m_orientation->addItem(tr("竖屏"), QStringLiteral("portrait"));
++    m_orientation->addItem(tr("方形"), QStringLiteral("square"));
++    m_commercial = new QCheckBox(tr("只要可商用"));
++    m_commercial->setToolTip(tr("去掉 CC BY-NC（不可商用）的配乐和音效；视频、图片本来都可商用"));
++    m_prev = new QPushButton(tr("上一页"));
++    m_next = new QPushButton(tr("下一页"));
++    m_page = new QLabel;
++    row2->addWidget(m_orientation);
++    row2->addWidget(m_commercial);
++    row2->addStretch(1);
++    row2->addWidget(m_prev);
++    row2->addWidget(m_page);
++    row2->addWidget(m_next);
++    layout->addLayout(row2);
++
++    m_list = new StockList;
++    m_list->setViewMode(QListView::IconMode);
++    m_list->setIconSize(QSize(kIconW, kIconH));
++    m_list->setGridSize(QSize(kIconW + 12, kIconH + 44));
++    m_list->setResizeMode(QListView::Adjust);
++    m_list->setMovement(QListView::Static);
++    m_list->setWordWrap(true);
++    m_list->setUniformItemSizes(true);
++    m_list->setSelectionMode(QAbstractItemView::SingleSelection);
++    m_list->setDragEnabled(true);
++    m_list->setDragDropMode(QAbstractItemView::DragOnly);
++    // One full row of results; more would push the timeline off small screens. Drag the
++    // splitter or float the panel for more.
++    m_list->setMinimumHeight(kIconH + 44 + 8);
++    layout->addWidget(m_list, 1);
++
++    m_info = new QLabel;
++    m_info->setWordWrap(true);
++    m_info->setTextFormat(Qt::RichText);
++    m_info->setOpenExternalLinks(true);
++    m_info->setTextInteractionFlags(Qt::TextBrowserInteraction);
++    layout->addWidget(m_info);
++
++    auto *row3 = new QHBoxLayout;
++    m_previewButton = new QPushButton(tr("预览"));
++    m_previewButton->setToolTip(tr("在“源”播放器里播放低清预览（单击素材也会预览）"));
++    m_sourceButton = new QPushButton(tr("高清到源播放器"));
++    m_sourceButton->setToolTip(tr("下载高清版并在“源”播放器打开，可以设入点/出点后拖到时间线"));
++    m_addButton = new QPushButton(tr("添加到时间线"));
++    m_addButton->setToolTip(tr("下载高清版放到时间线（双击素材也可以）；下载过的素材可以直接拖到时间线"));
++    m_where = new QComboBox;
++    m_where->addItem(tr("末尾"), QStringLiteral("end"));
++    m_where->addItem(tr("播放头处"), QStringLiteral("playhead"));
++    row3->addWidget(m_previewButton);
++    row3->addWidget(m_sourceButton);
++    row3->addStretch(1);
++    row3->addWidget(m_addButton);
++    row3->addWidget(m_where);
++    layout->addLayout(row3);
++
++    m_status = new QLabel(tr("素材来自 Pexels、Pixabay（视频、图片）和 Freesound、Jamendo（配乐、音效），免费使用。"));
++    m_status->setWordWrap(true);
++    layout->addWidget(m_status);
++    setWidget(body);
++
++    connect(m_searchButton, &QPushButton::clicked, this, [this]() { search(1); });
++    connect(m_query, &QLineEdit::returnPressed, this, [this]() { search(1); });
++    connect(m_kind, &QComboBox::currentIndexChanged, this, [this]() {
++        updateControls();
++        if (!m_query->text().trimmed().isEmpty())
++            search(1);
++    });
++    connect(m_orientation, &QComboBox::activated, this, [this]() {
++        if (!m_query->text().trimmed().isEmpty())
++            search(1);
++    });
++    connect(m_commercial, &QCheckBox::toggled, this, [this]() {
++        if (!m_query->text().trimmed().isEmpty())
++            search(1);
++    });
++    connect(m_prev, &QPushButton::clicked, this, [this]() { search(qMax(1, m_currentPage - 1)); });
++    connect(m_next, &QPushButton::clicked, this, [this]() { search(m_currentPage + 1); });
++    connect(m_list, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) { preview(item); });
++    connect(m_list, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem *item) { addToTimeline(item); });
++    connect(m_list, &QListWidget::currentItemChanged, this, [this]() {
++        updateInfo();
++        updateControls();
++    });
++    connect(m_previewButton, &QPushButton::clicked, this, [this]() { preview(current()); });
++    connect(m_sourceButton, &QPushButton::clicked, this, [this]() { openInSource(current()); });
++    connect(m_addButton, &QPushButton::clicked, this, [this]() { addToTimeline(current()); });
++    updateControls();
++}
++
++QString StockDock::kind() const
++{
++    return m_kind->currentData().toString();
++}
++
++QListWidgetItem *StockDock::current() const
++{
++    return m_list->currentItem();
++}
++
++QJsonObject StockDock::itemData(QListWidgetItem *item) const
++{
++    return item ? item->data(kItemRole).toJsonObject() : QJsonObject();
++}
++
++void StockDock::updateControls()
++{
++    const QString k = kind();
++    const bool visual = k == QLatin1String("video") || k == QLatin1String("image");
++    m_orientation->setEnabled(visual);
++    m_commercial->setEnabled(!visual);
++    const bool has = current() != nullptr;
++    m_previewButton->setEnabled(has);
++    m_sourceButton->setEnabled(has);
++    m_addButton->setEnabled(has);
++    m_prev->setEnabled(m_currentPage > 1 && m_list->count() > 0);
++    m_next->setEnabled(m_list->count() >= kPerPage / 2);
++    m_page->setText(m_list->count() ? tr("第 %1 页").arg(m_currentPage) : QString());
++}
++
++void StockDock::setBusy(const QString &message)
++{
++    m_status->setStyleSheet(QString());
++    m_status->setText(message);
++}
++
++void StockDock::setStatus(const QString &message, bool error)
++{
++    m_status->setStyleSheet(error ? QStringLiteral("color: #e57373;") : QString());
++    m_status->setText(message);
++}
++
++void StockDock::search(int page)
++{
++    const QString q = m_query->text().trimmed();
++    if (q.isEmpty()) {
++        m_query->setFocus();
++        return;
++    }
++    const int serial = ++m_searchSerial;
++    m_service->whenReady([this, q, page, serial]() {
++        QUrlQuery query;
++        query.addQueryItem(QStringLiteral("q"), q);
++        query.addQueryItem(QStringLiteral("kind"), kind());
++        if (m_orientation->isEnabled() && !m_orientation->currentData().toString().isEmpty())
++            query.addQueryItem(QStringLiteral("orientation"), m_orientation->currentData().toString());
++        if (m_commercial->isEnabled() && m_commercial->isChecked())
++            query.addQueryItem(QStringLiteral("commercial_ok"), QStringLiteral("1"));
++        query.addQueryItem(QStringLiteral("page"), QString::number(page));
++        query.addQueryItem(QStringLiteral("count"), QString::number(kPerPage));
++        setBusy(tr("正在搜索%1“%2”…").arg(kindName(kind()), q));
++        m_searchButton->setEnabled(false);
++        m_service->request("GET", QStringLiteral("/stock/search?") + query.toString(QUrl::FullyEncoded),
++                           QJsonObject(), [this, page, serial](const QJsonObject &r, const QString &err) {
++            if (serial != m_searchSerial)
++                return;  // a newer search is running
++            m_searchButton->setEnabled(true);
++            if (!err.isEmpty()) {
++                setStatus(err, true);
++                return;
++            }
++            m_currentPage = page;
++            showResults(r);
++        }, 90000);
++    });
++}
++
++void StockDock::showResults(const QJsonObject &r)
++{
++    m_list->clear();
++    const QJsonArray items = r.value(QLatin1String("items")).toArray();
++    for (const auto &v : items) {
++        const QJsonObject it = v.toObject();
++        auto *item = new QListWidgetItem(thumbIcon(it.value(QLatin1String("thumb_path")).toString()), QString());
++        const QString downloaded = it.value(QLatin1String("downloaded")).toString();
++        item->setData(kItemRole, it);
++        item->setData(kPathRole, downloaded);
++        item->setText((downloaded.isEmpty() ? QString() : QStringLiteral("✓ "))
++                      + it.value(QLatin1String("label")).toString());
++        item->setToolTip(QStringLiteral("%1\n%2 · %3").arg(it.value(QLatin1String("title")).toString(),
++                                                            it.value(QLatin1String("author")).toString(),
++                                                            it.value(QLatin1String("license")).toString()));
++        m_list->addItem(item);
++    }
++    QStringList notes;
++    for (const auto &n : r.value(QLatin1String("notes")).toArray())
++        notes << n.toString();
++    QString msg = items.isEmpty() ? tr("没有找到结果。") : tr("找到 %1 个。单击预览，双击放到时间线。").arg(items.size());
++    if (r.contains(QLatin1String("translated_from")))
++        msg += tr("（已按英文“%1”搜索）").arg(r.value(QLatin1String("query")).toString());
++    if (!notes.isEmpty())
++        msg += QLatin1Char(' ') + notes.join(QStringLiteral("；"));
++    setStatus(msg, items.isEmpty() && !notes.isEmpty());
++    m_info->clear();
++    updateControls();
++}
++
++void StockDock::updateInfo()
++{
++    const QJsonObject it = itemData(current());
++    if (it.isEmpty()) {
++        m_info->clear();
++        return;
++    }
++    const QString author = it.value(QLatin1String("author")).toString();
++    m_info->setText(QStringLiteral("<b>%1</b><br>%2%3 · %4 · <a href=\"%5\">%6</a>")
++                        .arg(it.value(QLatin1String("title")).toString().toHtmlEscaped(),
++                             author.isEmpty() ? QString() : author.toHtmlEscaped() + QStringLiteral(" / "),
++                             it.value(QLatin1String("provider")).toString(),
++                             it.value(QLatin1String("license")).toString().toHtmlEscaped(),
++                             it.value(QLatin1String("page_url")).toString().toHtmlEscaped(),
++                             tr("原页面")));
++}
++
++void StockDock::preview(QListWidgetItem *item)
++{
++    const QJsonObject it = itemData(item);
++    if (it.isEmpty())
++        return;
++    const QString id = it.value(QLatin1String("id")).toString();
++    const QString k = it.value(QLatin1String("kind")).toString();
++    const QString local = item->data(kPathRole).toString();
++    if (!local.isEmpty() && QFileInfo::exists(local)) {
++        MAIN.open(local);
++        QTimer::singleShot(300, MAIN.player(), [] { MAIN.player()->play(); });
++        setStatus(tr("已在“源”播放器打开（已下载的高清版）；可以直接拖到时间线。"));
++        return;
++    }
++    // With an empty timeline the first opened file sets the project's video mode: open the HD
++    // file then, not the low-resolution preview.
++    const bool hd = (k == QLatin1String("video") || k == QLatin1String("image")) && timelineEmpty();
++    setBusy(hd ? tr("时间线是空的，下载高清版来预览（它会决定工程的视频模式）…") : tr("正在加载预览…"));
++    m_service->request("POST", QStringLiteral("/stock/preview"), QJsonObject{{"id", id}, {"hd", hd}},
++                       [this, id, hd](const QJsonObject &r, const QString &err) {
++        if (!err.isEmpty()) {
++            setStatus(err, true);
++            return;
++        }
++        const QString path = r.value(QLatin1String("path")).toString();
++        if (hd)
++            markDownloaded(id, path);
++        auto *selected = current();
++        if (!selected || itemData(selected).value(QLatin1String("id")).toString() != id)
++            return;  // the user moved on
++        MAIN.open(path);
++        QTimer::singleShot(300, MAIN.player(), [] { MAIN.player()->play(); });
++        setStatus(hd ? tr("已在“源”播放器打开高清版。") : tr("正在“源”播放器播放低清预览；满意就双击或点“添加到时间线”。"));
++    }, 300000);
++}
++
++void StockDock::openInSource(QListWidgetItem *item)
++{
++    const QJsonObject it = itemData(item);
++    if (it.isEmpty())
++        return;
++    const QString id = it.value(QLatin1String("id")).toString();
++    setBusy(tr("正在下载高清版…"));
++    m_service->request("POST", QStringLiteral("/stock/download"), QJsonObject{{"id", id}},
++                       [this, id](const QJsonObject &r, const QString &err) {
++        if (!err.isEmpty()) {
++            setStatus(err, true);
++            return;
++        }
++        const QString path = r.value(QLatin1String("path")).toString();
++        markDownloaded(id, path);
++        MAIN.open(path);
++        setStatus(tr("已在“源”播放器打开：设好入点/出点后拖到时间线。%1").arg(r.value(QLatin1String("credit")).toString()));
++    }, 600000);
++}
++
++void StockDock::addToTimeline(QListWidgetItem *item)
++{
++    const QJsonObject it = itemData(item);
++    if (it.isEmpty())
++        return;
++    const QString id = it.value(QLatin1String("id")).toString();
++    const QString title = it.value(QLatin1String("title")).toString();
++    setBusy(tr("正在下载“%1”并放到时间线…").arg(title));
++    m_addButton->setEnabled(false);
++    m_service->request("POST", QStringLiteral("/stock/download"),
++                       QJsonObject{{"id", id}, {"to_timeline", true}, {"at", m_where->currentData().toString()}},
++                       [this, id, title](const QJsonObject &r, const QString &err) {
++        m_addButton->setEnabled(current() != nullptr);
++        const QString path = r.value(QLatin1String("path")).toString();
++        if (!path.isEmpty())
++            markDownloaded(id, path);
++        if (!err.isEmpty()) {
++            setStatus(err, true);
++            return;
++        }
++        QString msg = tr("已放到时间线：%1").arg(title);
++        const QString credit = r.value(QLatin1String("credit")).toString();
++        if (credit.contains(QLatin1String("BY")))
++            msg += tr("。这个素材要求署名：%1").arg(credit);
++        setStatus(msg);
++    }, 600000);
++}
++
++void StockDock::markDownloaded(const QString &id, const QString &path)
++{
++    for (int i = 0; i < m_list->count(); ++i) {
++        auto *item = m_list->item(i);
++        if (itemData(item).value(QLatin1String("id")).toString() == id) {
++            if (item->data(kPathRole).toString().isEmpty())
++                item->setText(QStringLiteral("✓ ") + item->text());
++            item->setData(kPathRole, path);
++        }
++    }
++}
+diff --git a/src/remote/stockdock.h b/src/remote/stockdock.h
+new file mode 100644
+index 0000000..8dade97
+--- /dev/null
++++ b/src/remote/stockdock.h
+@@ -0,0 +1,79 @@
++/*
++ * Copyright (c) 2026 AICut contributors
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++#ifndef STOCKDOCK_H
++#define STOCKDOCK_H
++
++#include <QDockWidget>
++#include <QJsonObject>
++
++class AiService;
++class QCheckBox;
++class QComboBox;
++class QLabel;
++class QLineEdit;
++class QListWidget;
++class QListWidgetItem;
++class QPushButton;
++
++/// "在线素材" panel: search free stock video / images (Pexels, Pixabay) and music / sound
++/// effects (Freesound, Jamendo) through the AI service, preview in the Source player, and
++/// download into the local stock library and onto the timeline.
++class StockDock : public QDockWidget
++{
++    Q_OBJECT
++
++public:
++    explicit StockDock(AiService *service, QWidget *parent = nullptr);
++
++private:
++    void search(int page = 1);
++    void showResults(const QJsonObject &result);
++    void preview(QListWidgetItem *item);
++    void addToTimeline(QListWidgetItem *item);
++    void openInSource(QListWidgetItem *item);
++    void updateInfo();
++    void updateControls();
++    void setBusy(const QString &message);
++    void setStatus(const QString &message, bool error = false);
++    void markDownloaded(const QString &id, const QString &path);
++    QString kind() const;
++    QJsonObject itemData(QListWidgetItem *item) const;
++    QListWidgetItem *current() const;
++
++    AiService *m_service;
++    QComboBox *m_kind;
++    QLineEdit *m_query;
++    QPushButton *m_searchButton;
++    QComboBox *m_orientation;
++    QCheckBox *m_commercial;
++    QPushButton *m_prev;
++    QPushButton *m_next;
++    QLabel *m_page;
++    QListWidget *m_list;
++    QLabel *m_info;
++    QPushButton *m_previewButton;
++    QPushButton *m_sourceButton;
++    QPushButton *m_addButton;
++    QComboBox *m_where;
++    QLabel *m_status;
++    int m_currentPage = 1;
++    int m_busy = 0;
++    int m_searchSerial = 0;
++};
++
++#endif // STOCKDOCK_H
 -- 
 2.34.0.windows.1
 

@@ -6,6 +6,7 @@ Providers (keys in config [stock], all free):
     pixabay   video, image   https://pixabay.com/api/docs/
     freesound music, sfx     https://freesound.org/apiv2/apply/  (downloads the HQ MP3 preview;
                              the original file needs OAuth2)
+    jamendo   music          https://devportal.jamendo.com  (whole songs, CC licenses; MP3)
 
 Every result is a plain dict (see _item) with an id such as "pexels-video-32712482" that is
 enough to fetch it again. Search results are cached for a day (the APIs ask for it and it saves
@@ -31,8 +32,10 @@ import httpx
 from .config import Config, work_dir
 
 KINDS = ("video", "image", "music", "sfx")
-PROVIDERS = {"pexels": ("video", "image"), "pixabay": ("video", "image"), "freesound": ("music", "sfx")}
-KEYS = {"pexels": "pexels_key", "pixabay": "pixabay_key", "freesound": "freesound_key"}
+PROVIDERS = {"pexels": ("video", "image"), "pixabay": ("video", "image"), "freesound": ("music", "sfx"),
+             "jamendo": ("music",)}
+KEYS = {"pexels": "pexels_key", "pixabay": "pixabay_key", "freesound": "freesound_key",
+        "jamendo": "jamendo_client_id"}
 KIND_NAMES = {"video": "视频", "image": "图片", "music": "配乐", "sfx": "音效"}
 CACHE_TTL = 24 * 3600
 INDEX_MAX = 3000
@@ -195,6 +198,27 @@ def _freesound(s: dict[str, Any], kind: str) -> dict[str, Any]:
                  files=[{"url": mp3, "format": "mp3"}] if mp3 else [])
 
 
+def _jamendo(t: dict[str, Any]) -> dict[str, Any]:
+    info = t.get("musicinfo") or {}
+    tags = info.get("tags") or {}
+    words = [*tags.get("genres", []), *tags.get("instruments", []), *tags.get("vartags", [])]
+    if info.get("vocalinstrumental"):
+        words.append(info["vocalinstrumental"])
+    lic = t.get("license_ccurl", "")
+    dl = t.get("audiodownload") if t.get("audiodownload_allowed", True) else ""
+    url = dl or t.get("audio", "")
+    title = t.get("name") or f"Jamendo {t['id']}"
+    return _item("jamendo", "music", t["id"], title=title, author=t.get("artist_name", ""),
+                 author_url=f"https://www.jamendo.com/artist/{t.get('artist_id', '')}",
+                 page_url=t.get("shareurl") or t.get("shorturl", ""), license=_cc_name(lic), license_url=lic,
+                 thumb=t.get("album_image") or t.get("image", ""), preview=t.get("audio", ""),
+                 duration=t.get("duration"), tags=words, files=[{"url": url, "format": "mp3"}] if url else [])
+
+
+JAMENDO_PARAMS = {"format": "json", "include": "musicinfo licenses", "audioformat": "mp32",
+                  "audiodlformat": "mp32", "imagesize": 300}
+
+
 class _Api:
     def __init__(self, cfg: Config, client: httpx.AsyncClient):
         self.cfg, self.c = cfg, client
@@ -243,6 +267,21 @@ class _Api:
                 params["orientation"] = "horizontal" if orientation == "landscape" else "vertical"
             d = await self.get("https://pixabay.com/api/", params=params)
             return [_pixabay_photo(p) for p in d.get("hits", [])]
+        if provider == "jamendo":
+            params = {**JAMENDO_PARAMS, "client_id": self.key("jamendo"), "search": query,
+                      "limit": min(200, per_page), "offset": (page - 1) * per_page, "order": "relevance"}
+            if min_sec is not None or max_sec is not None:
+                params["durationbetween"] = f"{int(min_sec or 0)}_{int(max_sec or 3600)}"
+            results: list[dict[str, Any]] = []
+            for _ in range(2):  # the first query for new words sometimes comes back empty
+                d = await self.get("https://api.jamendo.com/v3.0/tracks/", params=params)
+                head = d.get("headers") or {}
+                if head.get("status") not in (None, "success"):
+                    raise StockError(f"Jamendo：{head.get('error_message') or head.get('status')}")
+                results = d.get("results") or []
+                if results:
+                    break
+            return [_jamendo(t) for t in results]
         # freesound
         lo = min_sec if min_sec is not None else (MUSIC_MIN_SEC if kind == "music" else 0)
         hi = max_sec if max_sec is not None else (SFX_MAX_SEC if kind == "sfx" else None)
@@ -267,6 +306,12 @@ class _Api:
             if not d.get("hits"):
                 raise StockError("找不到这个素材（可能已被作者删除）")
             return (_pixabay_video if kind == "video" else _pixabay_photo)(d["hits"][0])
+        if provider == "jamendo":
+            d = await self.get("https://api.jamendo.com/v3.0/tracks/",
+                               params={**JAMENDO_PARAMS, "client_id": self.key("jamendo"), "id": native})
+            if not d.get("results"):
+                raise StockError("找不到这个素材（可能已被作者删除）")
+            return _jamendo(d["results"][0])
         d = await self.get(f"https://freesound.org/apiv2/sounds/{native}/",
                            params={"fields": FREESOUND_FIELDS, "token": self.key("freesound")})
         return _freesound(d, kind)
@@ -323,6 +368,38 @@ def interleave(groups: list[list[dict[str, Any]]], count: int) -> list[dict[str,
     return out[:count]
 
 
+_CJK = re.compile(r"[\u3400-\u9fff]")
+
+
+async def english_query(cfg: Config, query: str, kind: str) -> str:
+    """The stock sites search English text; Chinese keywords are translated by the LLM (cached).
+    Falls back to the original words when no LLM is configured or the call fails."""
+    if not _CJK.search(query):
+        return query
+    path = _state_dir(cfg) / "translations.json"
+    cache = _read_json(path, {})
+    key = f"{kind}:{query}"
+    if key in cache:
+        return cache[key]
+    try:
+        from .ai.llm import OpenAICompat
+
+        async with OpenAICompat(cfg) as llm:
+            text = await llm.chat([
+                {"role": "system", "content": "Translate the user's stock-media search into 2-5 short English "
+                                              "search keywords. Reply with the keywords only, no quotes."},
+                {"role": "user", "content": f"({KIND_NAMES[kind]}) {query}"}],
+                model=cfg.get("llm", "chat_model"), temperature=0)
+    except Exception:  # noqa: BLE001 - no LLM: search the original words
+        return query
+    words = re.sub(r"[\"'“”。，,\n]+", " ", text).strip()[:80]
+    if not words or _CJK.search(words):
+        return query
+    cache[key] = words
+    _write_json(path, cache)
+    return words
+
+
 def available(cfg: Config, kind: str) -> list[str]:
     return [p for p, kinds in PROVIDERS.items() if kind in kinds and cfg.get("stock", KEYS[p])]
 
@@ -338,6 +415,8 @@ async def search(cfg: Config, query: str, kind: str = "video", *, provider: str 
     query = (query or "").strip()
     if not query:
         raise StockError("请给出搜索关键词（英文效果最好）")
+    asked = query
+    query = await english_query(cfg, query, kind)
     providers = [provider] if provider else available(cfg, kind)
     if provider and (provider not in PROVIDERS or kind not in PROVIDERS[provider]):
         raise StockError(f"{provider} 没有{KIND_NAMES[kind]}；可用：" +
@@ -381,7 +460,10 @@ async def search(cfg: Config, query: str, kind: str = "video", *, provider: str 
         _remember(cfg, items)
     elif not any(n.startswith("去掉") for n in notes) and len(notes) < len(providers):
         notes.append("没有找到结果：换个说法（英文关键词效果最好），或放宽横竖屏 / 时长限制")
-    return {"items": items, "providers": providers, "notes": notes}
+    out = {"items": items, "providers": providers, "notes": notes, "query": query}
+    if query != asked:
+        out["translated_from"] = asked
+    return out
 
 
 async def get_item(cfg: Config, item_id: str) -> dict[str, Any]:
@@ -416,9 +498,21 @@ def _ext(url: str, kind: str) -> str:
     return {"video": ".mp4", "image": ".jpg"}.get(kind, ".mp3")
 
 
+_LOCKS: dict[str, asyncio.Lock] = {}
+
+
 async def _fetch(url: str, dst: Path, timeout: float = 600) -> Path:
+    """Downloads once even when asked twice at the same time (e.g. preview + add in the panel)."""
+    lock = _LOCKS.setdefault(str(dst).lower(), asyncio.Lock())
+    async with lock:
+        if dst.exists() and dst.stat().st_size > 0:
+            return dst
+        return await _fetch_now(url, dst, timeout)
+
+
+async def _fetch_now(url: str, dst: Path, timeout: float) -> Path:
     dst.parent.mkdir(parents=True, exist_ok=True)
-    part = dst.with_name(dst.name + ".part")
+    part = dst.with_name(f"{dst.name}.{os.getpid()}-{id(asyncio.current_task())}.part")
     try:
         async with _client(timeout) as c, c.stream("GET", url) as r:
             if r.status_code >= 400:
@@ -458,6 +552,39 @@ async def download(cfg: Config, item_id: str, quality: str = "hd", *, item: dict
             "downloaded": time.strftime("%Y-%m-%d %H:%M:%S"), "credit": credit(item)}
     _write_json(dst.with_name(dst.name + ".json"), note)
     return {"path": str(dst), "item": item, "file": f, "credit": credit(item), "cached": cached}
+
+
+async def thumbnails(cfg: Config, items: list[dict[str, Any]]) -> dict[str, str]:
+    """id -> local thumbnail path (cached), for the 在线素材 panel."""
+    async with _client(20) as c:
+        sem = asyncio.Semaphore(8)
+
+        async def get(it):
+            async with sem:
+                return it["id"], await _thumb(c, cfg, it)
+
+        pairs = await asyncio.gather(*(get(it) for it in items))
+    return {i: str(p) for i, p in pairs if p}
+
+
+def downloaded_path(cfg: Config, item: dict[str, Any]) -> str | None:
+    """A file of this item already in the library (any quality), else None."""
+    native = item["id"].split("-", 2)[2]
+    folder = library_dir(cfg) / item["kind"]
+    hits = [p for p in folder.glob(f"{item['provider']}-{native}-*") if p.suffix not in (".json", ".part")]
+    return str(max(hits, key=lambda p: p.stat().st_size)) if hits else None
+
+
+async def place(call, path: str, kind: str, at: str = "end") -> dict[str, Any]:
+    """Puts a downloaded file on the timeline through the remote API ('call' = async (method,
+    params)). at: end (append to the main video / first audio track) or playhead (insert there)."""
+    params: dict[str, Any] = {"path": path, "mode": "append"}
+    if at == "playhead":
+        info = await call("project.info", {})
+        params.update(mode="insert", position_sec=info["position"]["sec"])
+    if kind == "image":
+        params["duration_sec"] = 5
+    return await call("timeline.insert", params)
 
 
 async def preview_file(cfg: Config, item: dict[str, Any]) -> Path:
@@ -525,11 +652,12 @@ def label_for(item: dict[str, Any]) -> str:
         bits.append(fmt_duration(item["duration"]))
     if item.get("width") and item["kind"] in ("video", "image"):
         bits.append(f"{item['width']}x{item['height']}")
-    if item["kind"] in ("music", "sfx"):  # one provider; the license matters more here
+    if item["kind"] in ("music", "sfx"):  # the license matters more here; provider as 2 letters
         lic = item.get("license") or ""
         bits.append("CC0" if lic.startswith("CC0") else "BY-NC" if "NC" in lic else "BY" if "BY" in lic else "")
         title = item.get("title", "")
-        bits.append(title if len(title) <= 20 else title[:19] + "…")
+        bits.append(title if len(title) <= 18 else title[:17] + "…")
+        bits.append({"freesound": "FS", "jamendo": "JM"}.get(item["provider"], item["provider"]))
     else:
         bits.append(item["provider"])
     return "  ".join(b for b in bits if b)

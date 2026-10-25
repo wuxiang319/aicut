@@ -11,15 +11,16 @@ from pathlib import Path
 from aicut_agent import stock
 from aicut_agent.config import Config
 
-CASES = [("video", "sunset beach", "landscape"), ("image", "mountain lake", "portrait"),
-         ("music", "calm piano", None), ("sfx", "whoosh", None)]
+CASES = [("video", "sunset beach", "landscape", None), ("image", "mountain lake", "portrait", None),
+         ("music", "calm piano", None, None), ("music", "upbeat acoustic", None, "jamendo"),
+         ("sfx", "whoosh", None, None)]
 
 
 async def main() -> int:
     cfg = Config()
     ok = True
-    for kind, query, orient in CASES:
-        res = await stock.search(cfg, query, kind, orientation=orient, count=8)
+    for kind, query, orient, provider in CASES:
+        res = await stock.search(cfg, query, kind, orientation=orient, count=8, provider=provider)
         items = res["items"]
         by = {p: sum(it["provider"] == p for it in items) for p in res["providers"]}
         good = len(items) >= 4 and all(stock.matches(it, orient, None, None) for it in items)

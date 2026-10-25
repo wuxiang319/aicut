@@ -19,7 +19,7 @@
 | 一键图片成片 | 照片/文件夹 → 横屏、竖屏或方形工程：EXIF 转正、模糊背景铺满、运动、转场、调色、配乐卡点、AI 标题/字幕/旁白 |
 | 图片特效 | 一张照片 + 特效预设（可预览）→ 原尺寸图片、GIF 或 MP4 |
 | 成片质检 | 时间线或成片文件：响度（LUFS）、真峰值、突然变响、静音、黑屏、静止画面；可自动调整体音量 |
-| （AI 助手）在线素材 | Pexels / Pixabay 视频图片、Freesound 配乐音效：缩略图挑选、预览、下载高清放上时间线，记录作者和授权 |
+| 在线素材 | 面板（AI 菜单）和 AI 助手：Pexels / Pixabay 视频图片、Freesound / Jamendo 配乐音效；中文搜索、预览、下载高清放上时间线或拖进去，记录作者和授权 |
 | 快速导出 MP4 | H.264 + AAC，进度在 Jobs 面板 |
 | AI 设置 | 大模型、语音识别、配音、字幕样式、工具路径 |
 | 测试 AI 服务连接 | 逐项检查 Shotcut 接口、ffmpeg、本地 Whisper、大模型、Azure、Edge |
@@ -30,7 +30,7 @@
 
 - 文件：`%APPDATA%\aicut\config.toml`（带注释，可手改；也可以在 AI 设置里改）
 - 密钥可改用环境变量：`AICUT_LLM_API_KEY`、`AZURE_SPEECH_KEY`、`AZURE_SPEECH_REGION`、`PEXELS_API_KEY`、
-  `PIXABAY_API_KEY`、`FREESOUND_API_KEY`
+  `PIXABAY_API_KEY`、`FREESOUND_API_KEY`、`JAMENDO_CLIENT_ID`
 - 从 OpenMontage 拷 key：`sidecar\.venv\Scripts\python.exe -m aicut_agent.import_keys [.env 路径]`（只填空着的项）
 - Azure：只需要填**区域**（如 `eastus`）和**密钥**；“自定义地址”留空。门户里的“终结点”
   （`*.api.cognitive.microsoft.com`）不是语音合成地址
@@ -71,7 +71,7 @@ git -C third_party\shotcut am ..\..\patches\shotcut-aicut.patch
 .\scripts\build-shotcut.ps1          # 编译 Shotcut fork 并安装到 dist\shotcut（需先关闭 Shotcut）
 cd sidecar; uv sync                  # Python 依赖
 .\scripts\make-samples.ps1           # 生成测试素材
-uv run pytest (Get-ChildItem tests\test_*.py)   # 离线单元测试（164 个）
+uv run pytest (Get-ChildItem tests\test_*.py)   # 离线单元测试（167 个）
 uv run python tests\smoke_remote.py  # 以下需要 Shotcut 在运行（会清空当前工程），46 项
 uv run python tests\smoke_mcp.py
 uv run python tests\smoke_ai.py
@@ -87,6 +87,7 @@ uv run python tests\smoke_photovideo.py <输出目录> <图片或文件夹>... [
 uv run python tests\smoke_photo_effect.py <图片> <输出目录>  # 图片特效：预览、图片、GIF
 uv run python tests\smoke_stock.py         # 在线素材：真实 API 搜索、拼图、下载（不需要 AICut）
 uv run python tests\smoke_stock_mcp.py     # 在线素材 MCP 工具（替换当前工程）
+uv run python tests\smoke_stock_service.py # 素材面板用的 AI 服务接口（替换当前工程）
 uv run python tests\smoke_chat_stock.py    # AI 助手挑素材（调用大模型）
 ```
 

@@ -173,6 +173,9 @@
     preview, duration, width, height, files[]}`，id 足够重新取回（本地索引 `work\stock\index.json`，没有就按 id 调接口）。
     缩略图拼图用 ffmpeg `xstack` + `drawtext`（`textfile` 放在临时目录、以它为 cwd，避开 Windows 路径里的冒号转义；
     字体路径写成 `C\:/Windows/Fonts/msyh.ttc`）。Freesound 原文件要 OAuth2，下载的是 HQ MP3 预览。
+    素材面板 `src/remote/stockdock.*` 只做界面：搜索、预览、下载都走 AI 服务（`/stock/search` 带本地缩略图路径和
+    标签，`/stock/preview`，`/stock/download {to_timeline, at}` 由服务再调遥控接口 `timeline.insert`，和 AI 工具同一条路径）；
+    列表重写 `mimeData`，已下载的条目拖出去是文件 URL，时间线和播放列表都认。同一文件的并发下载用按路径的 asyncio 锁合并。
     `prepareTimelineFor` 原来在设置为“自动”时总是先用 `MAIN.open` 打开第一个文件让视频模式跟随它，
     这会覆盖 `project.new {profile}` 设的模式；现在记下那次设的尺寸和帧率，还一致时就不跟随
   - 成片质检：ffmpeg 一遍 `ebur128=peak=true:framelog=verbose`、`silencedetect`、`blackdetect`、`freezedetect`；
