@@ -29,6 +29,9 @@ mcp = FastMCP(
         "result -> save_project. Times are seconds; track 0 is the top track. "
         "Use batch for multi-step edits so the user can undo them in one step. "
         "Ask the user before remove_clip with ripple or before discarding unsaved work. "
+        "Effects: list_effects -> add_effect (presets such as glitch, vintage, ken_burns_in, "
+        "slide_in_left, flash) or list_filters -> add_effect(filter_id=...); transitions between "
+        "touching clips: add_transition. Check the result with snapshot. "
         "AI tools (auto_subtitle, voiceover, export_video) run as background tasks: if they "
         "return state 'running', poll task_status. AI settings live in config.toml (ai_status)."
     ),
@@ -247,6 +250,154 @@ async def set_fade(clip_uuid: str, fade_in_sec: float | None = None,
     return _text(await _call("timeline.fade", params))
 
 
+# --- effects / transitions -------------------------------------------------
+
+def _target(clip_uuid: str | None, track: int | None) -> dict[str, Any]:
+    if clip_uuid:
+        return {"uuid": clip_uuid}
+    if track is not None:
+        return {"track": track}
+    raise ShotcutError(-32602, "give clip_uuid (one clip) or track (the whole track)")
+
+
+@mcp.tool()
+async def list_effects() -> str:
+    """Named effect presets for add_effect - looks (glitch, vintage, cinematic, cyberpunk, dreamy,
+    black_white, comic, sketch, ...), motions (ken_burns_in, pan_left, slide_in_left, pop_in, ...)
+    and accents (flash, glitch_burst, drop_shadow, circle) - plus the transition types for
+    add_transition."""
+    from . import effects
+
+    return _text(effects.catalog())
+
+
+@mcp.tool()
+async def list_filters(search: str | None = None) -> str:
+    """Every video filter of this build (id, Chinese name, MLT service, keyframable params with
+    property names and ranges), for add_effect(filter_id=..., properties=...) when no preset fits.
+    'search' matches the name, id or keywords (e.g. '模糊', 'mask', 'text')."""
+    res = await _call("filter.catalog", {"search": search})
+    return _text(res)
+
+
+@mcp.tool()
+async def add_effect(
+    effect: str | None = None,
+    clip_uuid: str | None = None,
+    clip_uuids: list[str] | None = None,
+    track: int | None = None,
+    intensity: float = 0.6,
+    duration_sec: float | None = None,
+    filter_id: str | None = None,
+    properties: dict[str, Any] | None = None,
+) -> str:
+    """Add a visual effect to a clip (clip_uuid), several clips (clip_uuids) or a whole track
+    (track). effect = a preset name from list_effects; intensity 0..1; duration_sec = length of
+    the entrance/exit/flash for motions and accents. Or pass filter_id (from list_filters) and
+    properties for one raw filter; animate a property with an MLT keyframe string such as
+    '0=0; :1.0=1; -1=0' (first frame, 1 s in, last frame). One undo step; the filters appear in
+    Shotcut's Filters panel where the user can fine-tune them. Check the look with snapshot."""
+    from . import effects
+
+    if effect:
+        try:
+            specs = effects.build(effect, intensity, duration_sec)
+        except KeyError:
+            raise ShotcutError(-32602, f"unknown effect '{effect}'; see list_effects") from None
+        label = f"AI 特效：{effects.PRESETS[effect].label}"
+    elif filter_id:
+        specs = [{"id": filter_id, "properties": properties or {}}]
+        label = f"AI 滤镜：{filter_id}"
+    else:
+        raise ShotcutError(-32602, "give effect (preset) or filter_id")
+    targets = [{"uuid": u} for u in (clip_uuids or [])] or [_target(clip_uuid, track)]
+    calls = [{"method": "filter.add", "params": {**t, **spec}} for t in targets for spec in specs]
+    res = await _call("edit.batch", {"calls": calls, "label": label})
+    last: dict[str, dict] = {}
+    for call, r in zip(calls, res.get("results", [])):
+        key = call["params"].get("uuid") or f"track {call['params'].get('track')}"
+        last[key] = {"filters": [f"{f['index']}:{f['name']}" for f in r.get("filters", [])]}
+    return _text({"added": len(calls), "targets": last})
+
+
+@mcp.tool()
+async def get_effects(clip_uuid: str | None = None, track: int | None = None) -> str:
+    """The filters on a clip or track in Filters-panel order, with index and current properties
+    (for set_effect / remove_effect)."""
+    return _text(await _call("filter.list", _target(clip_uuid, track)))
+
+
+@mcp.tool()
+async def set_effect(index: int, properties: dict[str, Any], clip_uuid: str | None = None,
+                     track: int | None = None) -> str:
+    """Change properties of the filter at 'index' (see get_effects); null unsets a property.
+    Values may be MLT keyframe strings. Undoable."""
+    return _text(await _call("filter.set", {**_target(clip_uuid, track), "index": index,
+                                            "properties": properties}))
+
+
+@mcp.tool()
+async def remove_effect(index: int, clip_uuid: str | None = None, track: int | None = None) -> str:
+    """Remove the filter at 'index' (see get_effects). Undoable."""
+    return _text(await _call("filter.remove", {**_target(clip_uuid, track), "index": index}))
+
+
+@mcp.tool()
+async def add_transition(clip_uuids: list[str], duration_sec: float = 1.0, type: str = "dissolve",
+                         softness: float = 0.2, ripple: bool = True) -> str:
+    """Add a transition BEFORE each listed clip, blending it with the previous clip on the same
+    track (the clip moves left by duration_sec so the two overlap; ripple=True moves the later
+    clips too, so the track gets shorter by duration_sec per transition). type: dissolve or a wipe
+    from list_effects ('random' picks a different wipe each time); softness 0..1 softens the
+    wipe edge. Both clips must touch and be longer than the transition. One undo step."""
+    import random
+
+    from . import effects
+
+    rng = random.Random()
+    calls = []
+    for uuid in clip_uuids:
+        try:
+            resource = effects.transition_resource(type, rng)
+        except KeyError:
+            raise ShotcutError(-32602, f"unknown transition type '{type}'; see list_effects") from None
+        params: dict[str, Any] = {"uuid": uuid, "duration_sec": duration_sec, "ripple": ripple,
+                                  "resource": resource}
+        if resource:
+            params["softness"] = softness
+        calls.append({"method": "timeline.add_transition", "params": params})
+    res = await _call("edit.batch", {"calls": calls, "label": "AI 转场"})
+    out = []
+    for r in res.get("results", []):
+        t = r.get("transition", {})
+        out.append({"transition": {"track": t.get("track"), "index": t.get("clip"),
+                                   "uuid": t.get("uuid"), "wipe": t.get("resource") or "dissolve",
+                                   "start": (t.get("start") or {}).get("sec"),
+                                   "duration": (t.get("duration") or {}).get("sec")}})
+    return _text({"added": len(out), "transitions": out})
+
+
+@mcp.tool()
+async def set_transition(type: str | None = None, transition_uuid: str | None = None,
+                         track: int | None = None, index: int | None = None,
+                         softness: float | None = None, invert: bool | None = None) -> str:
+    """Change an existing transition (get_timeline lists them with transition=true): its wipe
+    type, edge softness or direction (invert). Address it by transition_uuid or track + index."""
+    from . import effects
+
+    params: dict[str, Any] = {"uuid": transition_uuid} if transition_uuid else {"track": track, "clip": index}
+    if type:
+        try:
+            params["resource"] = effects.transition_resource(type)
+        except KeyError:
+            raise ShotcutError(-32602, f"unknown transition type '{type}'; see list_effects") from None
+    if softness is not None:
+        params["softness"] = softness
+    if invert is not None:
+        params["invert"] = invert
+    return _text(await _call("timeline.set_transition", params))
+
+
 # --- viewing ---------------------------------------------------------------
 
 @mcp.tool()
@@ -255,6 +406,15 @@ async def snapshot(at_sec: float | None = None, width: int = 640) -> list:
     so you can check framing, text placement and content."""
     result = await _call("preview.snapshot", {"position_sec": at_sec, "width": width})
     return [Image(path=result["path"]), _text(result)]
+
+
+@mcp.tool()
+async def export_frame(path: str, at_sec: float | None = None) -> str:
+    """Save one frame of the timeline at full project resolution as an image (.png / .jpg / .webp),
+    e.g. a single photo with effects applied. Default time: the playhead."""
+    info = await _call("project.info")
+    width = (info.get("profile") or {}).get("width") or 1920
+    return _text(await _call("preview.snapshot", {"position_sec": at_sec, "width": width, "path": path}))
 
 
 @mcp.tool()

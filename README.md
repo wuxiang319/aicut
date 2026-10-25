@@ -33,8 +33,9 @@
 
 Kiro 用户级 `mcp.json` 已配置 `aicut`，命令为 `sidecar\.venv\Scripts\aicut-mcp.exe`。
 先启动 Shotcut，再在 Kiro 里对话。工具列表：剪辑（add_media、split_clip、trim_clip、move_clip、
-add_text…）、查看（get_timeline、snapshot）、AI（auto_subtitle、voiceover、list_voices、export_video、
-ai_status）、撤销（undo、batch）。
+add_text…）、特效与转场（list_effects、list_filters、add_effect、get_effects、set_effect、remove_effect、
+add_transition、set_transition）、查看（get_timeline、snapshot、export_frame）、AI（auto_subtitle、voiceover、
+list_voices、export_video、make_commentary、ai_status）、撤销（undo、batch）。
 
 ## 常见问题
 
@@ -60,12 +61,14 @@ git -C third_party\shotcut am ..\..\patches\shotcut-aicut.patch
 .\scripts\build-shotcut.ps1          # 编译 Shotcut fork 并安装到 dist\shotcut（需先关闭 Shotcut）
 cd sidecar; uv sync                  # Python 依赖
 .\scripts\make-samples.ps1           # 生成测试素材
-uv run pytest tests\test_units.py    # 离线单元测试
+uv run pytest tests\test_units.py tests\test_effects.py tests\test_commentary_checks.py   # 离线单元测试
 uv run python tests\smoke_remote.py  # 以下需要 Shotcut 在运行（会清空当前工程）
 uv run python tests\smoke_mcp.py
 uv run python tests\smoke_ai.py
 uv run python tests\smoke_voices.py
 uv run python tests\smoke_chat.py    # 调用配置的大模型
+uv run python tests\smoke_chat_effects.py <图1> <图2> <图3>   # AI 助手做单图特效 + 图片成片（调用大模型）
+python tests\try_effects.py <图片>   # 每个特效预设截帧拼成对照图（需要装了 Pillow 的 Python）
 uv run python tests\smoke_commentary.py <原片> recap 3   # 一键解说全流程（替换当前工程）
 tests\stress_commentary.cmd <原片> 10 2                   # 搭时间线的稳定性压测
 tests\run_e2e.cmd 1        # 遥控冒烟 + 排除区间 / 前情承接 / 额外 1 次解说，日志在 %TEMP%\aicut-e2e.log

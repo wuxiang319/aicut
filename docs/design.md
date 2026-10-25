@@ -149,6 +149,12 @@
     10 秒滚动中位数判越界；前情承接（只转写上一集最后 8 分钟并缓存）和排除区间；审查标记
     （遥控接口新增 `markers.list / add / remove`，可撤销）
   - 已知：Whisper 识别 TTS 短句常输出繁体，回听初筛会多报，靠大模型判断过滤；混音没有渲染成片测峰值
+- P0 特效与转场（详见 `docs/plan.md`）：`filter.catalog/list/add/set/remove` 用自己的 QUndoCommand
+  （按 producer 的 shotcut:uuid 查找目标，增删走 `AttachedFiltersModel::doAddService/doRemoveService`，滤镜面板同步；
+  改参数后调 `FilterController::onUndoOrRedo` 刷新界面）；新加的滤镜不设 `kNewFilterProperty`，否则面板打开时会用
+  默认值覆盖；`timeline.add_transition` 用 `Timeline::AddTransitionCommand`，擦除类型改 luma 转场的 `resource`
+  （`%lumaNN.pgm`）。预设在 `sidecar/aicut_agent/effects.py`（frei0r.rgbsplit0r 的 0.5 表示不偏移）。
+  Windows 版 MLT 不认 `FREI0R_PATH`，只找 `<MLT_APPDIR>\lib\frei0r-1`，`build-shotcut.ps1` 建目录链接
 - 稳定性修复：
   - 批量放片后 Shotcut 崩溃（avcodec / libwinpthread 访问冲突、FFmpeg `Assertion fctx->async_lock failed`）。
     用带符号的 MLT（`scripts/build-mlt-debug.ps1` + `debug-shotcut.ps1 -MltDebug`）定位：每个 avformat producer

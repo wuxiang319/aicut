@@ -1,7 +1,7 @@
 From cf4586a3ddb0cfeb3747d271322851074d6d1bd6 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 17:45:47 +0800
-Subject: [PATCH 1/6] AICut: remote control API, AI service integration and AI
+Subject: [PATCH 1/7] AICut: remote control API, AI service integration and AI
  menu
 
 - src/remote/: JSON-RPC over WebSocket (127.0.0.1 + token) exposing timeline, subtitles, export, preview and undo through the existing QUndoCommand layer
@@ -2897,7 +2897,7 @@ index 0000000..2f46ea7
 From b5ff8f591f2df81fa27b1df235c9654e3603a9fe Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 18:02:32 +0800
-Subject: [PATCH 2/6] AICut: AI assistant chat panel, voice/style dropdowns
+Subject: [PATCH 2/7] AICut: AI assistant chat panel, voice/style dropdowns
 
 - AiChatDock: chat with the configured LLM, which edits the timeline via the sidecar agent; confirmation dialogs for destructive operations; inline snapshots
 
@@ -3458,7 +3458,7 @@ index bf00eba..283be88 100644
 From 1de84e96b3ac0391e682582c9a1081eb2dcdd1a0 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 20:09:03 +0800
-Subject: [PATCH 3/6] AICut: one-click commentary dialog, bulk timeline API,
+Subject: [PATCH 3/7] AICut: one-click commentary dialog, bulk timeline API,
  safe remote request queue
 
 - AI menu: one-click film/TV commentary dialog (BGM files or library, opening/ending tone)
@@ -4130,7 +4130,7 @@ index 2f46ea7..d996f53 100644
 From 1a1fd6333e7847cc7365ea956bf0ead82df631c0 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 21:56:41 +0800
-Subject: [PATCH 4/6] AICut: track/clip filter API, hard-subtitle option, fix
+Subject: [PATCH 4/7] AICut: track/clip filter API, hard-subtitle option, fix
  bulk-edit crash
 
 - timeline.add_filter / remove_filter (track or clip), track filters in timeline.state
@@ -4395,7 +4395,7 @@ index 3a7f4d3..693b4af 100644
 From b0f2d4a369073b034f499838b6dfa6168479de25 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 00:11:48 +0800
-Subject: [PATCH 5/6] remote: markers.list/add/remove; pause consumer and raise
+Subject: [PATCH 5/7] remote: markers.list/add/remove; pause consumer and raise
  cache for filter edits; commentary dialog: previous episode and excluded
  ranges
 
@@ -4622,7 +4622,7 @@ index 693b4af..71ef51c 100644
 From 0cb3ca4770eadd9d17719901c2f61778e38f9144 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 00:35:00 +0800
-Subject: [PATCH 6/6] commentary dialog: name the cover filter as shown in the
+Subject: [PATCH 6/7] commentary dialog: name the cover filter as shown in the
  Chinese UI
 
 ---
@@ -4642,6 +4642,836 @@ index 5c30b16..f47b885 100644
          form->addRow(tr("原片自带字幕"), hardsub);
          auto *review = new QCheckBox(tr("AI 看图审查：逐镜核对画面与解说，对不上的自动改写（多花一些时间和调用）"));
          review->setChecked(conf.value("commentary.visual_review", "1") == QLatin1String("1"));
+-- 
+2.34.0.windows.1
+
+
+From 51a827010f6aa53f611c2f3c12dbd0131ebf28ad Mon Sep 17 00:00:00 2001
+From: XIANG WU <xiangwu@cn.ibm.com>
+Date: Sun, 25 Oct 2026 08:50:17 +0800
+Subject: [PATCH 7/7] remote: undoable filter.* API, timeline transitions,
+ JPG/black-background snapshots; chat panel: white text in user bubbles
+
+---
+ src/remote/aichatdock.cpp |   9 +-
+ src/remote/remoteapi.cpp  | 711 +++++++++++++++++++++++++++++++++++++-
+ src/remote/remoteapi.h    |   8 +
+ 3 files changed, 723 insertions(+), 5 deletions(-)
+
+diff --git a/src/remote/aichatdock.cpp b/src/remote/aichatdock.cpp
+index 4bb5d50..ec9c81b 100644
+--- a/src/remote/aichatdock.cpp
++++ b/src/remote/aichatdock.cpp
+@@ -55,7 +55,11 @@ QString toolLabel(const QString &name)
+         {"list_subtitles", "查看字幕"}, {"import_subtitles", "导入字幕"},
+         {"auto_subtitle", "语音识别生成字幕"}, {"voiceover", "AI 配音"}, {"list_voices", "查询音色"},
+         {"export_video", "导出视频"}, {"task_status", "查询任务进度"}, {"cancel_task", "取消任务"},
+-        {"ai_status", "检查 AI 服务"},
++        {"ai_status", "检查 AI 服务"}, {"make_commentary", "一键生成解说"},
++        {"list_effects", "查看特效预设"}, {"list_filters", "查看滤镜库"},
++        {"add_effect", "添加特效"}, {"get_effects", "查看片段特效"}, {"set_effect", "调整特效"},
++        {"remove_effect", "删除特效"}, {"add_transition", "添加转场"}, {"set_transition", "修改转场"},
++        {"export_frame", "导出图片"},
+     };
+     return names.value(name, name);
+ }
+@@ -311,8 +315,9 @@ void AiChatDock::appendUser(const QString &text)
+ {
+     QTextCursor c(m_view->document());
+     c.movePosition(QTextCursor::End);
++    // Fixed colors: the bubble is dark in every theme, so its text is always white.
+     c.insertHtml(QStringLiteral("<table width='100%' cellspacing='0' style='margin-top:8px' bgcolor='#1d4a5c'>"
+-                                "<tr><td><b>我：</b>%1</td></tr></table><br/>")
++                                "<tr><td><font color='#ffffff'><b>我：</b>%1</font></td></tr></table><br/>")
+                      .arg(text.toHtmlEscaped().replace(QLatin1Char('\n'), QStringLiteral("<br/>"))));
+     scrollToEnd();
+ }
+diff --git a/src/remote/remoteapi.cpp b/src/remote/remoteapi.cpp
+index d715608..41936af 100644
+--- a/src/remote/remoteapi.cpp
++++ b/src/remote/remoteapi.cpp
+@@ -19,7 +19,11 @@
+ 
+ #include "Logger.h"
+ #include "commands/timelinecommands.h"
++#include "controllers/filtercontroller.h"
+ #include "docks/timelinedock.h"
++#include "models/attachedfiltersmodel.h"
++#include "models/metadatamodel.h"
++#include "qmltypes/qmlmetadata.h"
+ #include "jobqueue.h"
+ #include "jobs/meltjob.h"
+ #include "models/markersmodel.h"
+@@ -43,6 +47,7 @@
+ #include <QFileInfo>
+ #include <QFont>
+ #include <QImage>
++#include <QPainter>
+ #include <QThread>
+ #include <QPoint>
+ #include <QRegularExpression>
+@@ -50,7 +55,9 @@
+ #include <QUuid>
+ 
+ #include <cmath>
++#include <functional>
+ #include <memory>
++#include <optional>
+ 
+ // ---------------------------------------------------------------------------
+ // Helpers
+@@ -592,6 +599,35 @@ void RemoteApi::registerMethods()
+         "Remove a filter from a track or clip by index (see 'filters' in timeline.state). "
+         "{track | uuid | track+clip, index}",
+         bind(&RemoteApi::timelineRemoveFilter));
++    add("timeline.add_transition",
++        "Add a transition between a clip and the clip before it on the same track by moving the "
++        "clip left so they overlap (undoable, like dragging in the timeline). {uuid | track+clip "
++        "(the LATER clip), duration (frames, time string or duration_sec), ripple?=true (later "
++        "clips move left too), resource? ('' dissolve | '%luma01.pgm'..'%luma22.pgm' wipes | "
++        "'color:#808080' cut), softness? 0..1, invert?} -> {transition: {track, clip}, clip}",
++        bind(&RemoteApi::timelineAddTransition));
++    add("timeline.set_transition",
++        "Change a transition's video wipe (undoable). {uuid | track+clip of the transition item, "
++        "resource?, softness?, invert?}",
++        bind(&RemoteApi::timelineSetTransition));
++
++    add("filter.catalog",
++        "Filters available in this build (as in the Filters panel). {search?, audio?=false} -> "
++        "{filters: [{id, name, service, keywords, params: [{name, property, min, max}]}]}",
++        bind(&RemoteApi::filterCatalog));
++    add("filter.list",
++        "Filters on a clip ({uuid} | {track, clip}) or a track ({track}) in Filters-panel order. "
++        "{target..., properties?=true} -> {filters: [{index, id, name, service, disabled?, properties}]}",
++        bind(&RemoteApi::filterList));
++    add("filter.add",
++        "Add a filter (undoable, appears in the Filters panel). {target..., id (from filter.catalog) | "
++        "service, properties?: {key: value | 'animation string'}, index?} -> {index, filters}. "
++        "Animate with MLT keyframe strings, e.g. '0=0; :1.0=1; -1=0' (frame 0, at 1 s, last frame).",
++        bind(&RemoteApi::filterAdd));
++    add("filter.set",
++        "Change filter properties (undoable). {target..., index, properties: {key: value | null to unset}}",
++        bind(&RemoteApi::filterSet));
++    add("filter.remove", "Remove a filter (undoable). {target..., index}", bind(&RemoteApi::filterRemove));
+ 
+     add("markers.list", "Timeline markers (Markers panel). -> {markers: [{index, text, start, end, color}]}",
+         bind(&RemoteApi::markersList));
+@@ -1105,9 +1141,17 @@ QJsonValue RemoteApi::previewSnapshot(const QJsonObject &p)
+     Mlt::Producer copy(MLT.profile(), "xml-string", xml.toUtf8().constData());
+     if (!copy.is_valid())
+         fail(QStringLiteral("could not clone the timeline for rendering"));
+-    const QImage image = MLT.image(copy, position, width, height);
+-    if (image.isNull())
++    const QImage rendered = MLT.image(copy, position, width, height);
++    if (rendered.isNull())
+         fail(QStringLiteral("rendering failed"));
++    // Areas without any clip are transparent in the rendered frame; flatten onto black so
++    // the snapshot looks like the exported video (viewers would show them white).
++    QImage image(rendered.size(), QImage::Format_RGB32);
++    image.fill(Qt::black);
++    {
++        QPainter painter(&image);
++        painter.drawImage(0, 0, rendered);
++    }
+ 
+     QString path = QDir::fromNativeSeparators(p.value(QLatin1String("path")).toString());
+     if (path.isEmpty()) {
+@@ -1119,7 +1163,10 @@ QJsonValue RemoteApi::previewSnapshot(const QJsonObject &p)
+     } else {
+         QDir().mkpath(QFileInfo(path).absolutePath());
+     }
+-    if (!image.save(path, "PNG"))
++    // Format from the extension (.png, .jpg, .webp, .bmp); anything else is written as PNG.
++    const QString suffix = QFileInfo(path).suffix().toLower();
++    const bool known = QStringList{"png", "jpg", "jpeg", "webp", "bmp"}.contains(suffix);
++    if (!image.save(path, known ? nullptr : "PNG", 95))
+         fail(QStringLiteral("cannot write %1").arg(path));
+     return QJsonObject{{"path", QDir::toNativeSeparators(path)},
+                        {"width", image.width()},
+@@ -1711,6 +1758,664 @@ QJsonValue RemoteApi::timelineRemoveFilter(const QJsonObject &p)
+     return filterResult(track, clip, producer.get());
+ }
+ 
++// ---------------------------------------------------------------------------
++// filter.* - undoable filter editing that stays in sync with the Filters panel,
++// and timeline transitions (add / change the wipe)
++// ---------------------------------------------------------------------------
++
++namespace {
++
++AttachedFiltersModel &attachedFilters()
++{
++    return *MAIN.filterController()->attachedModel();
++}
++
++/// Finds a timeline producer (clip parent, track playlist, transition tractor) by its
++/// shotcut:uuid, like Shotcut's own filter commands do, so undo/redo survive edits that
++/// recreate the producer objects.
++class UuidFinder : public Mlt::Parser
++{
++public:
++    explicit UuidFinder(const QUuid &uuid)
++        : m_uuid(uuid)
++    {}
++    Mlt::Producer producer() { return m_producer; }
++
++    int on_start_filter(Mlt::Filter *) override { return 0; }
++    int on_start_producer(Mlt::Producer *producer) override
++    {
++        if (MLT.uuid(*producer) == m_uuid) {
++            m_producer = producer;
++            return 1;
++        }
++        return 0;
++    }
++    int on_end_producer(Mlt::Producer *) override { return 0; }
++    int on_start_playlist(Mlt::Playlist *playlist) override { return on_start_producer(playlist); }
++    int on_end_playlist(Mlt::Playlist *) override { return 0; }
++    int on_start_tractor(Mlt::Tractor *tractor) override { return on_start_producer(tractor); }
++    int on_end_tractor(Mlt::Tractor *) override { return 0; }
++    int on_start_multitrack(Mlt::Multitrack *) override { return 0; }
++    int on_end_multitrack(Mlt::Multitrack *) override { return 0; }
++    int on_start_track() override { return 0; }
++    int on_end_track() override { return 0; }
++    int on_end_filter(Mlt::Filter *) override { return 0; }
++    int on_start_transition(Mlt::Transition *) override { return 0; }
++    int on_end_transition(Mlt::Transition *) override { return 0; }
++    int on_start_chain(Mlt::Chain *chain) override { return on_start_producer(chain); }
++    int on_end_chain(Mlt::Chain *) override { return 0; }
++    int on_start_link(Mlt::Link *) override { return 0; }
++    int on_end_link(Mlt::Link *) override { return 0; }
++
++private:
++    QUuid m_uuid;
++    Mlt::Producer m_producer;
++};
++
++Mlt::Producer findByUuid(const QUuid &uuid)
++{
++    UuidFinder finder(uuid);
++    if (MAIN.isMultitrackValid())
++        finder.start(*MAIN.multitrack());
++    return finder.producer();
++}
++
++/// One row of the Filters panel: user links of a chain come first, then user filters.
++struct UserService
++{
++    bool link;
++    int mltIndex;
++};
++
++QList<UserService> userServices(Mlt::Producer &producer)
++{
++    QList<UserService> rows;
++    if (producer.type() == mlt_service_chain_type) {
++        Mlt::Chain chain(producer);
++        for (int i = 0; i < chain.link_count(); ++i) {
++            std::unique_ptr<Mlt::Link> link(chain.link(i));
++            if (link && link->is_valid() && Util::isUserLink(link.get()))
++                rows.append({true, i});
++        }
++    }
++    for (int i = 0; i < producer.filter_count(); ++i) {
++        std::unique_ptr<Mlt::Filter> filter(producer.filter(i));
++        if (filter && filter->is_valid() && Util::isUserFilter(filter.get()))
++            rows.append({false, i});
++    }
++    return rows;
++}
++
++std::unique_ptr<Mlt::Service> serviceAtRow(Mlt::Producer &producer, int row)
++{
++    const auto rows = userServices(producer);
++    if (row < 0 || row >= rows.size())
++        return nullptr;
++    const UserService &r = rows.at(row);
++    if (r.link) {
++        Mlt::Chain chain(producer);
++        std::unique_ptr<Mlt::Link> link(chain.link(r.mltIndex));
++        return link ? std::make_unique<Mlt::Service>(link->get_service()) : nullptr;
++    }
++    std::unique_ptr<Mlt::Filter> filter(producer.filter(r.mltIndex));
++    return filter ? std::make_unique<Mlt::Service>(filter->get_service()) : nullptr;
++}
++
++QString serviceId(Mlt::Service &service)
++{
++    QString id = QString::fromUtf8(service.get(kShotcutFilterProperty));
++    return id.isEmpty() ? QString::fromUtf8(service.get("mlt_service")) : id;
++}
++
++/// Properties worth showing/changing: skips MLT and Shotcut internals.
++QJsonObject userProperties(Mlt::Properties &props)
++{
++    QJsonObject out;
++    for (int i = 0; i < props.count(); ++i) {
++        const QString name = QString::fromUtf8(props.get_name(i));
++        if (name.isEmpty() || name.startsWith(QLatin1Char('_')) || name.startsWith(QLatin1String("mlt_"))
++            || name.startsWith(QLatin1String("shotcut:")) || name == QLatin1String("in")
++            || name == QLatin1String("out") || name.startsWith(QLatin1String("meta.")))
++            continue;
++        const char *value = props.get(i);
++        if (value)
++            out.insert(name, QString::fromUtf8(value));
++    }
++    return out;
++}
++
++QJsonArray filterRows(Mlt::Producer &producer, bool withProperties)
++{
++    QJsonArray result;
++    int row = 0;
++    for (const auto &r : userServices(producer)) {
++        std::unique_ptr<Mlt::Service> service = serviceAtRow(producer, row);
++        if (service && service->is_valid()) {
++            QmlMetadata *meta = MAIN.filterController()->metadataForService(service.get());
++            QJsonObject f{{"index", row},
++                          {"id", serviceId(*service)},
++                          {"name", meta ? meta->name() : serviceId(*service)},
++                          {"service", QString::fromUtf8(service->get("mlt_service"))}};
++            if (r.link)
++                f.insert("link", true);
++            if (service->get_int("disable"))
++                f.insert("disabled", true);
++            if (withProperties)
++                f.insert("properties", userProperties(*service));
++            result.append(f);
++        }
++        ++row;
++    }
++    return result;
++}
++
++/// A property value to apply: a number (set as double so MLT formats it) or a string
++/// (plain value or keyframe animation). std::nullopt unsets the property.
++using PropValue = std::optional<QVariant>;
++using PropList = QList<QPair<QByteArray, PropValue>>;
++
++PropList propsFromJson(const QJsonObject &props)
++{
++    PropList list;
++    for (auto it = props.begin(); it != props.end(); ++it) {
++        const QJsonValue v = it.value();
++        PropValue value;
++        if (v.isDouble())
++            value = QVariant(v.toDouble());
++        else if (v.isBool())
++            value = QVariant(v.toBool() ? 1.0 : 0.0);
++        else if (v.isString())
++            value = QVariant(v.toString().toUtf8());
++        else if (!v.isNull())
++            badParam(QStringLiteral("property '%1' must be a number, bool, string or null").arg(it.key()));
++        list.append({it.key().toUtf8(), value});
++    }
++    return list;
++}
++
++void applyProps(Mlt::Properties &target, const PropList &props)
++{
++    for (const auto &kv : props) {
++        if (!kv.second)
++            target.clear(kv.first.constData());
++        else if (kv.second->typeId() == QMetaType::Double)
++            target.set(kv.first.constData(), kv.second->toDouble());
++        else
++            target.set(kv.first.constData(), kv.second->toByteArray().constData());
++    }
++}
++
++/// The current values of the keys in \a props (to restore on undo).
++PropList snapshotProps(Mlt::Properties &source, const PropList &props)
++{
++    PropList before;
++    for (const auto &kv : props) {
++        const char *value = source.property_exists(kv.first.constData()) ? source.get(kv.first.constData())
++                                                                            : nullptr;
++        before.append({kv.first, value ? PropValue(QVariant(QByteArray(value))) : PropValue()});
++    }
++    return before;
++}
++
++class RemoteAddFilterCommand : public QUndoCommand
++{
++public:
++    RemoteAddFilterCommand(const QUuid &uuid, Mlt::Filter &filter, int row, const QString &name)
++        : m_uuid(uuid)
++        , m_row(row)
++        , m_service(filter.get("mlt_service"))
++    {
++        m_properties.inherit(filter);
++        setText(QObject::tr("Add %1 filter").arg(name));
++    }
++    void redo() override
++    {
++        Mlt::Producer producer = findByUuid(m_uuid);
++        if (!producer.is_valid()) {
++            LOG_ERROR() << "AICut: producer not found for" << text();
++            return;
++        }
++        Mlt::Filter filter(MLT.profile(), m_service.constData());
++        filter.inherit(m_properties);
++        attachedFilters().doAddService(producer, filter, m_row);
++        MLT.refreshConsumer();
++    }
++    void undo() override
++    {
++        Mlt::Producer producer = findByUuid(m_uuid);
++        if (!producer.is_valid())
++            return;
++        attachedFilters().doRemoveService(producer, m_row);
++        MLT.refreshConsumer();
++    }
++
++private:
++    QUuid m_uuid;
++    int m_row;
++    QByteArray m_service;
++    Mlt::Properties m_properties;
++};
++
++class RemoteRemoveFilterCommand : public QUndoCommand
++{
++public:
++    RemoteRemoveFilterCommand(const QUuid &uuid, Mlt::Service &service, int row, const QString &name)
++        : m_uuid(uuid)
++        , m_row(row)
++        , m_service(service)
++    {
++        setText(QObject::tr("Remove %1 filter").arg(name));
++    }
++    void redo() override
++    {
++        Mlt::Producer producer = findByUuid(m_uuid);
++        if (!producer.is_valid())
++            return;
++        attachedFilters().doRemoveService(producer, m_row);
++        MLT.refreshConsumer();
++    }
++    void undo() override
++    {
++        Mlt::Producer producer = findByUuid(m_uuid);
++        if (!producer.is_valid())
++            return;
++        attachedFilters().doAddService(producer, m_service, m_row);
++        MLT.refreshConsumer();
++    }
++
++private:
++    QUuid m_uuid;
++    int m_row;
++    Mlt::Service m_service;
++};
++
++/// Sets properties on a service that is looked up again on every undo/redo.
++class RemoteSetPropertiesCommand : public QUndoCommand
++{
++public:
++    using Locator = std::function<std::unique_ptr<Mlt::Service>()>;
++    RemoteSetPropertiesCommand(Locator locate, PropList before, PropList after, const QString &text)
++        : m_locate(std::move(locate))
++        , m_before(std::move(before))
++        , m_after(std::move(after))
++    {
++        setText(text);
++    }
++    void redo() override { apply(m_after); }
++    void undo() override { apply(m_before); }
++
++private:
++    void apply(const PropList &props)
++    {
++        std::unique_ptr<Mlt::Service> service = m_locate();
++        if (!service || !service->is_valid()) {
++            LOG_ERROR() << "AICut: service not found for" << text();
++            return;
++        }
++        applyProps(*service, props);
++        MLT.refreshConsumer();
++        // Reloads the filter's UI if it is the one shown in the Filters panel.
++        MAIN.filterController()->onUndoOrRedo(*service);
++    }
++    Locator m_locate;
++    PropList m_before;
++    PropList m_after;
++};
++
++/// in/out for a new clip filter, as the Filters panel sets them (a transition next to the
++/// clip extends the range so the filter also covers the overlap).
++void clipFilterRange(int track, int clip, int &in, int &out)
++{
++    auto info = model().getClipInfo(track, clip);
++    in = info->frame_in;
++    out = info->frame_out;
++    auto left = clip > 0 ? model().getClipInfo(track, clip - 1) : nullptr;
++    if (left && left->producer && left->producer->is_valid() && left->producer->get(kShotcutTransitionProperty))
++        in -= left->frame_count;
++    auto right = model().getClipInfo(track, clip + 1);
++    if (right && right->producer && right->producer->is_valid() && right->producer->get(kShotcutTransitionProperty))
++        out += right->frame_count;
++}
++
++QJsonObject filterTargetJson(int track, int clip, Mlt::Producer &producer)
++{
++    QJsonObject out{{"track", track}, {"filters", filterRows(producer, false)}};
++    if (clip >= 0) {
++        out.insert("clip", clip);
++        out.insert("uuid", MAIN.timelineClipUuid(track, clip).toString(QUuid::WithoutBraces));
++    }
++    return out;
++}
++
++/// The "luma" (video wipe/dissolve) transition inside a timeline transition item.
++std::unique_ptr<Mlt::Transition> lumaOf(Mlt::Producer &transitionItem)
++{
++    std::unique_ptr<Mlt::Service> service(transitionItem.producer());
++    while (service && service->is_valid()) {
++        if (service->type() == mlt_service_transition_type) {
++            Mlt::Transition transition(*service);
++            const QString name = QString::fromUtf8(transition.get("mlt_service"));
++            if (name == QLatin1String("luma") || name == QLatin1String("movit.luma_mix"))
++                return std::make_unique<Mlt::Transition>(transition);
++        }
++        service.reset(service->producer());
++    }
++    return nullptr;
++}
++
++/// Wipe settings from {resource?, softness?, invert?}, as the transition Properties panel sets them.
++PropList wipeProps(const QJsonObject &p)
++{
++    PropList props;
++    if (p.contains(QLatin1String("resource"))) {
++        const QString resource = p.value(QLatin1String("resource")).toString();
++        if (!resource.isEmpty() && !resource.startsWith(QLatin1String("color:"))
++            && !resource.startsWith(QLatin1String("%luma")) && !QFileInfo::exists(resource))
++            badParam(QStringLiteral("unknown wipe '%1' (use '', '%luma01.pgm'..'%luma22.pgm', "
++                                    "'color:#rrggbb' or an image file)")
++                         .arg(resource));
++        props.append({"resource", QVariant(resource.toUtf8())});
++        if (!resource.isEmpty())
++            props.append({"progressive", QVariant(1.0)});
++        if (resource.startsWith(QLatin1String("color:"))) {
++            props.append({"softness", QVariant(0.0)});
++            props.append({"invert", QVariant(0.0)});
++        }
++    }
++    if (p.value(QLatin1String("softness")).isDouble())
++        props.append({"softness", QVariant(qBound(0.0, p.value(QLatin1String("softness")).toDouble(), 1.0))});
++    if (p.contains(QLatin1String("invert")))
++        props.append({"invert", QVariant(p.value(QLatin1String("invert")).toBool() ? 1.0 : 0.0)});
++    return props;
++}
++
++/// Pushes a command that changes the wipe of the transition item at (track, clip).
++void pushWipeChange(int track, int clip, const PropList &props)
++{
++    if (props.isEmpty())
++        return;
++    auto locate = [track, clip]() -> std::unique_ptr<Mlt::Service> {
++        auto info = model().getClipInfo(track, clip);
++        if (!info || !info->producer || !info->producer->is_valid())
++            return nullptr;
++        Mlt::Producer item(info->producer);
++        return lumaOf(item);
++    };
++    std::unique_ptr<Mlt::Service> luma = locate();
++    if (!luma)
++        fail(QStringLiteral("track %1 item %2 has no video transition").arg(track).arg(clip));
++    MAIN.undoStack()->push(new RemoteSetPropertiesCommand(locate, snapshotProps(*luma, props), props,
++                                                          QObject::tr("Change transition")));
++}
++
++QJsonObject transitionJson(int track, int clip)
++{
++    QJsonObject out = clipJson(track, clip, false);
++    auto info = model().getClipInfo(track, clip);
++    if (info && info->producer && info->producer->is_valid()) {
++        Mlt::Producer item(info->producer);
++        if (auto luma = lumaOf(item)) {
++            out.insert("resource", QString::fromUtf8(luma->get("resource")));
++            out.insert("softness", luma->get_double("softness"));
++            out.insert("invert", luma->get_int("invert") != 0);
++        }
++    }
++    return out;
++}
++
++} // namespace
++
++QJsonValue RemoteApi::filterCatalog(const QJsonObject &p)
++{
++    const QString search = p.value(QLatin1String("search")).toString().trimmed();
++    const bool audio = p.value(QLatin1String("audio")).toBool(false);
++    MetadataModel *metadata = MAIN.filterController()->metadataModel();
++    QJsonArray filters;
++    for (int i = 0; i < metadata->sourceRowCount(); ++i) {
++        QmlMetadata *meta = metadata->getFromSource(i);
++        if (!meta || meta->isHidden() || meta->isDeprecated() || meta->type() != QmlMetadata::Filter
++            || meta->isAudio() != audio || meta->needsGPU() || meta->isOutputOnly())
++            continue;
++        const QString keywords = meta->keywords();
++        if (!search.isEmpty() && !meta->name().contains(search, Qt::CaseInsensitive)
++            && !meta->uniqueId().contains(search, Qt::CaseInsensitive)
++            && !keywords.contains(search, Qt::CaseInsensitive))
++            continue;
++        QJsonArray params;
++        const QmlKeyframesMetadata *keyframes = meta->keyframes();
++        for (int k = 0; k < keyframes->parameterCount(); ++k) {
++            const QmlKeyframesParameter *param = keyframes->parameter(k);
++            QJsonObject pj{{"name", param->name()}, {"property", param->property()}};
++            if (param->maximum() != param->minimum()) {
++                pj.insert("min", param->minimum());
++                pj.insert("max", param->maximum());
++            }
++            if (param->isRectangle())
++                pj.insert("rect", true);
++            if (param->isColor())
++                pj.insert("color", true);
++            params.append(pj);
++        }
++        QJsonObject f{{"id", meta->uniqueId()}, {"name", meta->name()}, {"service", meta->mlt_service()}};
++        if (!keywords.isEmpty())
++            f.insert("keywords", keywords.left(160));
++        if (!params.isEmpty())
++            f.insert("params", params);
++        if (meta->isClipOnly())
++            f.insert("clip_only", true);
++        if (meta->isTrackOnly())
++            f.insert("track_only", true);
++        filters.append(f);
++    }
++    return QJsonObject{{"count", filters.size()}, {"filters", filters}};
++}
++
++QJsonValue RemoteApi::filterList(const QJsonObject &p)
++{
++    int track = -1, clip = -1;
++    auto producer = filterTarget(p, track, clip);
++    if (!producer || !producer->is_valid())
++        fail(QStringLiteral("target not found"));
++    QJsonObject out = filterTargetJson(track, clip, *producer);
++    out.insert("filters", filterRows(*producer, p.value(QLatin1String("properties")).toBool(true)));
++    return out;
++}
++
++QJsonValue RemoteApi::filterAdd(const QJsonObject &p)
++{
++    int track = -1, clip = -1;
++    auto producer = filterTarget(p, track, clip);
++    if (!producer || !producer->is_valid())
++        fail(QStringLiteral("target not found"));
++    if (dock().isTrackLocked(track))
++        fail(QStringLiteral("track %1 is locked").arg(track));
++    if (clip >= 0 && model().data(model().makeIndex(track, clip), MultitrackModel::IsTransitionRole).toBool())
++        fail(QStringLiteral("track %1 item %2 is a transition; use timeline.set_transition").arg(track).arg(clip));
++
++    const QString id = p.value(QLatin1String("id")).toString();
++    QString service = p.value(QLatin1String("service")).toString();
++    QmlMetadata *meta = nullptr;
++    if (!id.isEmpty()) {
++        meta = MAIN.filterController()->metadata(id);
++        if (!meta)
++            fail(QStringLiteral("unknown filter id '%1' (see filter.catalog)").arg(id));
++        if (meta->type() != QmlMetadata::Filter)
++            fail(QStringLiteral("'%1' is not a plain filter (links and filter sets are not supported)").arg(id));
++        if (meta->isClipOnly() && clip < 0)
++            fail(QStringLiteral("'%1' can only be added to a clip").arg(id));
++        if (meta->isTrackOnly() && clip >= 0)
++            fail(QStringLiteral("'%1' can only be added to a track").arg(id));
++        service = meta->mlt_service();
++    } else if (service.isEmpty()) {
++        badParam(QStringLiteral("missing 'id' (see filter.catalog) or 'service'"));
++    } else {
++        meta = MAIN.filterController()->metadata(service);
++    }
++
++    if (meta && !meta->allowMultiple()) {
++        const QJsonArray rows = filterRows(*producer, false);
++        for (const auto &r : rows) {
++            if (r.toObject().value(QLatin1String("id")).toString() == meta->uniqueId())
++                fail(QStringLiteral("'%1' is already at index %2 and cannot be added twice; use filter.set")
++                         .arg(meta->uniqueId())
++                         .arg(r.toObject().value(QLatin1String("index")).toInt()));
++        }
++    }
++
++    Mlt::Filter filter(MLT.profile(), service.toUtf8().constData());
++    if (!filter.is_valid())
++        fail(QStringLiteral("MLT has no filter '%1'").arg(service));
++    if (meta && !meta->objectName().isEmpty())
++        filter.set(kShotcutFilterProperty, meta->objectName().toUtf8().constData());
++    int in = producer->get_in(), out = producer->get_out();
++    if (clip >= 0)
++        clipFilterRange(track, clip, in, out);
++    filter.set_in_and_out(in, out);
++    applyProps(filter, propsFromJson(p.value(QLatin1String("properties")).toObject()));
++
++    const int count = userServices(*producer).size();
++    int row = p.value(QLatin1String("index")).isDouble() ? p.value(QLatin1String("index")).toInt() : count;
++    row = qBound(0, row, count);
++    const QUuid uuid = MLT.ensureHasUuid(*producer);
++    {
++        ConsumerPause pause;
++        MAIN.undoStack()->push(new RemoteAddFilterCommand(uuid, filter, row, meta ? meta->name() : service));
++    }
++    QJsonObject result = filterTargetJson(track, clip, *producer);
++    result.insert("index", row);
++    return result;
++}
++
++QJsonValue RemoteApi::filterSet(const QJsonObject &p)
++{
++    int track = -1, clip = -1;
++    auto producer = filterTarget(p, track, clip);
++    if (!producer || !producer->is_valid())
++        fail(QStringLiteral("target not found"));
++    if (dock().isTrackLocked(track))
++        fail(QStringLiteral("track %1 is locked").arg(track));
++    const int row = requireInt(p, QStringLiteral("index"));
++    std::unique_ptr<Mlt::Service> service = serviceAtRow(*producer, row);
++    if (!service || !service->is_valid())
++        badParam(QStringLiteral("no filter at index %1 (see filter.list)").arg(row));
++    const PropList after = propsFromJson(p.value(QLatin1String("properties")).toObject());
++    if (after.isEmpty())
++        badParam(QStringLiteral("'properties' must be a non-empty object"));
++    QmlMetadata *meta = MAIN.filterController()->metadataForService(service.get());
++    const QUuid uuid = MLT.ensureHasUuid(*producer);
++    auto locate = [uuid, row]() -> std::unique_ptr<Mlt::Service> {
++        Mlt::Producer target = findByUuid(uuid);
++        return target.is_valid() ? serviceAtRow(target, row) : nullptr;
++    };
++    MAIN.undoStack()->push(new RemoteSetPropertiesCommand(
++        locate, snapshotProps(*service, after), after,
++        QObject::tr("Change %1 filter").arg(meta ? meta->name() : serviceId(*service))));
++    QJsonObject result = filterTargetJson(track, clip, *producer);
++    result.insert("index", row);
++    if (auto now = serviceAtRow(*producer, row))
++        result.insert("properties", userProperties(*now));
++    return result;
++}
++
++QJsonValue RemoteApi::filterRemove(const QJsonObject &p)
++{
++    int track = -1, clip = -1;
++    auto producer = filterTarget(p, track, clip);
++    if (!producer || !producer->is_valid())
++        fail(QStringLiteral("target not found"));
++    if (dock().isTrackLocked(track))
++        fail(QStringLiteral("track %1 is locked").arg(track));
++    const int row = requireInt(p, QStringLiteral("index"));
++    std::unique_ptr<Mlt::Service> service = serviceAtRow(*producer, row);
++    if (!service || !service->is_valid())
++        badParam(QStringLiteral("no filter at index %1 (see filter.list)").arg(row));
++    QmlMetadata *meta = MAIN.filterController()->metadataForService(service.get());
++    const QUuid uuid = MLT.ensureHasUuid(*producer);
++    {
++        ConsumerPause pause;
++        MAIN.undoStack()->push(
++            new RemoteRemoveFilterCommand(uuid, *service, row, meta ? meta->name() : serviceId(*service)));
++    }
++    return filterTargetJson(track, clip, *producer);
++}
++
++QJsonValue RemoteApi::timelineAddTransition(const QJsonObject &p)
++{
++    int track = -1, clip = -1;
++    resolveClip(p, track, clip);
++    if (dock().isTrackLocked(track))
++        fail(QStringLiteral("track %1 is locked").arg(track));
++    const int duration = requireTime(p, QStringLiteral("duration"));
++    if (duration <= 0)
++        badParam(QStringLiteral("'duration' must be positive"));
++    const bool ripple = p.value(QLatin1String("ripple")).toBool(true);
++    auto &m = model();
++    if (m.data(m.makeIndex(track, clip), MultitrackModel::IsTransitionRole).toBool())
++        fail(QStringLiteral("track %1 item %2 is already a transition").arg(track).arg(clip));
++    int prev = clip - 1;
++    if (prev >= 0 && m.data(m.makeIndex(track, prev), MultitrackModel::IsBlankRole).toBool())
++        fail(QStringLiteral("there is a gap before this clip; close it first (a transition needs two "
++                            "touching clips)"));
++    if (prev < 0)
++        fail(QStringLiteral("this is the first clip on the track; there is nothing to transition from"));
++    if (m.data(m.makeIndex(track, prev), MultitrackModel::IsTransitionRole).toBool())
++        fail(QStringLiteral("there is already a transition before this clip"));
++    const int start = m.data(m.makeIndex(track, clip), MultitrackModel::StartRole).toInt();
++    const int prevDuration = m.data(m.makeIndex(track, prev), MultitrackModel::DurationRole).toInt();
++    const int clipDuration = m.data(m.makeIndex(track, clip), MultitrackModel::DurationRole).toInt();
++    if (duration >= prevDuration || duration >= clipDuration)
++        fail(QStringLiteral("transition (%1 frames) must be shorter than both clips (%2 and %3 frames)")
++                 .arg(duration)
++                 .arg(prevDuration)
++                 .arg(clipDuration));
++    const int position = start - duration;
++    if (!m.addTransitionValid(track, track, clip, position, ripple))
++        fail(QStringLiteral("Shotcut does not allow a transition here"));
++    const QUuid uuid = MAIN.timelineClipUuid(track, clip);
++    const PropList wipe = wipeProps(p);
++
++    auto *stack = MAIN.undoStack();
++    stack->beginMacro(QObject::tr("Add transition"));
++    int transitionIndex = -1;
++    {
++        ConsumerPause pause;
++        auto *command = new Timeline::AddTransitionCommand(dock(), track, clip, position, ripple);
++        stack->push(command);
++        transitionIndex = command->getTransitionIndex();
++        // A new transition item always has a luma transition, so this does not throw
++        // inside the open macro.
++        if (transitionIndex >= 0 && !wipe.isEmpty()) {
++            auto info = m.getClipInfo(track, transitionIndex);
++            if (info && info->producer && info->producer->is_valid()) {
++                Mlt::Producer item(info->producer);
++                if (lumaOf(item))
++                    pushWipeChange(track, transitionIndex, wipe);
++            }
++        }
++    }
++    stack->endMacro();
++    if (transitionIndex < 0)
++        fail(QStringLiteral("the transition could not be created"));
++    QJsonObject result{{"transition", transitionJson(track, transitionIndex)}};
++    int newTrack = -1, newClip = -1;
++    if (m.findClipByUuid(uuid, newTrack, newClip))
++        result.insert("clip", clipJson(newTrack, newClip, false));
++    return result;
++}
++
++QJsonValue RemoteApi::timelineSetTransition(const QJsonObject &p)
++{
++    int track = -1, clip = -1;
++    resolveClip(p, track, clip);
++    if (!model().data(model().makeIndex(track, clip), MultitrackModel::IsTransitionRole).toBool())
++        fail(QStringLiteral("track %1 item %2 is not a transition").arg(track).arg(clip));
++    const PropList wipe = wipeProps(p);
++    if (wipe.isEmpty())
++        badParam(QStringLiteral("nothing to change: give resource, softness or invert"));
++    pushWipeChange(track, clip, wipe);
++    return transitionJson(track, clip);
++}
++
+ // ---------------------------------------------------------------------------
+ // markers.* (the timeline's Markers panel; clicking a marker there seeks to it)
+ // ---------------------------------------------------------------------------
+diff --git a/src/remote/remoteapi.h b/src/remote/remoteapi.h
+index 71ef51c..16bd312 100644
+--- a/src/remote/remoteapi.h
++++ b/src/remote/remoteapi.h
+@@ -90,6 +90,14 @@ private:
+     QJsonValue timelineGain(const QJsonObject &p);
+     QJsonValue timelineAddFilter(const QJsonObject &p);
+     QJsonValue timelineRemoveFilter(const QJsonObject &p);
++    QJsonValue timelineAddTransition(const QJsonObject &p);
++    QJsonValue timelineSetTransition(const QJsonObject &p);
++    // filter.* (undoable, shown in the Filters panel)
++    QJsonValue filterCatalog(const QJsonObject &p);
++    QJsonValue filterList(const QJsonObject &p);
++    QJsonValue filterAdd(const QJsonObject &p);
++    QJsonValue filterSet(const QJsonObject &p);
++    QJsonValue filterRemove(const QJsonObject &p);
+ 
+     // markers
+     QJsonValue markersList(const QJsonObject &p);
 -- 
 2.34.0.windows.1
 

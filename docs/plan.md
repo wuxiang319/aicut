@@ -9,8 +9,8 @@ AICut = Shotcut fork（`third_party\shotcut`，分支 `aicut`）+ Python sidecar
 | 项 | 内容 | 验证 |
 |---|---|---|
 | M0 编译 | MSYS2 UCRT64（Qt 6.12、MLT 7.42）编译 Shotcut；`build-shotcut.ps1` / `run-shotcut.ps1` / `start-aicut.cmd` | 能打开、剪辑、导出 |
-| M1 遥控接口 | `src/remote/`：WebSocket JSON-RPC，40 个方法（工程、时间线、批量放片、滤镜挂载、标记、字幕、截帧、导出、撤销/批量） | `smoke_remote.py` 27/27 |
-| M2 MCP | `aicut-mcp.exe`，32 个工具，Kiro 已配置 | `smoke_mcp.py` |
+| M1 遥控接口 | `src/remote/`：WebSocket JSON-RPC，47 个方法（工程、时间线、批量放片、滤镜、转场、标记、字幕、截帧、导出、撤销/批量） | `smoke_remote.py` 40/40 |
+| M2 MCP | `aicut-mcp.exe`，41 个工具，Kiro 已配置 | `smoke_mcp.py` |
 | 稳定性 | 请求排队；批量操作暂停预览；**MLT 缓存 bug 补丁**（`patches\mlt-7.42-cache-item.patch`，随程序带 `libmlt-7.dll`）；客户端自动重连 | 多次解说全流程无崩溃 |
 
 ### AI 功能（AI 菜单）
@@ -18,7 +18,20 @@ AICut = Shotcut fork（`third_party\shotcut`，分支 `aicut`）+ Python sidecar
 |---|---|
 | AI 字幕 | 本地 GPU Whisper 或 OpenAI 兼容接口 → 新字幕轨，可烧录到画面 |
 | AI 配音 | Azure / Edge / OpenAI 兼容，逐句合成 → 音频轨 + 配音字幕；音色、情感风格下拉框 |
-| AI 助手 | 右侧对话面板，大模型调用剪辑工具（放素材、加文字、分割、裁剪、移动、淡入淡出、截帧自查、字幕、配音、导出），删除前弹窗确认 |
+| AI 助手 | 右侧对话面板，大模型调用剪辑工具（放素材、加文字、分割、裁剪、移动、淡入淡出、特效、转场、截帧自查、导出图片、字幕、配音、导出），删除前弹窗确认 |
+
+### P0：AI 特效与转场（2026-10-25 完成）
+- 遥控接口：`filter.catalog/list/add/set/remove`（可撤销，和“滤镜”面板同步，支持关键帧字符串）、
+  `timeline.add_transition / set_transition`（和在时间线上拖动重叠一样，可撤销）；`preview.snapshot` 可存 JPG
+- 特效预设库 `sidecar/aicut_agent/effects.py`：37 个预设（19 风格、14 运动、4 点缀）+ 溶解和 22 种擦除转场；
+  参数在真实照片上逐个截帧调过
+- MCP / AI 助手工具：`list_effects`、`list_filters`、`add_effect`、`get_effects`、`set_effect`、`remove_effect`、
+  `add_transition`、`set_transition`、`export_frame`；系统提示写入单图特效和图片成片的做法
+- 修复：frei0r 滤镜（故障、发光、RGB偏移、马赛克、饱和度等 30 多个）在 AICut 里一直没加载——Windows 版 MLT
+  只在 `<exe 目录>\lib\frei0r-1` 找插件，`build-shotcut.ps1` 现在会建这个链接；截帧的空白区域改成黑底
+- AI 助手里“我”的消息气泡改为白字
+- 验证：`smoke_remote.py` 40/40；`smoke_chat_effects.py`（真实大模型）9/9：单图“复古胶片 + 推近 + 导出 JPG”、
+  3 张照片成片（随机擦除转场 + 不同方向平移 + 开头闪白）
 | AI 设置 / 测试连接 / 快速导出 MP4 | 配置文件 `%APPDATA%\aicut\config.toml` |
 
 ### 一键生成解说（电影 / 剧集）
@@ -39,24 +52,20 @@ AICut = Shotcut fork（`third_party\shotcut`，分支 `aicut`）+ Python sidecar
 | AI 菜单里的对话框没用鼠标逐个点过 | 新加的“上一集”“排除区间”只走过后台接口 | 手动点一遍 |
 | AI 助手回复不是流式 | 长回复要等 | 改 SSE |
 | 中文翻译有错 | “Slow Zoom In/Out”都译成“逐渐缩小”，“Dissolve”译成“解散”，“Trails”译成“落后” | 改 `shotcut_zh_CN.ts` |
-| `filter` 接口不能改参数、不进撤销 | AI 不能调滤镜 | 见 P0-1 |
-| 遮挡条提示文字已改成“裁切: 矩形” | fork 里这处改动还没编译 | 下次 `build-shotcut.ps1` 生效 |
+| 推近/平移动画不裁满画面 | 竖拍照片放进横屏视频时两侧留黑边 | 图片成片里按图片比例算“铺满”矩形，或加模糊背景（P1-1） |
+| “投影”只对带透明的叠加层有效 | 用在整幅照片上看不出效果 | 预设说明里已写明 |
+| AI 助手的白字气泡没在界面上截图确认 | 改动很小（HTML 颜色） | 打开面板看一眼 |
 
 ## 三、未来计划
 
-### P0：让 AI 能做“炫酷效果”（图片场景的前提）
-1. **滤镜接口和工具**：遥控接口加 `filter.add/set/remove/list`（走 Shotcut 的滤镜命令，可撤销，滤镜面板同步），
-   支持关键帧（`0=…; -1=…` 动画字符串）。MCP / AI 助手加 `add_effect`、`set_effect`、`remove_effect`
-2. **特效预设库**：把常用组合做成命名预设，AI 和用户都按名字用，例如：
-   故障风（故障 + RGB偏移 + 扫描线）、复古胶片（老胶片系列 + 棕褐色调 + 晕影）、梦幻（发光 + 晕影 + 调色）、
-   漫画（半色调 / 色调分离）、Ken Burns（尺寸、位置与旋转的慢速推拉）、文字入场（从左划入、打字机）
-3. **转场工具**：`add_transition(clip_a, clip_b, type, duration)`（重叠两个片段，设置溶解/擦除类型和柔化）
+P0（AI 特效与转场）已完成，见上文。
 
 ### P1：新的一键功能
 1. **一键图片成片**（类似剪映“图文成片”）：选一组图片 + 可选文案/配乐 →
-   大模型看图排序、写字幕或旁白 → 每张图配 Ken Burns 运动和转场 → 配乐节拍对齐切换点 → 可编辑工程。
-   竖屏 / 横屏可选
-2. **单图特效**：AI 菜单“图片特效”，选图片和风格 → 生成静态图（输出单帧）或 5–10 秒动态图（GIF / MP4）
+   大模型看图排序、写字幕或旁白 → 每张图配运动和转场（P0 的预设）→ 配乐节拍对齐切换点 → 可编辑工程。
+   竖屏 / 横屏可选；照片比例和画面不同时铺满或加模糊背景。现在已经可以通过 AI 助手一句话完成基本版
+2. **单图特效**：AI 菜单“图片特效”对话框，选图片和风格（P0 预设，带缩略图预览）→ 静态图或 5–10 秒动态图（GIF / MP4）。
+   现在已经可以通过 AI 助手完成
 3. **配乐卡点**：节拍检测（librosa 或 aubio）→ 标记点 → 片段切换对齐节拍（图片成片和解说都可用）
 4. **自动检测片头曲 / 前情提要**：同一部剧多集之间找重复的音频指纹，自动填排除区间
 5. **解说剩余问题**：对不上的句子换画面而不只是改写；人工改完标记后一键重配该句

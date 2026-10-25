@@ -78,6 +78,15 @@ if (Test-Path $Mlt) {
     Write-Warning "patched libmlt-7.dll not found: run scripts\build-mlt-debug.ps1 (bulk timeline edits can crash without it)"
 }
 
+# On Windows MLT ignores FREI0R_PATH and only looks in <MLT_APPDIR>\lib\frei0r-1, where
+# MLT_APPDIR is the exe directory for our libmlt (built with WINDOWS_DEPLOY). Without this
+# the frei0r filters (Glitch, Glow, RGB Shift, Mosaic, Saturation, ...) are missing.
+$Frei0r = Join-Path $Dist 'lib\frei0r-1'
+if (-not (Test-Path $Frei0r)) {
+    New-Item -ItemType Directory -Force (Join-Path $Dist 'lib') | Out-Null
+    New-Item -ItemType Junction -Path $Frei0r -Target (Join-Path $Ucrt 'lib\frei0r-1') | Out-Null
+}
+
 # On Windows Shotcut loads UI translations from <exe dir>\share\translations,
 # but upstream only installs them for Linux. Needed for the Chinese UI.
 $Tr = Join-Path $Dist 'share\translations'

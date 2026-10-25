@@ -56,6 +56,82 @@ async def security_checks() -> None:
             check(label, True, type(e).__name__)
 
 
+async def effect_checks(sc: ShotcutClient, clip_uuid: str, video_track: int) -> None:
+    """filter.* (undoable filters), effect presets and timeline transitions."""
+    from aicut_agent import effects
+
+    catalog = await sc.call("filter.catalog")
+    ids = {f["id"] for f in catalog["filters"]}
+    needed = {spec["id"] for name in effects.PRESETS for spec in effects.build(name)}
+    check("filter.catalog has every preset filter", needed <= ids,
+          f"{catalog['count']} filters; missing {sorted(needed - ids)}")
+
+    async def rows(target: dict) -> list[dict]:
+        return (await sc.call("filter.list", **target))["filters"]
+
+    target = {"uuid": clip_uuid}
+    base = len(await rows(target))
+    added = await sc.call("filter.add", **target, id="frei0r.glitch0r", properties={"0": 0.3, "2": "0=0;:0.5=1"})
+    listed = await rows(target)
+    row = listed[added["index"]]
+    check("filter.add", len(listed) == base + 1 and row["id"] == "frei0r.glitch0r"
+          and float(row["properties"]["0"]) == 0.3 and row["properties"]["2"].startswith("0=0"),
+          f"{row['name']} {row['properties']}")
+    await sc.call("filter.set", **target, index=added["index"], properties={"0": 0.9})
+    after_set = float((await rows(target))[added["index"]]["properties"]["0"])
+    await sc.call("edit.undo")
+    after_undo = float((await rows(target))[added["index"]]["properties"]["0"])
+    check("filter.set + undo", after_set == 0.9 and after_undo == 0.3, f"{after_set} -> undo {after_undo}")
+    await sc.call("edit.undo")
+    check("undo filter.add", len(await rows(target)) == base)
+    await sc.call("edit.redo")
+    check("redo filter.add", len(await rows(target)) == base + 1)
+    await sc.call("filter.remove", **target, index=added["index"])
+    gone = len(await rows(target)) == base
+    await sc.call("edit.undo")
+    check("filter.remove + undo", gone and len(await rows(target)) == base + 1)
+    await sc.call("filter.remove", **target, index=added["index"])
+
+    before = (await sc.call("edit.history"))["index"]
+    specs = effects.build("vintage", 0.7)
+    res = await sc.call("edit.batch", label="smoke preset", calls=[
+        {"method": "filter.add", "params": {**target, **spec}} for spec in specs])
+    check("preset = one undo step", res["index"] == before + 1 and len(await rows(target)) == base + len(specs),
+          f"{len(specs)} filters")
+    clip = None
+    for t in (await sc.call("timeline.state"))["tracks"]:
+        clip = next((c for c in t["clips"] if c.get("uuid") == clip_uuid), clip)
+    snap = await sc.call("preview.snapshot", position_sec=clip["start"]["sec"] + 1, width=320)
+    check("snapshot with preset", Path(snap["path"]).exists(), snap["path"])
+    await sc.call("edit.undo")
+
+    track_fx = await sc.call("filter.add", track=video_track, id="lift_gamma_gain",
+                             properties={"gain_r": 1.1, "shotcut:filter_version": 1})
+    check("track filter via filter.add", any(f["id"] == "lift_gamma_gain" for f in track_fx["filters"]))
+    await sc.call("edit.undo")
+
+    start = clip["start"]["sec"]
+    tr = await sc.call("timeline.add_transition", uuid=clip_uuid, duration_sec=1, resource="%luma16.pgm",
+                       softness=0.3)
+    # The clip moved 1 s left: the first second of it is now inside the transition item, the
+    # rest of it (and everything after, with ripple) keeps going from the old start.
+    t = tr["transition"]
+    moved = t["start"]["sec"]
+    check("add_transition", abs(moved - (start - 1)) < 0.05 and t.get("resource") == "%luma16.pgm"
+          and abs(t["duration"]["sec"] - 1) < 0.05 and abs(tr["clip"]["start"]["sec"] - start) < 0.05,
+          f"transition at {moved}, clip at {tr['clip']['start']['sec']}, {t.get('resource')}")
+    changed = await sc.call("timeline.set_transition", track=t["track"], clip=t["clip"], resource="")
+    check("set_transition", changed.get("resource") == "", str(changed.get("resource")))
+    snap = await sc.call("preview.snapshot", position_sec=moved + 0.5, width=320)
+    check("snapshot inside transition", Path(snap["path"]).exists(), snap["path"])
+    await sc.call("edit.undo")
+    await sc.call("edit.undo")
+    st = await sc.call("timeline.state")
+    back = next(c for tk in st["tracks"] for c in tk["clips"] if c.get("uuid") == clip_uuid)
+    check("undo add_transition", abs(back["start"]["sec"] - start) < 0.05
+          and not any(c.get("transition") for tk in st["tracks"] for c in tk["clips"]), f"start {back['start']}")
+
+
 async def main() -> int:
     await security_checks()
     async with ShotcutClient() as sc:
@@ -158,6 +234,8 @@ async def main() -> int:
               str([(m["text"], m["start"]["sec"]) for m in listed]))
         gone = await sc.call("markers.remove", prefix="SMOKE")
         check("markers removed by prefix", gone["removed"] == 2, str(gone))
+
+        await effect_checks(sc, b["uuid"], main_video(state))
 
         try:
             await sc.call("timeline.split", uuid=b["uuid"], position=0)
