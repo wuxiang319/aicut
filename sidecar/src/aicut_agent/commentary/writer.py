@@ -238,6 +238,29 @@ class Writer:
         data = await self.ask_json("你是严谨的影视剪辑审片员。只输出 JSON。", content, vision=True)
         return (data.get("results") if isinstance(data, dict) else data) or []
 
+    async def pick_footage(self, items: list[dict[str, Any]], cast: str = "") -> dict[str, dict[str, Any]]:
+        """items: [{id, text, issue, candidates: [{key, image, dialogue}]}] (each image: first |
+        middle | last frame of a nearby stretch of the film) -> {id: {pick: key | "none", seen}}"""
+        content: list[dict[str, Any]] = [{"type": "text", "text": (
+            "下面每句影视解说现在配的画面对不上。给每句提供了几段附近的候选画面（A、B、C…），"
+            "每张图从左到右是那段画面的首帧、中间帧、尾帧。\n"
+            "逐句选出最能支撑这句解说的一段：主体、场景、动作对得上，三帧都没有切到另一场戏，没有黑场和字幕卡。"
+            "解说里写了谁在说话/做事时，画面里要能看到这个人。都不合适就选 none。\n"
+            + (f"人物表：{cast}\n" if cast else "") +
+            '只输出 JSON：{"picks": [{"id": "u_001", "pick": "B", "seen": "所选画面里看到的，20 字内"}]}')}]
+        for it in items:
+            content.append({"type": "text", "text": f"### 解说 {it['id']}：{it['text']}"
+                                                    + (f"（原画面的问题：{it['issue']}）" if it.get("issue") else "")})
+            for c in it["candidates"]:
+                content.append({"type": "text", "text": f"候选 {c['key']}｜该处台词：{c.get('dialogue') or '（无）'}"})
+                content.append({"type": "image_url", "image_url": {"url": c["image"]}})
+        data = await self.ask_json("你是严谨的影视剪辑师，负责给解说配画面。只输出 JSON。", content, vision=True)
+        out: dict[str, dict[str, Any]] = {}
+        for p in (data.get("picks") if isinstance(data, dict) else data) or []:
+            if isinstance(p, dict) and p.get("id"):
+                out[str(p["id"])] = p
+        return out
+
     async def rewrite_mismatches(self, items: list[dict[str, Any]]) -> dict[str, str]:
         """items: [{id, text, seen, dialogue, issue}] -> {id: new text}"""
         if not items:

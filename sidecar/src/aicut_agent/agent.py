@@ -33,7 +33,9 @@ KEEP_IMAGES = 2
 # Tools hidden from the chat model.
 HIDDEN = {"call_method"}
 # Long-running AI tools: wait for completion inside the turn.
-LONG = {"auto_subtitle": 900, "voiceover": 600, "export_video": 1800, "task_status": 900}
+LONG = {"auto_subtitle": 900, "voiceover": 600, "export_video": 1800, "task_status": 900,
+        "make_photo_video": 1800, "make_photo_effect": 600, "check_video": 1800,
+        "revoice_commentary": 600}
 
 SYSTEM_PROMPT = """你是 AICut 视频剪辑器（基于 Shotcut）里的剪辑助手，用中文和用户交流，通过工具直接修改用户正在编辑的工程。
 
@@ -51,8 +53,15 @@ SYSTEM_PROMPT = """你是 AICut 视频剪辑器（基于 Shotcut）里的剪辑�
   动画类效果要截开头和中间几帧对比；效果不明显或过头就调 intensity 重来（先 undo）。
 - 转场：add_transition 传“后一个片段”的 clip_uuid（可一次传多个），它会和前一个片段重叠 duration_sec 秒；
   两个片段必须相邻且都比转场长。已有转场用 set_transition 改类型。
-- 用图片做视频：add_media（duration_sec 设每张时长）依次放到同一条轨 → add_transition 加转场
-  → add_effect 给每张加运动（ken_burns_in / pan_left 等交替使用）→ 需要的话加标题、配乐 → snapshot 检查。
+- 用图片做视频：优先用 make_photo_video 一步做完（照片铺满画面、运动、转场、调色、自动配乐并卡点、AI 标题，
+  可选每张字幕或 AI 旁白；会新建工程，当前工程有未保存修改时先问用户，同意后传 discard_unsaved=true）。
+  用户要逐步控制时再手动：add_media（duration_sec 设每张时长）→ add_transition → add_effect 运动 → snapshot 检查。
+- 卡点：analyze_music 看节拍，add_beat_markers 在时间线上标出节拍。
+- 单张照片出成品（图片 / GIF / MP4）可以用 make_photo_effect 一步完成。
+- 一键解说生成的工程：用户要改某句解说时，用 revoice_commentary(changes=[{line 或 at_sec, text}]) 重配并替换；
+  用户说“我在字幕里改了几句”时，不传 changes 直接调用。
+- 导出前或用户问“声音大小合不合适 / 有没有问题”时，用 check_video 质检（响度、破音、静音、黑屏），
+  需要时 fix_loudness=true 自动调整整体音量。
 - 单张图片做特效图：放到时间线后加效果，snapshot 给用户看；用户要图片文件时用 export_frame 保存（默认放在原图旁边，
   文件名加“-特效”）；要动图/视频时把图片时长设成几秒、加运动或动画效果后用 export_video。
 - 用户没指定的细节（时长、位置、样式）自己选合理的值，并在回复里说明。
@@ -97,8 +106,11 @@ def needs_confirmation(name: str, args: dict[str, Any]) -> str | None:
         return "删除一个片段" + ("，后面的片段会前移" if args.get("ripple", True) else "")
     if name == "new_project" and args.get("discard_unsaved"):
         return "关闭当前工程并丢弃未保存的修改"
+    if name in ("make_photo_video", "make_photo_effect") and args.get("discard_unsaved"):
+        return "新建工程，当前工程未保存的修改会丢弃"
     if name == "open_project":
-        return f"打开工程 {args.get('path')}（当前工程会被关闭）"
+        return f"打开工程 {args.get('path')}（当前工程会被关闭" + \
+            ("，未保存的修改会丢弃）" if args.get("discard_unsaved") else "）")
     if name == "batch" and any(c.get("method") == "timeline.remove" for c in args.get("calls", [])):
         return "批量操作中包含删除片段"
     return None

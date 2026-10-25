@@ -1,7 +1,7 @@
 From cf4586a3ddb0cfeb3747d271322851074d6d1bd6 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 17:45:47 +0800
-Subject: [PATCH 1/7] AICut: remote control API, AI service integration and AI
+Subject: [PATCH 1/8] AICut: remote control API, AI service integration and AI
  menu
 
 - src/remote/: JSON-RPC over WebSocket (127.0.0.1 + token) exposing timeline, subtitles, export, preview and undo through the existing QUndoCommand layer
@@ -2897,7 +2897,7 @@ index 0000000..2f46ea7
 From b5ff8f591f2df81fa27b1df235c9654e3603a9fe Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 18:02:32 +0800
-Subject: [PATCH 2/7] AICut: AI assistant chat panel, voice/style dropdowns
+Subject: [PATCH 2/8] AICut: AI assistant chat panel, voice/style dropdowns
 
 - AiChatDock: chat with the configured LLM, which edits the timeline via the sidecar agent; confirmation dialogs for destructive operations; inline snapshots
 
@@ -3458,7 +3458,7 @@ index bf00eba..283be88 100644
 From 1de84e96b3ac0391e682582c9a1081eb2dcdd1a0 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 20:09:03 +0800
-Subject: [PATCH 3/7] AICut: one-click commentary dialog, bulk timeline API,
+Subject: [PATCH 3/8] AICut: one-click commentary dialog, bulk timeline API,
  safe remote request queue
 
 - AI menu: one-click film/TV commentary dialog (BGM files or library, opening/ending tone)
@@ -4130,7 +4130,7 @@ index 2f46ea7..d996f53 100644
 From 1a1fd6333e7847cc7365ea956bf0ead82df631c0 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 21:56:41 +0800
-Subject: [PATCH 4/7] AICut: track/clip filter API, hard-subtitle option, fix
+Subject: [PATCH 4/8] AICut: track/clip filter API, hard-subtitle option, fix
  bulk-edit crash
 
 - timeline.add_filter / remove_filter (track or clip), track filters in timeline.state
@@ -4395,7 +4395,7 @@ index 3a7f4d3..693b4af 100644
 From b0f2d4a369073b034f499838b6dfa6168479de25 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 00:11:48 +0800
-Subject: [PATCH 5/7] remote: markers.list/add/remove; pause consumer and raise
+Subject: [PATCH 5/8] remote: markers.list/add/remove; pause consumer and raise
  cache for filter edits; commentary dialog: previous episode and excluded
  ranges
 
@@ -4622,7 +4622,7 @@ index 693b4af..71ef51c 100644
 From 0cb3ca4770eadd9d17719901c2f61778e38f9144 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 00:35:00 +0800
-Subject: [PATCH 6/7] commentary dialog: name the cover filter as shown in the
+Subject: [PATCH 6/8] commentary dialog: name the cover filter as shown in the
  Chinese UI
 
 ---
@@ -4649,7 +4649,7 @@ index 5c30b16..f47b885 100644
 From 51a827010f6aa53f611c2f3c12dbd0131ebf28ad Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 08:50:17 +0800
-Subject: [PATCH 7/7] remote: undoable filter.* API, timeline transitions,
+Subject: [PATCH 7/8] remote: undoable filter.* API, timeline transitions,
  JPG/black-background snapshots; chat panel: white text in user bubbles
 
 ---
@@ -5472,6 +5472,925 @@ index 71ef51c..16bd312 100644
  
      // markers
      QJsonValue markersList(const QJsonObject &p);
+-- 
+2.34.0.windows.1
+
+
+From 77b131aa6b504de32c82c02d3b094d96652e8714 Mon Sep 17 00:00:00 2001
+From: XIANG WU <xiangwu@cn.ibm.com>
+Date: Sun, 25 Oct 2026 10:18:06 +0800
+Subject: [PATCH 8/8] AICut P1: photo video, photo effect, quality check,
+ re-voice dialogs; project.new profile; subtitles.set_item/replace_range;
+ flush subtitle edits before save; project.open refuses unsaved changes
+
+---
+ src/models/subtitlesmodel.cpp |  10 +
+ src/models/subtitlesmodel.h   |   7 +-
+ src/remote/aichatdock.cpp     |   5 +-
+ src/remote/aiservice.cpp      | 547 +++++++++++++++++++++++++++++++++-
+ src/remote/aiservice.h        |   8 +
+ src/remote/remoteapi.cpp      | 151 +++++++++-
+ src/remote/remoteapi.h        |   2 +
+ 7 files changed, 724 insertions(+), 6 deletions(-)
+
+diff --git a/src/models/subtitlesmodel.cpp b/src/models/subtitlesmodel.cpp
+index cf729c0..9d998e4 100644
+--- a/src/models/subtitlesmodel.cpp
++++ b/src/models/subtitlesmodel.cpp
+@@ -205,6 +205,16 @@ void SubtitlesModel::requestFeedCommit(int trackIndex)
+     m_commitTimer->start();
+ }
+ 
++void SubtitlesModel::flushPendingCommit()
++{
++    if (m_commitTrack == -1)
++        return;
++    m_commitTimer->stop();
++    const int track = m_commitTrack;
++    m_commitTrack = -1;
++    commitToFeed(track);
++}
++
+ void SubtitlesModel::commitToFeed(int trackIndex)
+ {
+     if (trackIndex >= m_items.size()) {
+diff --git a/src/models/subtitlesmodel.h b/src/models/subtitlesmodel.h
+index 1426e71..dbc510a 100644
+--- a/src/models/subtitlesmodel.h
++++ b/src/models/subtitlesmodel.h
+@@ -1,5 +1,5 @@
+ /*
+- * Copyright (c) 2024 Meltytech, LLC
++ * Copyright (c) 2024-2026 Meltytech, LLC
+  *
+  * This program is free software: you can redistribute it and/or modify
+  * it under the terms of the GNU General Public License as published by
+@@ -115,6 +115,11 @@ protected:
+     QModelIndex parent(const QModelIndex &index) const;
+     QHash<int, QByteArray> roleNames() const;
+ 
++public:
++    // AICut: write a pending (timer-delayed) edit to the feed filter now, e.g. before the
++    // project is saved or rendered right after an edit.
++    void flushPendingCommit();
++
+ private:
+     void requestFeedCommit(int trackIndex);
+     void commitToFeed(int trackIndex);
+diff --git a/src/remote/aichatdock.cpp b/src/remote/aichatdock.cpp
+index ec9c81b..1dfaae9 100644
+--- a/src/remote/aichatdock.cpp
++++ b/src/remote/aichatdock.cpp
+@@ -59,7 +59,10 @@ QString toolLabel(const QString &name)
+         {"list_effects", "查看特效预设"}, {"list_filters", "查看滤镜库"},
+         {"add_effect", "添加特效"}, {"get_effects", "查看片段特效"}, {"set_effect", "调整特效"},
+         {"remove_effect", "删除特效"}, {"add_transition", "添加转场"}, {"set_transition", "修改转场"},
+-        {"export_frame", "导出图片"},
++        {"export_frame", "导出图片"}, {"make_photo_video", "一键图片成片"},
++        {"analyze_music", "分析音乐节拍"}, {"add_beat_markers", "标出节拍"},
++        {"make_photo_effect", "图片特效"}, {"check_video", "成片质检"}, {"detect_intro", "检测片头和前情提要"},
++        {"revoice_commentary", "重配解说句"},
+     };
+     return names.value(name, name);
+ }
+diff --git a/src/remote/aiservice.cpp b/src/remote/aiservice.cpp
+index f47b885..962aebf 100644
+--- a/src/remote/aiservice.cpp
++++ b/src/remote/aiservice.cpp
+@@ -22,6 +22,7 @@
+ #include "docks/timelinedock.h"
+ #include "mainwindow.h"
+ #include "mltcontroller.h"
++#include "settings.h"
+ #include "util.h"
+ 
+ #include <QAction>
+@@ -50,6 +51,7 @@
+ #include <QNetworkAccessManager>
+ #include <QNetworkReply>
+ #include <QNetworkRequest>
++#include <QPixmap>
+ #include <QPlainTextEdit>
+ #include <QProcess>
+ #include <QProgressDialog>
+@@ -58,6 +60,7 @@
+ #include <QScrollArea>
+ #include <QSpinBox>
+ #include <QStandardItemModel>
++#include <QStyle>
+ #include <QTabWidget>
+ #include <QTcpServer>
+ #include <QTimer>
+@@ -279,7 +282,20 @@ void AiService::installMenu()
+     m_menu->addAction(tr("AI 字幕（语音识别）…"), this, [this]() { whenReady([this]() { showSubtitleDialog(); }); });
+     m_menu->addAction(tr("AI 配音（文本转语音）…"), this, [this]() { whenReady([this]() { showVoiceoverDialog(); }); });
+     m_menu->addAction(tr("一键生成解说（电影/剧集）…"), this, [this]() { whenReady([this]() { showCommentaryDialog(); }); });
++    m_menu->addAction(tr("重配改过的解说句"), this, [this]() {
++        whenReady([this]() {
++            const auto answer = QMessageBox::question(
++                &MAIN, tr("重配改过的解说句"),
++                tr("把“解说字幕”轨里改过文字的句子重新配音，并替换时间线上对应的配音（可撤销）。\n\n"
++                   "请先在“字幕”面板里改好要换的句子。继续吗？"));
++            if (answer == QMessageBox::Yes)
++                runTask(QStringLiteral("commentary_revoice"), QJsonObject(), tr("重配解说句"));
++        });
++    });
++    m_menu->addAction(tr("一键图片成片…"), this, [this]() { whenReady([this]() { showPhotoVideoDialog(); }); });
++    m_menu->addAction(tr("图片特效…"), this, [this]() { whenReady([this]() { showPhotoEffectDialog(); }); });
+     m_menu->addAction(tr("快速导出 MP4…"), this, [this]() { whenReady([this]() { showExportDialog(); }); });
++    m_menu->addAction(tr("成片质检…"), this, [this]() { whenReady([this]() { showQualityCheckDialog(); }); });
+     m_menu->addSeparator();
+     m_menu->addAction(tr("AI 设置…"), this, [this]() { whenReady([this]() { showSettings(); }); });
+     m_menu->addAction(tr("测试 AI 服务连接"), this, [this]() { whenReady([this]() { testServices(); }); });
+@@ -884,7 +900,8 @@ void AiService::showCommentaryDialog()
+         prevH->addWidget(prevBrowse);
+         form->addRow(tr("上一集"), prevRow);
+         auto *excluded = new QLineEdit;
+-        excluded->setPlaceholderText(tr("可选：不用的片段，例如“0:00-1:30, 2:10-2:40”（片头曲、本集自带的前情提要）"));
++        excluded->setPlaceholderText(tr("可选：不用的片段，例如“0:00-1:30, 2:10-2:40”。填了上一集时，"
++                                        "片头曲和本集自带的前情提要会自动检测并排除"));
+         form->addRow(tr("排除区间"), excluded);
+         QWidget *prevLabel = form->labelForField(prevRow);
+         auto updateEpisode = [kind, finale, prevRow, prevLabel]() {
+@@ -1080,6 +1097,534 @@ void AiService::showCommentaryDialog()
+     });
+ }
+ 
++bool AiService::confirmNewProject(const QString &title, bool &force)
++{
++    force = false;
++    if (!MAIN.isWindowModified())
++        return true;
++    const auto answer = QMessageBox::question(&MAIN, title,
++                                              tr("当前工程有未保存的修改，这个功能会新建工程。\n\n先保存当前工程吗？"),
++                                              QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel);
++    if (answer == QMessageBox::Cancel)
++        return false;
++    if (answer == QMessageBox::Save && !MAIN.on_actionSave_triggered())
++        return false;
++    force = answer == QMessageBox::Discard;
++    return true;
++}
++
++void AiService::showPhotoVideoDialog()
++{
++    QDialog dialog(&MAIN);
++    dialog.setWindowTitle(tr("一键图片成片"));
++    dialog.resize(700, 780);
++    auto *outer = new QVBoxLayout(&dialog);
++    auto *scroll = new QScrollArea;
++    scroll->setWidgetResizable(true);
++    auto *page = new QWidget;
++    auto *form = new QFormLayout(page);
++    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
++    scroll->setWidget(page);
++    outer->addWidget(scroll, 1);
++
++    // Photos: files and/or folders, in order
++    auto *list = new QListWidget;
++    list->setMinimumHeight(150);
++    list->setSelectionMode(QAbstractItemView::ExtendedSelection);
++    list->setDragDropMode(QAbstractItemView::InternalMove);
++    auto *count = new QLabel;
++    auto updateCount = [list, count]() {
++        count->setText(tr("%1 项（文件夹里的图片按文件名顺序；可拖动排序）").arg(list->count()));
++    };
++    const QString imageFilter = tr("图片 (*.jpg *.jpeg *.png *.webp *.bmp *.tif *.tiff)");
++    auto *addFiles = new QPushButton(tr("添加图片…"));
++    connect(addFiles, &QPushButton::clicked, list, [list, updateCount, imageFilter]() {
++        const QStringList files = QFileDialog::getOpenFileNames(list, tr("选择图片"), Settings.openPath(), imageFilter);
++        for (const auto &f : files)
++            list->addItem(QDir::toNativeSeparators(f));
++        if (!files.isEmpty())
++            Settings.setOpenPath(QFileInfo(files.first()).path());
++        updateCount();
++    });
++    auto *addFolder = new QPushButton(tr("添加文件夹…"));
++    connect(addFolder, &QPushButton::clicked, list, [list, updateCount]() {
++        const QString dir = QFileDialog::getExistingDirectory(list, tr("选择图片文件夹"), Settings.openPath());
++        if (!dir.isEmpty()) {
++            auto *item = new QListWidgetItem(QDir::toNativeSeparators(dir));
++            item->setIcon(list->style()->standardIcon(QStyle::SP_DirIcon));
++            list->addItem(item);
++            Settings.setOpenPath(dir);
++        }
++        updateCount();
++    });
++    auto *remove = new QPushButton(tr("移除"));
++    connect(remove, &QPushButton::clicked, list, [list, updateCount]() {
++        qDeleteAll(list->selectedItems());
++        updateCount();
++    });
++    auto *clear = new QPushButton(tr("清空"));
++    connect(clear, &QPushButton::clicked, list, [list, updateCount]() {
++        list->clear();
++        updateCount();
++    });
++    auto *listRow = new QWidget;
++    auto *listH = new QHBoxLayout(listRow);
++    listH->setContentsMargins(0, 0, 0, 0);
++    listH->addWidget(list, 1);
++    auto *listButtons = new QVBoxLayout;
++    for (auto *b : {addFiles, addFolder, remove, clear})
++        listButtons->addWidget(b);
++    listButtons->addStretch(1);
++    listH->addLayout(listButtons);
++    form->addRow(tr("照片"), listRow);
++    form->addRow(QString(), count);
++    updateCount();
++
++    auto *orientation = new QComboBox;
++    orientation->addItem(tr("横屏 16:9（1920×1080）"), QStringLiteral("landscape"));
++    orientation->addItem(tr("竖屏 9:16（1080×1920，抖音/视频号）"), QStringLiteral("portrait"));
++    orientation->addItem(tr("方形 1:1（1080×1080）"), QStringLiteral("square"));
++    form->addRow(tr("画面"), orientation);
++    auto *seconds = new QDoubleSpinBox;
++    seconds->setRange(1.0, 15.0);
++    seconds->setDecimals(1);
++    seconds->setSingleStep(0.5);
++    seconds->setValue(3.0);
++    seconds->setSuffix(tr(" 秒"));
++    form->addRow(tr("每张时长"), seconds);
++    auto *order = new QComboBox;
++    order->addItem(tr("按上面的顺序"), QStringLiteral("given"));
++    order->addItem(tr("按拍摄时间"), QStringLiteral("time"));
++    order->addItem(tr("AI 按故事排序"), QStringLiteral("ai"));
++    form->addRow(tr("顺序"), order);
++    auto *fit = new QComboBox;
++    fit->addItem(tr("模糊背景（完整显示照片，空白处用模糊的照片填满）"), QStringLiteral("blur"));
++    fit->addItem(tr("裁剪铺满（裁掉超出画面的部分）"), QStringLiteral("crop"));
++    fit->addItem(tr("完整显示（留黑边）"), QStringLiteral("fit"));
++    form->addRow(tr("画面适配"), fit);
++
++    auto *look = new QComboBox;
++    const QList<QPair<QString, QString>> looks{
++        {tr("AI 按照片自动选"), "auto"}, {tr("不调色"), "none"}, {tr("电影感"), "cinematic"},
++        {tr("暖色调"), "warm"}, {tr("冷色调"), "cool"}, {tr("鲜艳"), "vibrant"}, {tr("梦幻柔光"), "dreamy"},
++        {tr("复古胶片"), "vintage"}, {tr("黑白"), "black_white"}, {tr("赛博朋克"), "cyberpunk"},
++        {tr("漫画网点"), "comic"}, {tr("故障风"), "glitch"}};
++    for (const auto &l : looks)
++        look->addItem(l.first, l.second);
++    form->addRow(tr("调色风格"), look);
++    auto *motion = new QComboBox;
++    const QList<QPair<QString, QString>> motions{
++        {tr("推近、拉远、平移交替"), "auto"}, {tr("不要运动"), "none"}, {tr("全部缓慢推近"), "ken_burns_in"},
++        {tr("全部缓慢拉远"), "ken_burns_out"}, {tr("全部向左平移"), "pan_left"}, {tr("全部向右平移"), "pan_right"}};
++    for (const auto &m : motions)
++        motion->addItem(m.first, m.second);
++    form->addRow(tr("照片运动"), motion);
++    auto *transition = new QComboBox;
++    transition->addItem(tr("随机擦除（每个不同）"), QStringLiteral("random"));
++    transition->addItem(tr("溶解"), QStringLiteral("dissolve"));
++    transition->addItem(tr("圆形展开"), QStringLiteral("iris_circle"));
++    transition->addItem(tr("时钟扫描"), QStringLiteral("clock_top"));
++    transition->addItem(tr("横向条"), QStringLiteral("bar_horizontal"));
++    transition->addItem(tr("无（硬切）"), QStringLiteral("none"));
++    auto *transitionSec = new QDoubleSpinBox;
++    transitionSec->setRange(0.2, 2.0);
++    transitionSec->setDecimals(1);
++    transitionSec->setSingleStep(0.1);
++    transitionSec->setValue(0.8);
++    transitionSec->setSuffix(tr(" 秒"));
++    auto *trRow = new QWidget;
++    auto *trH = new QHBoxLayout(trRow);
++    trH->setContentsMargins(0, 0, 0, 0);
++    trH->addWidget(transition, 1);
++    trH->addWidget(new QLabel(tr("时长")));
++    trH->addWidget(transitionSec);
++    form->addRow(tr("转场"), trRow);
++    connect(transition, &QComboBox::currentIndexChanged, transitionSec, [transition, transitionSec]() {
++        transitionSec->setEnabled(transition->currentData().toString() != QLatin1String("none"));
++    });
++
++    auto *bgmMode = new QComboBox;
++    bgmMode->addItem(tr("自动：按照片的情绪从曲库挑一首"), QStringLiteral("auto"));
++    bgmMode->addItem(tr("指定："), QStringLiteral("files"));
++    bgmMode->addItem(tr("不要配乐"), QStringLiteral("none"));
++    auto *bgmFile = new QLineEdit;
++    bgmFile->setPlaceholderText(tr("音乐文件"));
++    auto *bgmBrowse = new QPushButton(tr("浏览…"));
++    connect(bgmBrowse, &QPushButton::clicked, bgmFile, [bgmFile, bgmMode]() {
++        const QString f = QFileDialog::getOpenFileName(bgmFile, tr("选择配乐"), bgmFile->text(),
++                                                       tr("音频 (*.mp3 *.wav *.m4a *.flac *.ogg *.aac)"));
++        if (!f.isEmpty()) {
++            bgmFile->setText(QDir::toNativeSeparators(f));
++            bgmMode->setCurrentIndex(1);
++        }
++    });
++    auto *bgmRow = new QWidget;
++    auto *bgmH = new QHBoxLayout(bgmRow);
++    bgmH->setContentsMargins(0, 0, 0, 0);
++    bgmH->addWidget(bgmMode);
++    bgmH->addWidget(bgmFile, 1);
++    bgmH->addWidget(bgmBrowse);
++    form->addRow(tr("配乐"), bgmRow);
++    auto *beatSync = new QCheckBox(tr("卡点：转场对齐音乐节拍（照片时长会在设定值上下浮动）"));
++    beatSync->setChecked(true);
++    form->addRow(QString(), beatSync);
++    auto updateBgm = [bgmMode, bgmFile, bgmBrowse, beatSync]() {
++        const QString m = bgmMode->currentData().toString();
++        bgmFile->setEnabled(m == QLatin1String("files"));
++        bgmBrowse->setEnabled(m == QLatin1String("files"));
++        beatSync->setEnabled(m != QLatin1String("none"));
++    };
++    connect(bgmMode, &QComboBox::currentIndexChanged, &dialog, updateBgm);
++    updateBgm();
++
++    auto *title = new QLineEdit;
++    title->setPlaceholderText(tr("留空由 AI 根据照片起标题"));
++    auto *noTitle = new QCheckBox(tr("不要标题"));
++    connect(noTitle, &QCheckBox::toggled, title, [title](bool on) { title->setEnabled(!on); });
++    auto *titleRow = new QWidget;
++    auto *titleH = new QHBoxLayout(titleRow);
++    titleH->setContentsMargins(0, 0, 0, 0);
++    titleH->addWidget(title, 1);
++    titleH->addWidget(noTitle);
++    form->addRow(tr("标题"), titleRow);
++    auto *words = new QComboBox;
++    words->addItem(tr("无"), QStringLiteral("none"));
++    words->addItem(tr("AI 看图给每张写一句字幕"), QStringLiteral("captions"));
++    words->addItem(tr("AI 写旁白并配音（带字幕）"), QStringLiteral("narration"));
++    form->addRow(tr("文字"), words);
++    auto *engine = new QComboBox;
++    engine->addItem(tr("Azure 语音"), QStringLiteral("azure"));
++    engine->addItem(tr("Edge 在线语音（免费，非官方）"), QStringLiteral("edge"));
++    engine->addItem(tr("OpenAI 兼容 API"), QStringLiteral("openai"));
++    auto *voice = createVoiceCombo();
++    auto *voiceRow = new QWidget;
++    auto *voiceH = new QHBoxLayout(voiceRow);
++    voiceH->setContentsMargins(0, 0, 0, 0);
++    voiceH->addWidget(engine);
++    voiceH->addWidget(voice, 1);
++    form->addRow(tr("旁白音色"), voiceRow);
++    auto loadVoices = [this, engine, voice]() { populateVoices(voice, engine->currentData().toString(), QString()); };
++    connect(engine, &QComboBox::currentIndexChanged, voice, loadVoices);
++    bool voicesLoaded = false;
++    auto updateWords = [&voicesLoaded, words, voiceRow, loadVoices]() {
++        const bool narr = words->currentData().toString() == QLatin1String("narration");
++        voiceRow->setEnabled(narr);
++        if (narr && !voicesLoaded) {
++            voicesLoaded = true;
++            loadVoices();
++        }
++    };
++    connect(words, &QComboBox::currentIndexChanged, &dialog, updateWords);
++    updateWords();
++    auto *extra = new QPlainTextEdit;
++    extra->setPlaceholderText(tr("可选：其他要求，例如“这是给妈妈的生日视频，语气温暖”"));
++    extra->setMaximumHeight(70);
++    form->addRow(tr("其他要求"), extra);
++
++    auto *note = new QLabel(tr("流程：照片转正并铺满画面 → AI 看图起标题、选调色和配乐情绪 → 配乐分析节拍 → "
++                               "照片按节拍切换，加运动和转场 → 生成可编辑的新工程（保存在第一张照片旁边的“aicut成片-时间”文件夹）。"
++                               "会新建工程，替换当前时间线。"));
++    note->setWordWrap(true);
++    outer->addWidget(note);
++    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
++    buttons->button(QDialogButtonBox::Ok)->setText(tr("开始生成"));
++    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&]() {
++        if (list->count() == 0)
++            QMessageBox::information(&dialog, tr("一键图片成片"), tr("请先添加照片或文件夹。"));
++        else if (bgmMode->currentData().toString() == QLatin1String("files")
++                 && !QFileInfo::exists(bgmFile->text().trimmed()))
++            QMessageBox::information(&dialog, tr("一键图片成片"), tr("找不到配乐文件。"));
++        else
++            dialog.accept();
++    });
++    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
++    outer->addWidget(buttons);
++    if (dialog.exec() != QDialog::Accepted)
++        return;
++    bool force = false;
++    if (!confirmNewProject(tr("一键图片成片"), force))
++        return;
++
++    QJsonArray images;
++    for (int i = 0; i < list->count(); ++i)
++        images.append(list->item(i)->text());
++    const QString bgm = bgmMode->currentData().toString();
++    const QString w = words->currentData().toString();
++    QJsonObject params{
++        {"images", images},
++        {"orientation", orientation->currentData().toString()},
++        {"seconds", seconds->value()},
++        {"order", order->currentData().toString()},
++        {"fit", fit->currentData().toString()},
++        {"look", look->currentData().toString()},
++        {"motion", motion->currentData().toString()},
++        {"transition", transition->currentData().toString()},
++        {"transition_sec", transitionSec->value()},
++        {"bgm", bgm == QLatin1String("files")
++                    ? QJsonObject{{"mode", "files"}, {"files", QJsonArray{bgmFile->text().trimmed()}}}
++                    : QJsonObject{{"mode", bgm}}},
++        {"beat_sync", beatSync->isChecked()},
++        {"title", noTitle->isChecked() ? QString() : title->text().trimmed()},
++        {"title_mode", noTitle->isChecked() ? "none" : (title->text().trimmed().isEmpty() ? "auto" : "text")},
++        {"captions", w == QLatin1String("captions")},
++        {"narration", w == QLatin1String("narration")},
++        {"extra", extra->toPlainText().trimmed()},
++        {"force", force},
++    };
++    if (w == QLatin1String("narration")) {
++        params.insert("engine", engine->currentData().toString());
++        params.insert("voice", voiceValue(voice));
++    }
++    runTask(QStringLiteral("photo_video"), params, tr("一键图片成片"));
++}
++
++void AiService::runQuietTask(const QString &name, const QJsonObject &params,
++                             std::function<void(const QJsonObject &task)> done)
++{
++    request("POST", QStringLiteral("/tasks"), QJsonObject{{"name", name}, {"params", params}},
++            [this, done](const QJsonObject &r, const QString &err) {
++                if (!err.isEmpty()) {
++                    done(QJsonObject{{"state", "error"}, {"error", err}});
++                    return;
++                }
++                const QString id = r.value(QLatin1String("id")).toString();
++                auto *timer = new QTimer(this);
++                timer->setInterval(500);
++                connect(timer, &QTimer::timeout, this, [this, timer, id, done]() {
++                    request("GET", QStringLiteral("/tasks/%1").arg(id), QJsonObject(),
++                            [timer, done](const QJsonObject &task, const QString &err) {
++                                if (!timer->isActive())
++                                    return;
++                                if (!err.isEmpty() || task.value(QLatin1String("state")).toString()
++                                                          != QLatin1String("running")) {
++                                    timer->stop();
++                                    timer->deleteLater();
++                                    done(err.isEmpty() ? task : QJsonObject{{"state", "error"}, {"error", err}});
++                                }
++                            });
++                });
++                timer->start();
++            });
++}
++
++void AiService::showPhotoEffectDialog()
++{
++    bool force = false;
++    if (!confirmNewProject(tr("图片特效"), force))
++        return;
++    Q_UNUSED(force)
++    request("GET", QStringLiteral("/effects"), QJsonObject(), [this](const QJsonObject &catalog,
++                                                                     const QString &err) {
++        if (!err.isEmpty()) {
++            QMessageBox::warning(&MAIN, tr("图片特效"), err);
++            return;
++        }
++        QDialog dialog(&MAIN);
++        dialog.setWindowTitle(tr("图片特效"));
++        dialog.resize(860, 640);
++        auto *outer = new QHBoxLayout(&dialog);
++        auto *left = new QVBoxLayout;
++        auto *form = new QFormLayout;
++        form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
++
++        // Default: an image opened in the Source player
++        QString start;
++        if (MLT.isClip() && MLT.isImageProducer(MLT.producer()))
++            start = QDir::toNativeSeparators(Util::GetFilenameFromProducer(MLT.producer()));
++        auto *image = new QLineEdit(start);
++        image->setPlaceholderText(tr("选择一张照片"));
++        auto *browse = new QPushButton(tr("浏览…"));
++        connect(browse, &QPushButton::clicked, image, [image]() {
++            const QString f = QFileDialog::getOpenFileName(image, tr("选择图片"),
++                                                           image->text().isEmpty() ? Settings.openPath() : image->text(),
++                                                           tr("图片 (*.jpg *.jpeg *.png *.webp *.bmp *.tif *.tiff)"));
++            if (!f.isEmpty())
++                image->setText(QDir::toNativeSeparators(f));
++        });
++        auto *imgRow = new QWidget;
++        auto *imgH = new QHBoxLayout(imgRow);
++        imgH->setContentsMargins(0, 0, 0, 0);
++        imgH->addWidget(image, 1);
++        imgH->addWidget(browse);
++        form->addRow(tr("图片"), imgRow);
++
++        auto *list = new QListWidget;
++        const QList<QPair<QString, QString>> groups{{"looks", tr("风格（可多选叠加）")},
++                                                    {"motions", tr("运动（导出 GIF / MP4 时有效）")},
++                                                    {"accents", tr("点缀")}};
++        for (const auto &g : groups) {
++            auto *header = new QListWidgetItem(g.second);
++            QFont bold = header->font();
++            bold.setBold(true);
++            header->setFont(bold);
++            header->setFlags(Qt::NoItemFlags);
++            list->addItem(header);
++            for (const auto &v : catalog.value(g.first).toArray()) {
++                const QJsonObject e = v.toObject();
++                auto *item = new QListWidgetItem(QStringLiteral("%1 — %2").arg(e.value("name").toString(),
++                                                                                  e.value("about").toString()));
++                item->setData(Qt::UserRole, e.value("effect").toString());
++                item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsUserCheckable);
++                item->setCheckState(Qt::Unchecked);
++                list->addItem(item);
++            }
++        }
++        form->addRow(tr("特效"), list);
++        auto *intensity = new QSpinBox;
++        intensity->setRange(0, 100);
++        intensity->setValue(60);
++        intensity->setSuffix(QStringLiteral("%"));
++        form->addRow(tr("强度"), intensity);
++        auto *output = new QComboBox;
++        output->addItem(tr("图片（JPG，原图分辨率）"), QStringLiteral("image"));
++        output->addItem(tr("GIF 动图"), QStringLiteral("gif"));
++        output->addItem(tr("MP4 视频"), QStringLiteral("mp4"));
++        form->addRow(tr("导出为"), output);
++        auto *duration = new QDoubleSpinBox;
++        duration->setRange(1.0, 30.0);
++        duration->setDecimals(1);
++        duration->setValue(5.0);
++        duration->setSuffix(tr(" 秒"));
++        form->addRow(tr("动图时长"), duration);
++        auto *path = new QLineEdit;
++        path->setPlaceholderText(tr("留空 = 保存在原图旁边，文件名加“-特效”"));
++        form->addRow(tr("保存到"), path);
++        connect(output, &QComboBox::currentIndexChanged, duration, [output, duration]() {
++            duration->setEnabled(output->currentData().toString() != QLatin1String("image"));
++        });
++        duration->setEnabled(false);
++        left->addLayout(form, 1);
++
++        auto *right = new QVBoxLayout;
++        auto *preview = new QLabel(tr("勾选特效后点“预览”"));
++        preview->setAlignment(Qt::AlignCenter);
++        preview->setMinimumSize(360, 360);
++        preview->setFrameShape(QFrame::StyledPanel);
++        auto *previewBtn = new QPushButton(tr("预览"));
++        right->addWidget(preview, 1);
++        right->addWidget(previewBtn);
++
++        auto chosen = [list]() {
++            QJsonArray names;
++            for (int i = 0; i < list->count(); ++i)
++                if (list->item(i)->checkState() == Qt::Checked)
++                    names.append(list->item(i)->data(Qt::UserRole).toString());
++            return names;
++        };
++        QPointer<QLabel> previewGuard(preview);
++        QPointer<QPushButton> btnGuard(previewBtn);
++        // The user already saved or discarded their project above; previews replace our own.
++        connect(previewBtn, &QPushButton::clicked, &dialog, [=]() {
++            if (!QFileInfo::exists(image->text().trimmed())) {
++                QMessageBox::information(previewGuard, tr("图片特效"), tr("请先选择图片。"));
++                return;
++            }
++            previewBtn->setEnabled(false);
++            preview->setText(tr("正在渲染预览…"));
++            const QJsonObject params{{"image", image->text().trimmed()}, {"presets", chosen()},
++                                     {"intensity", intensity->value() / 100.0}, {"output", "preview"},
++                                     {"force", true}};
++            runQuietTask(QStringLiteral("photo_effect"), params, [previewGuard, btnGuard](const QJsonObject &task) {
++                if (!previewGuard || !btnGuard)
++                    return;
++                btnGuard->setEnabled(true);
++                if (task.value(QLatin1String("state")).toString() != QLatin1String("done")) {
++                    previewGuard->setText(task.value(QLatin1String("error")).toString(tr("预览失败")));
++                    return;
++                }
++                const QPixmap pix(task.value(QLatin1String("result")).toObject().value(QLatin1String("preview")).toString());
++                previewGuard->setPixmap(pix.scaled(previewGuard->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
++            });
++        });
++
++        auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Close);
++        buttons->button(QDialogButtonBox::Ok)->setText(tr("导出"));
++        connect(buttons, &QDialogButtonBox::accepted, &dialog, [&]() {
++            if (!QFileInfo::exists(image->text().trimmed()))
++                QMessageBox::information(&dialog, tr("图片特效"), tr("请先选择图片。"));
++            else if (chosen().isEmpty())
++                QMessageBox::information(&dialog, tr("图片特效"), tr("请至少勾选一个特效。"));
++            else
++                dialog.accept();
++        });
++        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
++        right->addWidget(buttons);
++        outer->addLayout(left, 3);
++        outer->addLayout(right, 2);
++        if (dialog.exec() != QDialog::Accepted)
++            return;
++        QJsonObject params{{"image", image->text().trimmed()}, {"presets", chosen()},
++                           {"intensity", intensity->value() / 100.0},
++                           {"output", output->currentData().toString()}, {"duration", duration->value()},
++                           {"force", true}};
++        if (!path->text().trimmed().isEmpty())
++            params.insert("path", path->text().trimmed());
++        runTask(QStringLiteral("photo_effect"), params, tr("图片特效"));
++    });
++}
++
++void AiService::showQualityCheckDialog()
++{
++    QDialog dialog(&MAIN);
++    dialog.setWindowTitle(tr("成片质检"));
++    auto *form = new QFormLayout(&dialog);
++    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
++    auto *source = new QComboBox;
++    source->addItem(tr("当前时间线（先渲染一遍，问题会标在时间线上）"), QString());
++    source->addItem(tr("已经导出的视频文件…"), QStringLiteral("file"));
++    auto *file = new QLineEdit;
++    file->setEnabled(false);
++    auto *browse = new QPushButton(tr("浏览…"));
++    browse->setEnabled(false);
++    connect(browse, &QPushButton::clicked, file, [file]() {
++        const QString f = QFileDialog::getOpenFileName(file, tr("选择视频"), file->text(),
++                                                       tr("视频 (*.mp4 *.mov *.mkv *.webm *.avi);;所有文件 (*)"));
++        if (!f.isEmpty())
++            file->setText(QDir::toNativeSeparators(f));
++    });
++    connect(source, &QComboBox::currentIndexChanged, &dialog, [source, file, browse]() {
++        const bool f = source->currentIndex() == 1;
++        file->setEnabled(f);
++        browse->setEnabled(f);
++    });
++    auto *fileRow = new QWidget;
++    auto *fileH = new QHBoxLayout(fileRow);
++    fileH->setContentsMargins(0, 0, 0, 0);
++    fileH->addWidget(file, 1);
++    fileH->addWidget(browse);
++    form->addRow(tr("检查"), source);
++    form->addRow(QString(), fileRow);
++    auto *target = new QComboBox;
++    target->addItem(tr("网络平台（抖音 / B站 / YouTube，-14 LUFS）"), QStringLiteral("web"));
++    target->addItem(tr("广播电视（-23 LUFS）"), QStringLiteral("broadcast"));
++    form->addRow(tr("响度目标"), target);
++    auto *fix = new QCheckBox(tr("自动调整整体音量到目标（加“增益 / 音量”滤镜，可撤销；不会让峰值超过 -1 dBTP）"));
++    form->addRow(QString(), fix);
++    connect(source, &QComboBox::currentIndexChanged, fix, [source, fix]() {
++        fix->setEnabled(source->currentIndex() == 0);
++    });
++    form->addRow(new QLabel(tr("检查：整体响度、真峰值（破音）、突然变响、长时间静音、黑屏、长时间静止画面。")));
++    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
++    buttons->button(QDialogButtonBox::Ok)->setText(tr("开始检查"));
++    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&]() {
++        if (source->currentIndex() == 0 && !MAIN.isMultitrackValid())
++            QMessageBox::information(&dialog, tr("成片质检"), tr("时间线是空的。"));
++        else if (source->currentIndex() == 1 && !QFileInfo::exists(file->text().trimmed()))
++            QMessageBox::information(&dialog, tr("成片质检"), tr("请选择视频文件。"));
++        else
++            dialog.accept();
++    });
++    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
++    form->addRow(buttons);
++    if (dialog.exec() != QDialog::Accepted)
++        return;
++    QJsonObject params{{"target", target->currentData().toString()},
++                       {"fix", source->currentIndex() == 0 && fix->isChecked()}};
++    if (source->currentIndex() == 1)
++        params.insert("path", file->text().trimmed());
++    runTask(QStringLiteral("qc"), params, tr("成片质检"));
++}
++
+ void AiService::showExportDialog()
+ {
+     if (!MAIN.isMultitrackValid()) {
+diff --git a/src/remote/aiservice.h b/src/remote/aiservice.h
+index 9bf9596..48fdf73 100644
+--- a/src/remote/aiservice.h
++++ b/src/remote/aiservice.h
+@@ -75,6 +75,14 @@ private:
+     void showVoiceoverDialog();
+     void showExportDialog();
+     void showCommentaryDialog();
++    void showPhotoVideoDialog();
++    void showPhotoEffectDialog();
++    void showQualityCheckDialog();
++    /// Runs a sidecar task without the progress dialog; \a done gets the task's final state.
++    void runQuietTask(const QString &name, const QJsonObject &params,
++                      std::function<void(const QJsonObject &task)> done);
++    /// Confirms replacing the open project; sets \a force when the user discards changes.
++    bool confirmNewProject(const QString &title, bool &force);
+     void testServices();
+     void openConfigFile();
+ 
+diff --git a/src/remote/remoteapi.cpp b/src/remote/remoteapi.cpp
+index 41936af..25e277e 100644
+--- a/src/remote/remoteapi.cpp
++++ b/src/remote/remoteapi.cpp
+@@ -18,6 +18,7 @@
+ #include "remoteapi.h"
+ 
+ #include "Logger.h"
++#include "commands/subtitlecommands.h"
+ #include "commands/timelinecommands.h"
+ #include "controllers/filtercontroller.h"
+ #include "docks/timelinedock.h"
+@@ -57,6 +58,7 @@
+ #include <cmath>
+ #include <functional>
+ #include <memory>
++#include <numeric>
+ #include <optional>
+ 
+ // ---------------------------------------------------------------------------
+@@ -521,7 +523,16 @@ QJsonValue RemoteApi::call(const QString &method, const QJsonObject &params)
+     if (it == m_methods.constEnd())
+         throw RemoteError{RemoteError::MethodNotFound,
+                           QStringLiteral("unknown method '%1'; call system.methods").arg(method)};
+-    return it->handler(params);
++    // Subtitle edits reach the MLT feed filter only after a 500 ms timer. A save, export or
++    // snapshot that follows right away would miss them, so write pending edits around each call.
++    auto flushSubtitles = []() {
++        if (MAIN.timelineDock() && MAIN.timelineDock()->subtitlesModel())
++            MAIN.timelineDock()->subtitlesModel()->flushPendingCommit();
++    };
++    flushSubtitles();
++    const QJsonValue result = it->handler(params);
++    flushSubtitles();
++    return result;
+ }
+ 
+ void RemoteApi::registerMethods()
+@@ -543,9 +554,14 @@ void RemoteApi::registerMethods()
+         "Project file, modified flag, video profile (width/height/fps), duration and playhead.",
+         bind(&RemoteApi::projectInfo));
+     add("project.new",
+-        "Close the current project and start empty. Fails on unsaved changes unless force=true.",
++        "Close the current project and start empty. Fails on unsaved changes unless force=true. "
++        "{force?, profile? (MLT profile name such as 'atsc_1080p_30', or {width, height, fps}) "
++        "sets the video mode of this project only}",
+         bind(&RemoteApi::projectNew));
+-    add("project.open", "Open a project (.mlt) or media file. {path}", bind(&RemoteApi::projectOpen));
++    add("project.open",
++        "Open a project (.mlt) or media file. {path, force?=false} fails on unsaved changes "
++        "unless force (discards them)",
++        bind(&RemoteApi::projectOpen));
+     add("project.save",
+         "Save the project. {path?} required if the project was never saved; adds .mlt.",
+         bind(&RemoteApi::projectSave));
+@@ -658,6 +674,14 @@ void RemoteApi::registerMethods()
+         "{name?=last track, font?, size?, color?, outline_color?, outline?, bg_color?, geometry?, "
+         "halign?, valign?}",
+         bind(&RemoteApi::subtitlesBurnIn));
++    add("subtitles.set_item",
++        "Change one subtitle (undoable). {name | track, index (see subtitles.list items), text?, end_sec?}",
++        bind(&RemoteApi::subtitlesSetItem));
++    add("subtitles.replace_range",
++        "Replace the subtitles that start in [from_sec, to_sec) with new ones, one undo step. "
++        "{name | track, from_sec, to_sec, items: [{start_sec, end_sec, text}] (inside the range, "
++        "in order; empty = just remove), label?}",
++        bind(&RemoteApi::subtitlesReplaceRange));
+     add("subtitles.remove_track", "Remove a subtitle track. {name}",
+         bind(&RemoteApi::subtitlesRemoveTrack));
+ 
+@@ -744,6 +768,14 @@ QJsonValue RemoteApi::projectOpen(const QJsonObject &p)
+     const QString path = QDir::fromNativeSeparators(requireString(p, QStringLiteral("path")));
+     if (!QFileInfo::exists(path))
+         fail(QStringLiteral("file not found: %1").arg(path));
++    // MAIN.open() would ask "save your changes?" in a modal dialog, which blocks this call
++    // (and answering Yes writes the edits into the current file). Same rule as project.new.
++    if (MAIN.isWindowModified()) {
++        if (!p.value(QLatin1String("force")).toBool(false))
++            fail(QStringLiteral("the project has unsaved changes; call project.save first or pass "
++                                "force=true to discard them"));
++        MAIN.setWindowModified(false);
++    }
+     MAIN.open(path);
+     QCoreApplication::processEvents();
+     return projectInfo(QJsonObject());
+@@ -760,6 +792,51 @@ QJsonValue RemoteApi::projectNew(const QJsonObject &p)
+     // Same as File > Close; the slot is private, so go through the meta-object.
+     QMetaObject::invokeMethod(&MAIN, "on_actionClose_triggered", Qt::DirectConnection);
+     QCoreApplication::processEvents();
++
++    // Optional video mode for this project only (the user's Settings > Video Mode is kept;
++    // the next project.new / File > Close goes back to it).
++    const QJsonValue profile = p.value(QLatin1String("profile"));
++    if (profile.isString() && !profile.toString().isEmpty()) {
++        Mlt::Profile check(profile.toString().toUtf8().constData());
++        if (check.width() <= 0)
++            badParam(QStringLiteral("unknown MLT profile '%1'").arg(profile.toString()));
++        MAIN.setProfile(profile.toString());
++    } else if (profile.isObject()) {
++        const QJsonObject o = profile.toObject();
++        const int w = o.value(QLatin1String("width")).toInt() & ~1;
++        const int h = o.value(QLatin1String("height")).toInt() & ~1;
++        const double fps = o.value(QLatin1String("fps")).toDouble(30.0);
++        if (w < 16 || h < 16 || w > 8192 || h > 8192 || fps <= 0 || fps > 240)
++            badParam(QStringLiteral("profile needs width/height 16..8192 and fps 0..240"));
++        int num = qRound(fps * 1000), den = 1000;
++        if (std::abs(fps - qRound(fps)) < 0.001) {
++            num = qRound(fps);
++            den = 1;
++        }
++        const int g = std::gcd(w, h);
++        QDir dir(QDir::temp().filePath(QStringLiteral("aicut-profiles")));
++        dir.mkpath(QStringLiteral("."));
++        const QString path = dir.filePath(QStringLiteral("aicut_%1x%2_%3").arg(w).arg(h).arg(fps));
++        QFile file(path);
++        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
++            fail(QStringLiteral("cannot write %1").arg(path));
++        file.write(QStringLiteral("description=AICut %1x%2 %3 fps\nframe_rate_num=%4\nframe_rate_den=%5\n"
++                                  "width=%1\nheight=%2\nprogressive=1\nsample_aspect_num=1\n"
++                                  "sample_aspect_den=1\ndisplay_aspect_num=%6\ndisplay_aspect_den=%7\n"
++                                  "colorspace=709\n")
++                       .arg(w)
++                       .arg(h)
++                       .arg(fps)
++                       .arg(num)
++                       .arg(den)
++                       .arg(w / g)
++                       .arg(h / g)
++                       .toUtf8());
++        file.close();
++        MAIN.setProfile(path);
++    } else if (!profile.isUndefined() && !profile.isNull()) {
++        badParam(QStringLiteral("'profile' must be an MLT profile name or {width, height, fps}"));
++    }
+     return projectInfo(QJsonObject());
+ }
+ 
+@@ -1399,6 +1476,74 @@ QJsonValue RemoteApi::subtitlesBurnIn(const QJsonObject &p)
+     return QJsonObject{{"track", t}, {"name", track.name}, {"burned_in", true}};
+ }
+ 
++QJsonValue RemoteApi::subtitlesSetItem(const QJsonObject &p)
++{
++    const int t = subtitleTrackByName(p, true);
++    auto &sm = subtitles();
++    const int i = requireInt(p, QStringLiteral("index"));
++    if (i < 0 || i >= sm.itemCount(t))
++        badParam(QStringLiteral("subtitle item %1 does not exist (track has %2)").arg(i).arg(sm.itemCount(t)));
++    auto *stack = MAIN.undoStack();
++    stack->beginMacro(QObject::tr("Edit subtitle"));
++    if (p.contains(QLatin1String("text")))
++        stack->push(new Subtitles::SetTextCommand(sm, t, i, p.value(QLatin1String("text")).toString()));
++    if (p.value(QLatin1String("end_sec")).isDouble()) {
++        const auto &item = sm.getItem(t, i);
++        const int64_t end = qRound64(p.value(QLatin1String("end_sec")).toDouble() * 1000.0);
++        if (end > item.start)
++            stack->push(new Subtitles::SetEndCommand(sm, t, i, end));
++    }
++    stack->endMacro();
++    const auto &item = sm.getItem(t, i);
++    return QJsonObject{{"track", t}, {"index", i}, {"start_sec", item.start / 1000.0},
++                       {"end_sec", item.end / 1000.0}, {"text", QString::fromStdString(item.text)}};
++}
++
++QJsonValue RemoteApi::subtitlesReplaceRange(const QJsonObject &p)
++{
++    const int t = subtitleTrackByName(p, true);
++    auto &sm = subtitles();
++    const QJsonValue fromValue = p.value(QLatin1String("from_sec"));
++    const QJsonValue toValue = p.value(QLatin1String("to_sec"));
++    if (!fromValue.isDouble() || !toValue.isDouble())
++        badParam(QStringLiteral("'from_sec' and 'to_sec' are required"));
++    const int64_t from = qRound64(fromValue.toDouble() * 1000.0);
++    const int64_t to = qRound64(toValue.toDouble() * 1000.0);
++    if (to <= from)
++        badParam(QStringLiteral("'to_sec' must be after 'from_sec'"));
++
++    QList<Subtitles::SubtitleItem> items;
++    for (const auto &v : p.value(QLatin1String("items")).toArray()) {
++        const QJsonObject o = v.toObject();
++        Subtitles::SubtitleItem item;
++        item.start = qRound64(o.value(QLatin1String("start_sec")).toDouble(-1) * 1000.0);
++        item.end = qRound64(o.value(QLatin1String("end_sec")).toDouble(-1) * 1000.0);
++        item.text = o.value(QLatin1String("text")).toString().toStdString();
++        if (item.start < from || item.end > to || item.end <= item.start)
++            badParam(QStringLiteral("every item needs from_sec <= start_sec < end_sec <= to_sec"));
++        if (!items.isEmpty() && item.start < items.last().end)
++            badParam(QStringLiteral("items must be in time order and must not overlap"));
++        items.append(item);
++    }
++
++    // Items that start inside [from, to) go; they are contiguous because the track is sorted.
++    QList<Subtitles::SubtitleItem> old;
++    for (int i = 0; i < sm.itemCount(t); ++i) {
++        const auto item = sm.getItem(t, i);
++        if (item.start >= from && item.start < to)
++            old.append(item);
++    }
++    auto *stack = MAIN.undoStack();
++    stack->beginMacro(p.value(QLatin1String("label")).toString(QObject::tr("Edit subtitles")));
++    if (!old.isEmpty())
++        stack->push(new Subtitles::RemoveSubtitlesCommand(sm, t, old));
++    // Constructed after the removal ran, so it only saves (and restores) what is left.
++    if (!items.isEmpty())
++        stack->push(new Subtitles::OverwriteSubtitlesCommand(sm, t, items));
++    stack->endMacro();
++    return QJsonObject{{"track", t}, {"removed", int(old.size())}, {"added", int(items.size())}};
++}
++
+ QJsonValue RemoteApi::subtitlesRemoveTrack(const QJsonObject &p)
+ {
+     const int t = subtitleTrackByName(p, true);
+diff --git a/src/remote/remoteapi.h b/src/remote/remoteapi.h
+index 16bd312..dc910fd 100644
+--- a/src/remote/remoteapi.h
++++ b/src/remote/remoteapi.h
+@@ -118,6 +118,8 @@ private:
+     QJsonValue subtitlesImport(const QJsonObject &p);
+     QJsonValue subtitlesBurnIn(const QJsonObject &p);
+     QJsonValue subtitlesRemoveTrack(const QJsonObject &p);
++    QJsonValue subtitlesSetItem(const QJsonObject &p);
++    QJsonValue subtitlesReplaceRange(const QJsonObject &p);
+     // export
+     QJsonValue exportStart(const QJsonObject &p);
+     QJsonValue exportStatus(const QJsonObject &p);
 -- 
 2.34.0.windows.1
 

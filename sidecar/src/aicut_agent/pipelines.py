@@ -265,12 +265,40 @@ async def commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **params:
     return await make_commentary(ctx, cfg, sc, **params)
 
 
+async def photo_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **params: Any) -> dict[str, Any]:
+    from .photovideo import make_photo_video
+
+    return await make_photo_video(ctx, cfg, sc, **params)
+
+
+async def quality_check(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **params: Any) -> dict[str, Any]:
+    from .qc import check_video
+
+    return await check_video(ctx, cfg, sc, **params)
+
+
+async def photo_effect(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **params: Any) -> dict[str, Any]:
+    from .photoeffect import make_photo_effect
+
+    return await make_photo_effect(ctx, cfg, sc, **params)
+
+
+async def commentary_revoice(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **params: Any) -> dict[str, Any]:
+    from .commentary.revoice import revoice
+
+    return await revoice(ctx, cfg, sc, **params)
+
+
 PIPELINES = {
+    "commentary_revoice": commentary_revoice,
+    "qc": quality_check,
+    "photo_effect": photo_effect,
     "auto_subtitle": auto_subtitle,
     "voiceover": voiceover,
     "export": export_video,
     "test": test_services,
     "commentary": commentary,
+    "photo_video": photo_video,
 }
 
 

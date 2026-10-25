@@ -12,6 +12,7 @@ Run:  uv run --directory <aicut>/sidecar aicut-mcp
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Any, Literal
 
 from mcp.server.fastmcp import FastMCP, Image
@@ -134,9 +135,10 @@ async def new_project(discard_unsaved: bool = False) -> str:
 
 
 @mcp.tool()
-async def open_project(path: str) -> str:
-    """Open a Shotcut project (.mlt) file."""
-    return _text(await _call("project.open", {"path": path}))
+async def open_project(path: str, discard_unsaved: bool = False) -> str:
+    """Open a Shotcut project (.mlt) file.
+    Fails if there are unsaved changes unless discard_unsaved=True (ask the user first)."""
+    return _text(await _call("project.open", {"path": path, "force": discard_unsaved}))
 
 
 @mcp.tool()
@@ -564,6 +566,7 @@ async def make_commentary(source: str, kind: Literal["film", "recap"] = "film",
                           voice: str | None = None, rate_percent: float | None = None,
                           start_sec: float | None = None, credits_start_sec: float | None = None,
                           finale: bool = True, extra: str = "", visual_review: bool | None = None,
+                          previous_episode: str | None = None, excluded: str | None = None,
                           wait_sec: float = 50) -> str:
     """One-click commentary video (电影深度解说 / 剧集解说) from a movie or episode file: full-film
     GPU transcription -> LLM dossier and 4-act plan -> Scene-First narration bound to real dialogue
@@ -572,14 +575,124 @@ async def make_commentary(source: str, kind: Literal["film", "recap"] = "film",
     It REPLACES the open project (fails if it has unsaved changes) - ask the user first.
     hook_style: auto|suspense_question|result_first|counter_intuitive|ask_audience|detail_mystery|quote_open.
     ending_style: auto|landing|question|warm|reflect|light|echo. bgm_files: one per act (cycled);
-    omit for automatic picks from the BGM library."""
+    omit for automatic picks from the BGM library. For kind='recap': previous_episode = the
+    previous episode's file (its ending opens this commentary as 前情承接, and this episode's
+    opening song and "previously on" are found by comparing the sound and skipped); excluded =
+    extra ranges never to use, e.g. "0:00-1:30, 2:10-2:40"."""
     params = {"source": source, "kind": kind, "target_minutes": target_minutes, "mode": mode,
               "title": title, "hook_style": hook_style, "hook_note": hook_note, "ending_style": ending_style,
               "ending_note": ending_note, "voice": voice, "rate": rate_percent, "start_sec": start_sec,
               "cutoff_sec": credits_start_sec, "finale": finale, "extra": extra,
-              "visual_review": visual_review,
+              "visual_review": visual_review, "prev_source": previous_episode, "excluded": excluded,
               "bgm": {"mode": "none"} if no_bgm else ({"mode": "files", "files": bgm_files} if bgm_files else {"mode": "auto"})}
     return await _run_task("commentary", params, wait_sec)
+
+
+@mcp.tool()
+async def make_photo_video(images: list[str], orientation: Literal["landscape", "portrait", "square"] = "landscape",
+                           seconds_per_photo: float = 3.0, order: Literal["given", "time", "ai"] = "given",
+                           fit: Literal["blur", "crop", "fit"] = "blur", look: str = "auto",
+                           motion: str = "auto", transition: str = "random", transition_sec: float = 0.8,
+                           music: str | None = None, no_music: bool = False, beat_sync: bool = True,
+                           title: str = "", no_title: bool = False, captions: bool = False,
+                           narration: bool = False, voice: str | None = None, extra: str = "",
+                           discard_unsaved: bool = False, wait_sec: float = 50) -> str:
+    """One-click photo video (一键图片成片): photo files and/or folders -> a NEW editable project
+    with every photo fitted to the frame (fit: blur = blurred background, crop, fit = black bars),
+    alternating motion (or one motion preset / 'none'), transitions between photos ('random'
+    wipes, 'dissolve', any type from list_effects, or 'none'), a colour look on the whole track
+    ('auto' = AI picks, 'none', or a look preset), music from the BGM library picked by the
+    photos' mood (or music=<file>, or no_music) with transitions cut on the beat, an AI title
+    (or title=..., or no_title), optional AI captions per photo, or AI narration (TTS) with
+    subtitles. order: given | time (EXIF capture time) | ai (story order). REPLACES the open
+    project (fails on unsaved changes) - ask the user first. Background task: poll task_status."""
+    bgm = {"mode": "none"} if no_music else ({"mode": "files", "files": [music]} if music else {"mode": "auto"})
+    params = {"images": images, "orientation": orientation, "seconds": seconds_per_photo, "order": order,
+              "fit": fit, "look": look, "motion": motion, "transition": transition,
+              "transition_sec": transition_sec, "bgm": bgm, "beat_sync": beat_sync, "title": title,
+              "title_mode": "none" if no_title else ("text" if title else "auto"), "captions": captions,
+              "narration": narration, "voice": voice, "extra": extra, "force": discard_unsaved}
+    return await _run_task("photo_video", params, wait_sec)
+
+
+@mcp.tool()
+async def make_photo_effect(image: str, presets: list[str], intensity: float = 0.6,
+                            output: Literal["preview", "image", "gif", "mp4"] = "image",
+                            path: str | None = None, duration_sec: float = 5.0,
+                            discard_unsaved: bool = False, wait_sec: float = 50) -> str:
+    """One photo + effect presets (names from list_effects, e.g. ["vintage", "ken_burns_in"])
+    -> output: 'preview' (a snapshot path to show), 'image' (full resolution JPG/PNG), 'gif' or
+    'mp4' (duration_sec long, for motion/animated presets). path defaults to '<photo>-特效.<ext>'
+    next to the photo. Makes a NEW project at the photo's resolution (fails on unsaved changes
+    unless discard_unsaved - ask the user first). For step-by-step work on the open project use
+    add_effect + export_frame instead."""
+    params = {"image": image, "presets": presets, "intensity": intensity, "output": output, "path": path,
+              "duration": duration_sec, "force": discard_unsaved}
+    return await _run_task("photo_effect", params, wait_sec)
+
+
+@mcp.tool()
+async def check_video(path: str | None = None, target: Literal["web", "broadcast"] = "web",
+                      fix_loudness: bool = False, wait_sec: float = 50) -> str:
+    """Quality check (成片质检): renders the timeline (or measures a finished file at 'path') and
+    reports overall loudness vs the target (web -14 LUFS / broadcast -23), true peak / clipping,
+    sudden loud passages, silent gaps, black frames and long frozen pictures, with times; for the
+    timeline, problems are added as markers ("AI质检..."). fix_loudness adds an undoable Gain
+    filter on every audio track so the whole mix meets the target without clipping."""
+    return await _run_task("qc", {"path": path, "target": target, "fix": fix_loudness}, wait_sec)
+
+
+@mcp.tool()
+async def revoice_commentary(changes: list[dict[str, Any]] | None = None, wait_sec: float = 50) -> str:
+    """For a project made by make_commentary: synthesize changed narration lines again and swap
+    them into the timeline (one undo step), updating the 解说字幕 subtitles. changes =
+    [{"line": n (1-based narration line) or "at_sec": timeline time, "text": "new line"}]; omit
+    to redo every line the user edited in the 解说字幕 subtitle track. Lines are sped up a little
+    to fit their slot; ones that still do not fit are skipped (shorten the text)."""
+    return await _run_task("commentary_revoice", {"changes": changes}, wait_sec)
+
+
+@mcp.tool()
+async def detect_intro(episode: str, previous_episode: str) -> str:
+    """Finds the opening song and the "previously on" recap in the first 8 minutes of an episode by
+    comparing its sound with the previous episode. Returns time ranges (seconds) - e.g. to skip them
+    or to pass as make_commentary(excluded=...)."""
+    from .commentary import intro
+
+    res = await intro.detect_repeats(_config(), Path(episode), Path(previous_episode))
+    return _text({"ranges": [{"start": a, "end": b, "kind": k} for a, b, k in res["ranges"]],
+                  "summary": intro.describe(res["ranges"]) or "没有找到和上一集重复的片头曲或前情提要"})
+
+
+@mcp.tool()
+async def analyze_music(path: str) -> str:
+    """Tempo and beats of a music file (卡点), for timing cuts to the music yourself: returns BPM,
+    duration, the beat times and the strongest beats (good cut points)."""
+    from . import beats
+
+    info = await beats.analyze(_config(), Path(path))
+    strong = [t for t, s in zip(info["beats"], info["strength"]) if s >= 0.5]
+    return _text({"tempo": info["tempo"], "duration": info["duration"], "beats": len(info["beats"]),
+                  "beat_times": info["beats"][:400], "strong_beats": strong[:200]})
+
+
+@mcp.tool()
+async def add_beat_markers(path: str, start_sec: float = 0.0, every: int = 1, strong_only: bool = False,
+                           music_offset_sec: float = 0.0) -> str:
+    """Put timeline markers on the beats of a music file (shown in the Markers panel, snap target
+    when trimming): the music starts at start_sec on the timeline, from music_offset_sec into the
+    file; every=N keeps every Nth beat; strong_only keeps the strong beats. Undoable."""
+    from . import beats
+
+    info = await beats.analyze(_config(), Path(path))
+    times = [(t, s) for t, s in zip(info["beats"], info["strength"]) if t >= music_offset_sec]
+    if strong_only:
+        times = [(t, s) for t, s in times if s >= 0.5]
+    times = times[::max(1, every)]
+    markers = [{"start_sec": round(start_sec + t - music_offset_sec, 3), "text": f"♪{k + 1}",
+                "color": "#ffb300" if s >= 0.5 else "#8d6e63"} for k, (t, s) in enumerate(times)][:600]
+    res = await _call("markers.add", {"markers": markers})
+    return _text({"tempo": info["tempo"], "added": res.get("added"), "first": markers[:3]})
 
 
 @mcp.tool()

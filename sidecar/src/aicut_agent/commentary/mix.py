@@ -35,10 +35,11 @@ MIN_DUCK = 6.0
 SPEECH_DB = -45.0     # a window with less voice than this is a pause
 
 
-async def level_bgm(cfg: Config, path: Path, out_dir: Path) -> Path:
-    """Levelled copy of a BGM file (cached by path, size and mtime)."""
+async def level_bgm(cfg: Config, path: Path, out_dir: Path, lufs: float = -23.0, true_peak: float = -2.0) -> Path:
+    """Levelled copy of a BGM file (cached by path, size, mtime and target)."""
     st = path.stat()
-    digest = hashlib.sha1(f"{path}|{st.st_size}|{int(st.st_mtime)}|v1".encode()).hexdigest()[:12]
+    tag = "v1" if (lufs, true_peak) == (-23.0, -2.0) else f"v1|{lufs}|{true_peak}"
+    digest = hashlib.sha1(f"{path}|{st.st_size}|{int(st.st_mtime)}|{tag}".encode()).hexdigest()[:12]
     out = out_dir / f"{path.stem[:40]}-{digest}.wav"
     if out.exists():
         return out
@@ -46,7 +47,7 @@ async def level_bgm(cfg: Config, path: Path, out_dir: Path) -> Path:
     exe, env = find_ffmpeg(cfg)
     tmp = out.with_suffix(".part.wav")
     rc, _, err = await _run(exe, ["-hide_banner", "-loglevel", "error", "-y", "-i", str(path), "-vn",
-                                  "-af", "dynaudnorm=f=500:g=31:p=0.9:m=8,loudnorm=I=-23:TP=-2:LRA=7",
+                                  "-af", f"dynaudnorm=f=500:g=31:p=0.9:m=8,loudnorm=I={lufs:g}:TP={true_peak:g}:LRA=7",
                                   "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", str(tmp)], env)
     if rc != 0 or not tmp.exists():
         raise RuntimeError(f"BGM 电平整平失败：{err.strip()[-200:]}")

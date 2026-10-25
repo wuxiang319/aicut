@@ -237,6 +237,34 @@ async def main() -> int:
 
         await effect_checks(sc, b["uuid"], main_video(state))
 
+        sub = await sc.call("subtitles.import", srt="1\n00:00:01,000 --> 00:00:02,000\n第一句\n", name="SMOKE字幕")
+        changed = await sc.call("subtitles.set_item", name=sub["name"], index=0, text="改过的", end_sec=2.5)
+        await sc.call("edit.undo")
+        undone = (await sc.call("subtitles.list", items=True, name=sub["name"]))["tracks"][0]["list"][0]
+        check("subtitles.set_item + undo", changed["text"] == "改过的" and changed["end_sec"] == 2.5
+              and undone["text"] == "第一句", f"{changed['text']} -> undo {undone['text']}")
+        await sc.call("subtitles.remove_track", name=sub["name"])
+
+        # replace the cues of one span (a re-voiced narration line) in one undo step
+        sub = await sc.call("subtitles.import", name="SMOKE解说", srt=(
+            "1\n00:00:00,500 --> 00:00:01,000\n前一句\n\n2\n00:00:01,000 --> 00:00:01,800\n旧的上半\n\n"
+            "3\n00:00:01,800 --> 00:00:02,600\n旧的下半\n\n4\n00:00:03,000 --> 00:00:03,500\n后一句\n"))
+
+        async def texts():
+            tracks = (await sc.call("subtitles.list", items=True))["tracks"]
+            return [c["text"] for c in next(t for t in tracks if t["name"] == sub["name"])["list"]]
+
+        rep = await sc.call("subtitles.replace_range", name=sub["name"], from_sec=0.95, to_sec=2.95,
+                            items=[{"start_sec": 1.0, "end_sec": 2.2, "text": "新的一行"}])
+        replaced = await texts()
+        await sc.call("edit.undo")
+        restored = await texts()
+        check("subtitles.replace_range + undo",
+              (rep["removed"], rep["added"]) == (2, 1) and replaced == ["前一句", "新的一行", "后一句"]
+              and restored == ["前一句", "旧的上半", "旧的下半", "后一句"], f"{replaced} -> undo {restored}")
+        # kept: the saved project must contain it (edits reach the feed filter on a timer)
+        await sc.call("subtitles.set_item", name=sub["name"], index=0, text="保存前刚改")
+
         try:
             await sc.call("timeline.split", uuid=b["uuid"], position=0)
             check("invalid split reports error", False)
@@ -246,6 +274,16 @@ async def main() -> int:
         out = SAMPLES / "smoke_project.mlt"
         saved = await sc.call("project.save", path=str(out))
         check("project.save", out.exists() and not saved["modified"], saved["file"])
+        xml = out.read_text(encoding="utf-8")
+        check("saved project keeps a just-edited subtitle", "保存前刚改" in xml and "后一句" in xml)
+
+        await sc.call("timeline.fade", uuid=b["uuid"], in_sec=0.3)
+        try:
+            await sc.call("project.open", path=str(out))
+            check("project.open refuses to drop unsaved changes", False, "no error raised")
+        except ShotcutError as e:
+            check("project.open refuses to drop unsaved changes", "unsaved" in e.message, e.message[:60])
+        await sc.call("edit.undo")
 
         events = 0
         while not sc.events.empty():
@@ -255,6 +293,13 @@ async def main() -> int:
 
         final = await sc.call("timeline.state", blanks=False, verbose=False)
         print(json.dumps(final, ensure_ascii=False, indent=1)[:1500])
+
+        await sc.call("project.new", force=True, profile={"width": 1080, "height": 1920, "fps": 30})
+        await sc.call("timeline.insert", path=str(SAMPLES / "still.png"), duration_sec=2)
+        prof = (await sc.call("project.info"))["profile"]
+        check("project.new with a portrait profile", (prof["width"], prof["height"], round(prof["fps"])) == (1080, 1920, 30),
+              str(prof))
+        await sc.call("project.new", force=True)
 
     failed = [r for r in results if not r[1]]
     print(f"\n{len(results) - len(failed)}/{len(results)} checks passed")

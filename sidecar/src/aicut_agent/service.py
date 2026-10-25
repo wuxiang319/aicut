@@ -8,6 +8,7 @@ rejects browser requests (Origin header) and exits when Shotcut exits.
     GET  /config/schema          settings dialog model (secrets never returned)
     PUT  /config                 {section: {key: value}}
     GET  /voices?engine=azure|edge|openai[&refresh=1]   voice dropdown items
+    GET  /effects                effect presets and transition types (effects.catalog())
     POST /tasks                  {name, params} -> {id}
     GET  /tasks/{id}             {state, progress, message, result, error}
     POST /tasks/{id}/cancel
@@ -70,6 +71,11 @@ def create_app(token: str, cfg: Config, tasks: TaskManager) -> Starlette:
         except Exception as e:  # missing key, network...
             return error(f"无法获取 {engine} 音色列表：{e}", 502)
         return JSONResponse({"engine": engine, "voices": items})
+
+    async def effect_catalog(_: Request):
+        from . import effects
+
+        return JSONResponse(effects.catalog())
 
     async def start_task(request: Request):
         body = await request.json()
@@ -143,6 +149,7 @@ def create_app(token: str, cfg: Config, tasks: TaskManager) -> Starlette:
         Route("/config/schema", guarded(schema)),
         Route("/config", guarded(put_config), methods=["PUT"]),
         Route("/voices", guarded(voices)),
+        Route("/effects", guarded(effect_catalog)),
         Route("/tasks", guarded(start_task), methods=["POST"]),
         Route("/tasks/{id}", guarded(get_task)),
         Route("/tasks/{id}/cancel", guarded(cancel_task), methods=["POST"]),

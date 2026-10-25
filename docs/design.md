@@ -155,6 +155,22 @@
   默认值覆盖；`timeline.add_transition` 用 `Timeline::AddTransitionCommand`，擦除类型改 luma 转场的 `resource`
   （`%lumaNN.pgm`）。预设在 `sidecar/aicut_agent/effects.py`（frei0r.rgbsplit0r 的 0.5 表示不偏移）。
   Windows 版 MLT 不认 `FREI0R_PATH`，只找 `<MLT_APPDIR>\lib\frei0r-1`，`build-shotcut.ps1` 建目录链接
+- P1 新的一键功能（详见 `docs/plan.md`）：
+  - 数值分析放在 `ai/audio_worker.py`，用本地 Whisper 的 Python（`asr.local_python`）跑，只依赖 numpy
+    （librosa 的 numba 不支持 NumPy 2.4）。`beats`：频谱通量起音 → 自相关估速度（偏向 120 BPM）→
+    Ellis 动态规划跟拍 → 对齐到起音峰；时间 = `(帧*hop + 0.8*n_fft)/sr`，用点击音轨校准。`match`：两集每 0.5 秒
+    的色度 + 频带能量，沿对角线找相似段（静音帧屏蔽），`commentary/intro.py` 分类成片头曲 / 前情提要
+  - 图片：ffmpeg 不处理 EXIF 方向，`photos.read_exif` 自己解析 JPEG/TIFF 头再加 transpose；照片先用 ffmpeg 按画面
+    尺寸预渲染（模糊背景 / 裁满 / 留黑边），运动预设就不会露边。切换时间来自 `beats.plan_cuts`（在节拍上做动态
+    规划，偏好强拍），转场居中在切点上
+  - `project.new {profile: {width, height, fps}}`：写一个临时 MLT profile 文件再 `MAIN.setProfile`，不改用户设置
+  - `subtitles.set_item` 用 `Subtitles::SetTextCommand/SetEndCommand`；`subtitles.replace_range` 是
+    `RemoveSubtitlesCommand` + `OverwriteSubtitlesCommand` 的宏（后者在删除执行后才构造，撤销时只恢复剩下的）
+  - `SubtitlesModel` 改完字幕 500 ms 后才把 SRT 写进 `subtitle_feed` 滤镜的 `text`；紧接着保存会丢字幕。
+    加了 `flushPendingCommit()`，`RemoteApi::call` 在每个方法前后调用
+  - `project.open` 在有未保存修改时报错（`force` 丢弃），不再弹 `continueModified` 的模态框
+  - 成片质检：ffmpeg 一遍 `ebur128=peak=true:framelog=verbose`、`silencedetect`、`blackdetect`、`freezedetect`；
+    调响度在有声轨道上加 `volume` 滤镜，增量 = `min(目标 − I, −1 − TP)`
 - 稳定性修复：
   - 批量放片后 Shotcut 崩溃（avcodec / libwinpthread 访问冲突、FFmpeg `Assertion fctx->async_lock failed`）。
     用带符号的 MLT（`scripts/build-mlt-debug.ps1` + `debug-shotcut.ps1 -MltDebug`）定位：每个 avformat producer
@@ -178,8 +194,7 @@
 - 大模型 API、Azure 语音、OpenAI 兼容的识别/配音接口没有密钥，未实测
 - 本地 Whisper 偶有错字（如“语音”识别成“与音”），可在 AI 设置的提示词里写入专有名词，或换 large-v3-turbo
 - `preview.snapshot` 会克隆整个时间线来渲染，工程很大时会慢
-- 滤镜只能挂载/移除（`timeline.add_filter/remove_filter`，不进撤销、不能改参数），没有转场接口；
-  AI 助手因此不能加特效和转场（计划见 `docs/plan.md`）
+
 
 ## 7. 目录结构
 

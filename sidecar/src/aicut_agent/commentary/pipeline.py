@@ -55,6 +55,7 @@ class Unit:
     review: dict[str, Any] = field(default_factory=dict)
     source: str = ""             # picture from another file (previous episode); "" = this source
     asr: dict[str, Any] = field(default_factory=dict)
+    pin: float | None = None     # picture start chosen by the footage swap (overrides the anchor)
 
 
 def _settings(p: dict[str, Any], cfg: Config) -> dict[str, Any]:
@@ -88,6 +89,8 @@ def _settings(p: dict[str, Any], cfg: Config) -> dict[str, Any]:
         "hardsub_band": p.get("hardsub_band"),  # optional manual [y0, y1] as fractions of the height
         "prev_source": (p.get("prev_source") or "").strip() if kind == "recap" else "",
         "excluded": episode_lib.parse_ranges(p.get("excluded")),
+        # with a previous episode: find this episode's opening song / "previously on" by sound
+        "auto_exclude": bool(p.get("auto_exclude", True)),
         "asr_check": bool(p.get("asr_check", cfg.get("commentary", "asr_check"))),
         "markers": bool(p.get("markers", True)),
         "force": bool(p.get("force", False)),
@@ -197,6 +200,14 @@ def _assign_windows(units: list[Unit], start: float, cutoff: float, cuts: list[f
             u.src_in, u.src_out = s0, s0 + length
             prev_cursor = max(prev_cursor, u.src_out)
             continue
+        if u.kind == "narr" and u.pin is not None:
+            # footage chosen by the swap step (already off cuts and in order); keep it
+            length = u.audio_dur + GAP
+            t0 = min(max(u.pin, cursor - 0.05 if u.role != "hook" else start), cutoff - 0.5 - length)
+            u.src_in, u.src_out = t0, t0 + length
+            if u.role != "hook":
+                cursor = max(cursor, u.src_out)
+            continue
         if u.kind == "narr":
             length = u.audio_dur + GAP
             t0 = max(start, u.match_start - 0.25)
@@ -221,6 +232,39 @@ def _assign_windows(units: list[Unit], start: float, cutoff: float, cuts: list[f
             u.src_out = min(cutoff - 0.5, u.quote_end + 0.3)
             cursor = max(cursor, u.src_out)
     return snapped
+
+
+MAX_SWAPS = 12
+SWAP_OFFSETS = (-2.5, 2.5, -5.0, 5.0, -8.0, 8.0)
+
+
+def footage_candidates(units: list[Unit], idx: int, start: float, cutoff: float, cuts: list[float] | None,
+                       excluded: list[tuple[float, float]] | None, max_n: int = 4) -> list[float]:
+    """Other picture starts for units[idx] near its anchor: inside the gap between the windows of
+    the lines before and after it (so the order of the film is kept), off excluded ranges and
+    hard cuts, at least 1.2 s from the current window and from each other. Nearest first."""
+    u = units[idx]
+    length = u.src_out - u.src_in
+    main = [x for x in units if not x.source and x.role != "hook"]
+    lo = max([start] + [x.src_out for x in main if units.index(x) < idx])
+    end_hi = min([cutoff - 0.5] + [x.src_in for x in main if units.index(x) > idx])
+    out: list[float] = []
+    for d in SWAP_OFFSETS:
+        t = u.match_start - 0.25 + d
+        if excluded:
+            t = episode_lib.skip_excluded(t, length, excluded)
+        if t < lo or t + length > end_hi:
+            continue
+        if cuts:
+            t = snap_window(cuts, t, length, lo, end_hi)
+            if t < lo - 1e-6 or t + length > end_hi + 1e-6:
+                continue
+        if abs(t - u.src_in) < 1.2 or any(abs(t - c) < 1.2 for c in out):
+            continue
+        out.append(round(t, 3))
+        if len(out) >= max_n:
+            break
+    return out
 
 
 def _gate_quotes(units: list[Unit], segments: list[dict[str, Any]], max_quotes: int) -> tuple[list[Unit], list[str]]:
@@ -323,6 +367,10 @@ def _extra_summary(report: dict[str, Any]) -> str:
         lines.append(f"前情承接：{r['from_prev']} 句取自上一集结尾" + ("，1 句桥句" if r.get("bridge") else "") + "。")
     if report.get("excluded"):
         lines.append("排除区间：" + "、".join(f"{hms(x)}-{hms(y)}" for x, y in report["excluded"]) + "。")
+    if report.get("auto_excluded"):
+        from .intro import describe
+
+        lines.append("对比上一集自动检测到并排除：" + describe(report["auto_excluded"]) + "。")
     marks = report.get("markers") or []
     if marks:
         lines.append(f"时间线上标记了 {len(marks)} 处待人工确认（“标记”面板里点击可跳转，文字以“{MARKER_PREFIX}”开头）。")
@@ -366,6 +414,22 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
         raise RuntimeError("没有识别到台词")
     cutoff = s["cutoff_sec"] or min(meta["duration"], segments[-1]["end"] + 2.0)
     segments = [x for x in segments if x["start"] < cutoff]
+    if s["prev_source"] and s["auto_exclude"] and Path(s["prev_source"]).is_file():
+        from . import intro
+
+        prev_file = Path(s["prev_source"])
+
+        async def find_repeats() -> dict[str, Any]:
+            return await intro.detect_repeats(cfg, src, prev_file)
+        ctx.progress(30, "对比上一集的声音，检测片头曲和本集自带的前情提要…")
+        try:
+            rep = await _cached(work / "repeats.json", {**key, "prev": _source_key(prev_file), "v": 1}, find_repeats)
+            found = [(float(a), float(b)) for a, b, _ in rep.get("ranges", [])]
+            if found:
+                report["auto_excluded"] = rep["ranges"]
+                s["excluded"] = episode_lib.parse_ranges([*map(list, s["excluded"]), *map(list, found)])
+        except RuntimeError as e:  # no local Python / numpy: keep the manual ranges
+            report["auto_exclude_error"] = str(e)[:200]
     if s["excluded"]:
         segments = episode_lib.drop_excluded(segments, s["excluded"])
         report["excluded"] = s["excluded"]
@@ -706,6 +770,44 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
                 todo = [u for u in units if u.kind == "narr" and u.role != "outro" and u.id in moved]
         except Exception as e:  # noqa: BLE001 - review is best effort; the timeline still gets built
             review_stats["error"] = str(e)[:200]
+
+        # 6a. Lines that still do not fit the picture: try nearby footage instead -------------
+        still = [u for u in units if u.kind == "narr" and u.role != "outro" and not u.source
+                 and u.review.get("verdict") == "mismatch"][:MAX_SWAPS]
+        review_stats["swapped"] = 0
+        if still:
+            ctx.progress(80, f"给 {len(still)} 句仍对不上的解说在附近找更合适的画面…")
+            try:
+                asks = []
+                for u in still:
+                    starts = footage_candidates(units, units.index(u), s["start_sec"], cutoff, cuts, s["excluded"])
+                    if not starts:
+                        continue
+                    length = u.src_out - u.src_in
+                    imgs = await asyncio.gather(*(strip_jpeg(cfg, src, [t + 0.12, t + length / 2, t + length - GAP - 0.12])
+                                                  for t in starts))
+                    cands = [{"key": "ABCD"[k], "image": img, "start": t,
+                              "dialogue": _dialogue_at(segments, t, t + length)}
+                             for k, (t, img) in enumerate(zip(starts, imgs)) if img]
+                    if cands:
+                        asks.append((u, cands))
+                for b0 in range(0, len(asks), 3):
+                    chunk = asks[b0:b0 + 3]
+                    picks = await writer.pick_footage(
+                        [{"id": u.id, "text": u.text, "issue": u.review.get("issue"), "candidates": c} for u, c in chunk],
+                        cast)
+                    for u, cands in chunk:
+                        key = str((picks.get(u.id) or {}).get("pick") or "none").strip().upper()
+                        hit = next((c for c in cands if c["key"] == key), None)
+                        if hit:
+                            u.pin = hit["start"]
+                            u.review.update({"verdict": "ok", "issue": "", "swapped_from": round(u.src_in, 2),
+                                             "seen": (picks.get(u.id) or {}).get("seen", "")})
+                            review_stats["swapped"] += 1
+                if review_stats["swapped"]:
+                    report["flash_fixed"] = assign()
+            except Exception as e:  # noqa: BLE001 - best effort
+                review_stats["swap_error"] = str(e)[:200]
         review_stats["unresolved"] = [{"id": u.id, "text": u.text, "issue": u.review.get("issue"),
                                        "seen": u.review.get("seen")}
                                       for u in units if u.review.get("verdict") == "mismatch"]
@@ -981,6 +1083,7 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
                + hs_line +
                f"AI 看图审查（首/中/尾三帧）：{review_stats.get('rounds', 0)} 轮，首轮 {review_stats['mismatch']} 句对不上，"
                f"共改写 {review_stats['rewritten']} 次；核对说话人 {review_stats.get('speaker_checks', 0)} 次；"
+               + (f"换了附近画面 {review_stats['swapped']} 句；" if review_stats.get("swapped") else "") +
                f"最终仍对不上 {len(unresolved)} 句"
                + (f"（{'、'.join(u['id'] for u in unresolved[:8])}）" if unresolved else "") + "。\n"
                f"原声复核：{len(qc)} 条候选，{sum(1 for d in qc if d.get('verdict') == 'ok')} 条通过，"

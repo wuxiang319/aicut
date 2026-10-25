@@ -15,6 +15,10 @@
 | AI 字幕（语音识别） | 导出时间线音频 → 本地 GPU Whisper 或 API 识别 → 新字幕轨，可显示在画面上 |
 | AI 配音（文本转语音） | 文案逐句合成（Azure / Edge / OpenAI 兼容）→ 空闲音频轨 + 配音字幕 |
 | 一键生成解说（电影/剧集） | 选原片、时长、配乐、开场白/结束语基调 → 生成可编辑的解说工程（见下） |
+| 重配改过的解说句 | 在字幕面板改了解说字幕 → 只重配这几句，替换配音和字幕，一步撤销 |
+| 一键图片成片 | 照片/文件夹 → 横屏、竖屏或方形工程：EXIF 转正、模糊背景铺满、运动、转场、调色、配乐卡点、AI 标题/字幕/旁白 |
+| 图片特效 | 一张照片 + 特效预设（可预览）→ 原尺寸图片、GIF 或 MP4 |
+| 成片质检 | 时间线或成片文件：响度（LUFS）、真峰值、突然变响、静音、黑屏、静止画面；可自动调整体音量 |
 | 快速导出 MP4 | H.264 + AAC，进度在 Jobs 面板 |
 | AI 设置 | 大模型、语音识别、配音、字幕样式、工具路径 |
 | 测试 AI 服务连接 | 逐项检查 Shotcut 接口、ffmpeg、本地 Whisper、大模型、Azure、Edge |
@@ -27,7 +31,8 @@
 - 密钥可改用环境变量：`AICUT_LLM_API_KEY`、`AZURE_SPEECH_KEY`、`AZURE_SPEECH_REGION`
 - Azure：只需要填**区域**（如 `eastus`）和**密钥**；“自定义地址”留空。门户里的“终结点”
   （`*.api.cognitive.microsoft.com`）不是语音合成地址
-- 本地 Whisper：自动找装了 faster-whisper 的 Python（当前是 miniconda base），默认 medium / CUDA
+- 本地 Whisper：自动找装了 faster-whisper 的 Python（当前是 miniconda base），默认 medium / CUDA。
+  节拍检测和片头曲检测（`sidecar\src\aicut_agent\ai\audio_worker.py`，只用 numpy）也在这个 Python 里跑
 
 ## 智能体（MCP）
 
@@ -35,7 +40,8 @@ Kiro 用户级 `mcp.json` 已配置 `aicut`，命令为 `sidecar\.venv\Scripts\a
 先启动 Shotcut，再在 Kiro 里对话。工具列表：剪辑（add_media、split_clip、trim_clip、move_clip、
 add_text…）、特效与转场（list_effects、list_filters、add_effect、get_effects、set_effect、remove_effect、
 add_transition、set_transition）、查看（get_timeline、snapshot、export_frame）、AI（auto_subtitle、voiceover、
-list_voices、export_video、make_commentary、ai_status）、撤销（undo、batch）。
+list_voices、export_video、make_commentary、revoice_commentary、detect_intro、make_photo_video、make_photo_effect、
+analyze_music、add_beat_markers、check_video、ai_status）、撤销（undo、batch）。共 48 个。
 
 ## 常见问题
 
@@ -61,8 +67,8 @@ git -C third_party\shotcut am ..\..\patches\shotcut-aicut.patch
 .\scripts\build-shotcut.ps1          # 编译 Shotcut fork 并安装到 dist\shotcut（需先关闭 Shotcut）
 cd sidecar; uv sync                  # Python 依赖
 .\scripts\make-samples.ps1           # 生成测试素材
-uv run pytest tests\test_units.py tests\test_effects.py tests\test_commentary_checks.py   # 离线单元测试
-uv run python tests\smoke_remote.py  # 以下需要 Shotcut 在运行（会清空当前工程）
+uv run pytest (Get-ChildItem tests\test_*.py)   # 离线单元测试（156 个）
+uv run python tests\smoke_remote.py  # 以下需要 Shotcut 在运行（会清空当前工程），45 项
 uv run python tests\smoke_mcp.py
 uv run python tests\smoke_ai.py
 uv run python tests\smoke_voices.py
@@ -72,6 +78,9 @@ python tests\try_effects.py <图片>   # 每个特效预设截帧拼成对照图
 uv run python tests\smoke_commentary.py <原片> recap 3   # 一键解说全流程（替换当前工程）
 tests\stress_commentary.cmd <原片> 10 2                   # 搭时间线的稳定性压测
 tests\run_e2e.cmd 1        # 遥控冒烟 + 排除区间 / 前情承接 / 额外 1 次解说，日志在 %TEMP%\aicut-e2e.log
+uv run python tests\smoke_revoice.py <解说工程.mlt>          # 重配第 3 句 → 检查配音和字幕 → 撤销
+uv run python tests\smoke_photovideo.py <输出目录> <图片或文件夹>... [--portrait] [--captions] [--narration]
+uv run python tests\smoke_photo_effect.py <图片> <输出目录>  # 图片特效：预览、图片、GIF
 ```
 
 首次编译前先运行一次 `scripts\build-mlt-debug.ps1`：它编出打了缓存补丁（`patches\mlt-7.42-cache-item.patch`）的
@@ -95,7 +104,9 @@ MLT，`build-shotcut.ps1` 会把其中的 `libmlt-7.dll` 放到 `dist\shotcut\`�
 - 对白写法：“谁说/谁问”的句子不超过 18%，不连着用，不以“他说……”开头，超了自动改写
 - 配音回听：合成后用 Whisper 把每句配音再听一遍，数字、人名、多音字读错的句子由大模型确认后改写重配
 - 实测混音：配乐先整平电平，再按 2 秒窗口实测人声和配乐的差，每幕定增益（目标低 17 dB），原声段再压低到原声下 18 dB
-- 剧集：填“上一集”就用上一集结尾的画面写 2~5 句“前情承接”+ 1 句桥句开场；“排除区间”里的片段（片头曲、本集自带的前情提要）不会被用到
+- 剧集：填“上一集”就用上一集结尾的画面写 2~5 句“前情承接”+ 1 句桥句开场；和上一集比对音频，自动找出片头曲和本集自带的前情提要并排除，
+  再加上手填的“排除区间”
+- 看图审查对不上的句子，先在原位置前后 2.5~8 秒找候选画面让大模型挑，换得上就换画面，换不上再改写
 
 没有通过的项目写在完成提示和 `report.json` 里，并在时间线上打了标记（文字以“AI审查”开头，在“标记”面板里点击可跳转），
 可以直接在时间线上改。
