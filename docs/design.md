@@ -195,6 +195,13 @@
     （uv 的 console-script 启动器里写死了绝对路径，搬家会坏）
   - 成片质检：ffmpeg 一遍 `ebur128=peak=true:framelog=verbose`、`silencedetect`、`blackdetect`、`freezedetect`；
     调响度在有声轨道上加 `volume` 滤镜，增量 = `min(目标 − I, −1 − TP)`
+- 用户建议一轮（详见 `docs/plan.md`）：
+  - 界面缩放用 `QT_SCALE_FACTOR`（QML 时间线也跟着变），必须在 `QApplication` 创建前设；环境变量
+    `AICUT_SCALE_FROM_SETTINGS` 标记“来自设置”，重启时重新读设置而不是继承旧值
+  - 对话历史：`ChatSession` 每轮结束（`_turn` 的 finally）写 JSON；消息里的图片换成“[截帧已省略]”，
+    回放事件只保留 user / assistant / tool_result（截 300 字）/ error
+  - 一键小视频：素材用 `affineSizePosition` 的 cover 矩形铺满；字幕模板只取颜色字体，位置固定（竖屏 `8%/64%:84%x11%`）；
+    非横屏不加暗角（圆形暗角在竖屏上是一圈黑环）
 - 稳定性修复：
   - 批量放片后 Shotcut 崩溃（avcodec / libwinpthread 访问冲突、FFmpeg `Assertion fctx->async_lock failed`）。
     用带符号的 MLT（`scripts/build-mlt-debug.ps1` + `debug-shotcut.ps1 -MltDebug`）定位：每个 avformat producer

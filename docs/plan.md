@@ -9,7 +9,7 @@ AICut = Shotcut fork（`third_party\shotcut`，分支 `aicut`）+ Python sidecar
 | 项 | 内容 | 验证 |
 |---|---|---|
 | M0 编译 | MSYS2 UCRT64（Qt 6.12、MLT 7.42）编译 Shotcut；`build-shotcut.ps1` / `run-shotcut.ps1` / `start-aicut.cmd` | 能打开、剪辑、导出 |
-| M1 遥控接口 | `src/remote/`：WebSocket JSON-RPC，50 个方法（工程、时间线、批量放片、滤镜、转场、标记、字幕、截帧、导出、撤销/批量） | `smoke_remote.py` 46/46 |
+| M1 遥控接口 | `src/remote/`：WebSocket JSON-RPC，49 个方法（工程、时间线、批量放片、滤镜、转场、标记、字幕、截帧、导出、撤销/批量） | `smoke_remote.py` 46/46 |
 | M2 MCP | `aicut-mcp.exe`，58 个工具，Kiro 已配置 | `smoke_mcp.py` |
 | 稳定性 | 请求排队；批量操作暂停预览；**MLT 缓存 bug 补丁**（`patches\mlt-7.42-cache-item.patch`，随程序带 `libmlt-7.dll`）；客户端自动重连 | 多次解说全流程无崩溃 |
 
@@ -94,6 +94,14 @@ AICut = Shotcut fork（`third_party\shotcut`，分支 `aicut`）+ Python sidecar
 - 不含本地 Whisper（GPU、几个 GB）和配置（仍在 `%APPDATA%\aicut`）
 - 验证：`scripts\check-portable.ps1` 用不含 MSYS2 / conda 的 PATH 启动：399 个模块里除 OneDrive 的外壳扩展外都来自包内或 Windows；
   AI 服务由包里的 Python 启动；`smoke_remote.py` 46/46；导出用的是包里的 melt。没有在另一台电脑上试过
+
+### 用户建议：放大字体、AI 助手、一键小视频（2026-10-25 完成）
+| 项 | 内容 | 验证 |
+|---|---|---|
+| 界面大小 | AI / 查看 > 界面大小：100–200%，存在 QSettings `aicut/uiScale`，`main.cpp` 启动时设 `QT_SCALE_FACTOR`，选完自动重启（`MainWindow::requestRestart`） | 125% 重启后截图：字、图标、QML 面板都放大 |
+| AI 助手面板 | A- / A+ / Ctrl+滚轮调字号（存 `aicut/chatFontPt`）；“放大窗口”浮动到屏幕 3/4 × 7/8 | UI 自动化截图 |
+| 对话历史 | 每轮结束存 `%APPDATA%\aicut\chats\<id>.json`（截图换成占位文字）；`GET /chat/history`、`POST /chat/sessions {resume}`、`POST /chat/history/delete`；打开时回放消息，工程不同会问是否打开 | `test_chat_history.py`；UI 上历史列表 → 打开并继续，回放完整 |
+| 一键小视频 | `shortvideo.py` / 工具 `make_short_video` / 对话框：素材或在线搜 → 裁切铺满；AI 看画面按主题写 N 句（或用户文案）；7 种配音预设，配音整平到 -15 LUFS；配乐按情绪自动选，低于人声 16 dB；原声去掉 / 压低 / 保留；一句一屏字幕；调色、标题 | `test_shortvideo.py`；`smoke_shortvideo.py` 本地竖屏 7/7、在线搜“海边日落”通过，截帧确认 |
 
 ### 一键生成解说（电影 / 剧集）
 - 主流程：转写 → 场景 → 四幕大纲 → 每句解说绑定一句真实台词 → 1.22 倍配音 → 原声插句 → 分幕配乐 → 看图审查 → 可编辑工程

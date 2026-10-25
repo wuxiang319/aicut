@@ -295,7 +295,14 @@ async def rough_cut(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **params: 
     return await run(ctx, cfg, sc, **params)
 
 
+async def short_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **params: Any) -> dict[str, Any]:
+    from .shortvideo import make_short_video
+
+    return await make_short_video(ctx, cfg, sc, **params)
+
+
 PIPELINES = {
+    "short_video": short_video,
     "rough_cut": rough_cut,
     "commentary_revoice": commentary_revoice,
     "qc": quality_check,

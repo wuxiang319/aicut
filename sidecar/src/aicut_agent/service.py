@@ -197,8 +197,24 @@ def create_app(token: str, cfg: Config, tasks: TaskManager) -> Starlette:
 
     chats = ChatManager(cfg)
 
-    async def chat_new(_: Request):
+    async def chat_new(request: Request):
+        try:
+            body = await request.json()
+        except ValueError:
+            body = {}
+        if (body or {}).get("resume"):
+            try:
+                s = chats.resume(str(body["resume"]))
+            except KeyError as e:
+                return error(str(e), 404)
+            return JSONResponse({"session": s.id, "project": s.project, "title": s.title})
         return JSONResponse({"session": chats.new().id})
+
+    async def chat_history(_: Request):
+        return JSONResponse({"chats": chats.history()})
+
+    async def chat_history_delete(request: Request):
+        return JSONResponse({"deleted": chats.delete(str((await request.json()).get("id") or ""))})
 
     def with_session(fn):
         async def handler(request: Request):
@@ -257,6 +273,8 @@ def create_app(token: str, cfg: Config, tasks: TaskManager) -> Starlette:
         Route("/tasks/{id}", guarded(get_task)),
         Route("/tasks/{id}/cancel", guarded(cancel_task), methods=["POST"]),
         Route("/chat/sessions", guarded(chat_new), methods=["POST"]),
+        Route("/chat/history", guarded(chat_history)),
+        Route("/chat/history/delete", guarded(chat_history_delete), methods=["POST"]),
         Route("/chat/{sid}/messages", guarded(with_session(chat_message)), methods=["POST"]),
         Route("/chat/{sid}/events", guarded(with_session(chat_events))),
         Route("/chat/{sid}/confirm", guarded(with_session(chat_confirm)), methods=["POST"]),

@@ -1,7 +1,7 @@
 From cf4586a3ddb0cfeb3747d271322851074d6d1bd6 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 17:45:47 +0800
-Subject: [PATCH 01/11] AICut: remote control API, AI service integration and
+Subject: [PATCH 01/12] AICut: remote control API, AI service integration and
  AI menu
 
 - src/remote/: JSON-RPC over WebSocket (127.0.0.1 + token) exposing timeline, subtitles, export, preview and undo through the existing QUndoCommand layer
@@ -2897,7 +2897,7 @@ index 0000000..2f46ea7
 From b5ff8f591f2df81fa27b1df235c9654e3603a9fe Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 18:02:32 +0800
-Subject: [PATCH 02/11] AICut: AI assistant chat panel, voice/style dropdowns
+Subject: [PATCH 02/12] AICut: AI assistant chat panel, voice/style dropdowns
 
 - AiChatDock: chat with the configured LLM, which edits the timeline via the sidecar agent; confirmation dialogs for destructive operations; inline snapshots
 
@@ -3458,7 +3458,7 @@ index bf00eba..283be88 100644
 From 1de84e96b3ac0391e682582c9a1081eb2dcdd1a0 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 20:09:03 +0800
-Subject: [PATCH 03/11] AICut: one-click commentary dialog, bulk timeline API,
+Subject: [PATCH 03/12] AICut: one-click commentary dialog, bulk timeline API,
  safe remote request queue
 
 - AI menu: one-click film/TV commentary dialog (BGM files or library, opening/ending tone)
@@ -4130,7 +4130,7 @@ index 2f46ea7..d996f53 100644
 From 1a1fd6333e7847cc7365ea956bf0ead82df631c0 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 21:56:41 +0800
-Subject: [PATCH 04/11] AICut: track/clip filter API, hard-subtitle option, fix
+Subject: [PATCH 04/12] AICut: track/clip filter API, hard-subtitle option, fix
  bulk-edit crash
 
 - timeline.add_filter / remove_filter (track or clip), track filters in timeline.state
@@ -4395,7 +4395,7 @@ index 3a7f4d3..693b4af 100644
 From b0f2d4a369073b034f499838b6dfa6168479de25 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 00:11:48 +0800
-Subject: [PATCH 05/11] remote: markers.list/add/remove; pause consumer and
+Subject: [PATCH 05/12] remote: markers.list/add/remove; pause consumer and
  raise cache for filter edits; commentary dialog: previous episode and
  excluded ranges
 
@@ -4622,7 +4622,7 @@ index 693b4af..71ef51c 100644
 From 0cb3ca4770eadd9d17719901c2f61778e38f9144 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 00:35:00 +0800
-Subject: [PATCH 06/11] commentary dialog: name the cover filter as shown in
+Subject: [PATCH 06/12] commentary dialog: name the cover filter as shown in
  the Chinese UI
 
 ---
@@ -4649,7 +4649,7 @@ index 5c30b16..f47b885 100644
 From 51a827010f6aa53f611c2f3c12dbd0131ebf28ad Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 08:50:17 +0800
-Subject: [PATCH 07/11] remote: undoable filter.* API, timeline transitions,
+Subject: [PATCH 07/12] remote: undoable filter.* API, timeline transitions,
  JPG/black-background snapshots; chat panel: white text in user bubbles
 
 ---
@@ -5479,7 +5479,7 @@ index 71ef51c..16bd312 100644
 From 77b131aa6b504de32c82c02d3b094d96652e8714 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 10:18:06 +0800
-Subject: [PATCH 08/11] AICut P1: photo video, photo effect, quality check,
+Subject: [PATCH 08/12] AICut P1: photo video, photo effect, quality check,
  re-voice dialogs; project.new profile; subtitles.set_item/replace_range;
  flush subtitle edits before save; project.open refuses unsaved changes
 
@@ -6398,7 +6398,7 @@ index 16bd312..dc910fd 100644
 From 1501178a7bc19f36482c84e014236cdd7476cdd9 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 11:10:18 +0800
-Subject: [PATCH 09/11] remote: project.new profile survives the first clip;
+Subject: [PATCH 09/12] remote: project.new profile survives the first clip;
  project.open only guards project loads; chat labels for stock tools
 
 ---
@@ -6523,7 +6523,7 @@ index 25e277e..1ad7531 100644
 From 8d7f931e521400ba6bdbdb20259da8892e07fded Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 11:57:52 +0800
-Subject: [PATCH 10/11] =?UTF-8?q?AI=20>=20=E5=9C=A8=E7=BA=BF=E7=B4=A0?=
+Subject: [PATCH 10/12] =?UTF-8?q?AI=20>=20=E5=9C=A8=E7=BA=BF=E7=B4=A0?=
  =?UTF-8?q?=E6=9D=90=20panel:=20search,=20preview=20in=20the=20Source=20pl?=
  =?UTF-8?q?ayer,=20add=20to=20timeline,=20drag=20downloaded=20stock=20medi?=
  =?UTF-8?q?a?=
@@ -7142,7 +7142,7 @@ index 0000000..8dade97
 From 1ae1282cdf6fea34a420c62d324737c3ec6d41f9 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 13:05:35 +0800
-Subject: [PATCH 11/11] AICut P2/P3: timeline.remove_ranges, rough-cut and
+Subject: [PATCH 11/12] AICut P2/P3: timeline.remove_ranges, rough-cut and
  templates dialogs, streaming chat with mid-turn corrections, zh translation
  fixes, portable sidecar launch
 
@@ -7949,6 +7949,617 @@ index c9ecc2a..c8bbf95 100644
      </message>
      <message>
          <location filename="../src/qml/filters/dynamictext/ui.qml" line="120"/>
+-- 
+2.34.0.windows.1
+
+
+From 3a5acab1012510c04dd483808d6cc18426f706c4 Mon Sep 17 00:00:00 2001
+From: XIANG WU <xiangwu@cn.ibm.com>
+Date: Sun, 25 Oct 2026 17:45:54 +0800
+Subject: [PATCH 12/12] AICut: UI scale setting, larger AI chat panel with font
+ size and history, short video dialog
+
+---
+ src/main.cpp              |  19 +++
+ src/mainwindow.h          |   7 ++
+ src/remote/aichatdock.cpp | 170 +++++++++++++++++++++++++-
+ src/remote/aichatdock.h   |   6 +
+ src/remote/aiservice.cpp  | 250 ++++++++++++++++++++++++++++++++++++++
+ src/remote/aiservice.h    |   1 +
+ 6 files changed, 451 insertions(+), 2 deletions(-)
+
+diff --git a/src/main.cpp b/src/main.cpp
+index 629ccb1..ff103f0 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -38,6 +38,8 @@
+ #include <QtGlobal>
+ #include <QtWidgets>
+ 
++#include <cmath>
++
+ #ifdef Q_OS_MAC
+ #include "macos.h"
+ #endif
+@@ -435,6 +437,23 @@ int main(int argc, char **argv)
+             break;
+         }
+     }
++    // AICut: 查看 > 界面大小 stores a scale for the whole UI (widgets and QML); it must be in
++    // the environment before QApplication exists. The command line option wins.
++    // A restart (EXIT_RESTART) inherits the value set here, so a marker tells it apart from a
++    // user-set QT_SCALE_FACTOR and the saved setting is read again.
++    if (::qEnvironmentVariableIsSet("AICUT_SCALE_FROM_SETTINGS")) {
++        ::qunsetenv("QT_SCALE_FACTOR");
++        ::qunsetenv("AICUT_SCALE_FROM_SETTINGS");
++    }
++    if (!::qEnvironmentVariableIsSet("QT_SCALE_FACTOR")) {
++        const double scale = QSettings(QStringLiteral("Meltytech"), QStringLiteral("Shotcut"))
++                                 .value(QStringLiteral("aicut/uiScale"), 1.0)
++                                 .toDouble();
++        if (scale >= 0.75 && scale <= 3.0 && std::abs(scale - 1.0) > 0.01) {
++            ::qputenv("QT_SCALE_FACTOR", QByteArray::number(scale, 'f', 2));
++            ::qputenv("AICUT_SCALE_FROM_SETTINGS", "1");
++        }
++    }
+     if (!::qEnvironmentVariableIsSet("QT_SCALE_FACTOR_ROUNDING_POLICY")) {
+         for (int i = 1; i + 1 < argc; i++) {
+             if (!::qstrcmp("--QT_SCALE_FACTOR_ROUNDING_POLICY", argv[i])) {
+diff --git a/src/mainwindow.h b/src/mainwindow.h
+index 5fa9b32..84d1f25 100644
+--- a/src/mainwindow.h
++++ b/src/mainwindow.h
+@@ -29,6 +29,7 @@
+ #include <QSharedPointer>
+ #include <QTimer>
+ #include <QUrl>
++#include <QApplication>
+ 
+ #define EXIT_RESTART (42)
+ #define EXIT_RESET (43)
+@@ -88,6 +89,12 @@ public:
+     bool isSourceClipMyProject(QString resource = MLT.resource(), bool withDialog = true);
+     bool keyframesDockIsVisible() const;
+     Player *player() const { return m_player; }
++    /// AICut: restart Shotcut (asks to save changes first), e.g. after changing the UI scale.
++    void requestRestart()
++    {
++        m_exitCode = EXIT_RESTART;
++        QApplication::closeAllWindows();
++    }
+ 
+     void keyPressEvent(QKeyEvent *);
+     void keyReleaseEvent(QKeyEvent *);
+diff --git a/src/remote/aichatdock.cpp b/src/remote/aichatdock.cpp
+index d02acdc..c52f80b 100644
+--- a/src/remote/aichatdock.cpp
++++ b/src/remote/aichatdock.cpp
+@@ -19,8 +19,18 @@
+ 
+ #include "aiservice.h"
+ 
++#include "mainwindow.h"
++
++#include <QDateTime>
+ #include <QDesktopServices>
++#include <QDialog>
++#include <QDir>
+ #include <QFileInfo>
++#include <QGuiApplication>
++#include <QListWidget>
++#include <QScreen>
++#include <QSettings>
++#include <QWheelEvent>
+ #include <QHBoxLayout>
+ #include <QHash>
+ #include <QImage>
+@@ -63,7 +73,7 @@ QString toolLabel(const QString &name)
+         {"analyze_music", "分析音乐节拍"}, {"add_beat_markers", "标出节拍"},
+         {"make_photo_effect", "图片特效"}, {"check_video", "成片质检"}, {"detect_intro", "检测片头和前情提要"},
+         {"revoice_commentary", "重配解说句"}, {"search_stock", "搜索在线素材"},
+-        {"rough_cut", "智能粗剪"}, {"remove_ranges", "剪掉时间段"},
++        {"rough_cut", "智能粗剪"}, {"remove_ranges", "剪掉时间段"}, {"make_short_video", "一键生成小视频"},
+         {"list_templates", "查看模板"}, {"save_template", "保存模板"}, {"apply_template", "套用模板"},
+         {"delete_template", "删除模板"},
+         {"preview_stock", "预览素材"}, {"add_stock", "下载素材"}, {"list_stock_library", "查看素材库"},
+@@ -106,8 +116,26 @@ AiChatDock::AiChatDock(AiService *service, QWidget *parent)
+     m_status = new QLabel(tr("用中文告诉我要怎么剪，例如“给整段视频加字幕”。"));
+     m_status->setWordWrap(true);
+     top->addWidget(m_status, 1);
++    auto *history = new QPushButton(tr("历史"));
++    history->setToolTip(tr("以前的对话（自动保存），可以打开继续"));
++    connect(history, &QPushButton::clicked, this, &AiChatDock::showHistory);
++    top->addWidget(history);
++    auto *smaller = new QPushButton(QStringLiteral("A-"));
++    smaller->setToolTip(tr("对话文字缩小"));
++    smaller->setFixedWidth(36);
++    connect(smaller, &QPushButton::clicked, this, [this]() { setChatFont(m_fontPt - 1); });
++    top->addWidget(smaller);
++    auto *bigger = new QPushButton(QStringLiteral("A+"));
++    bigger->setToolTip(tr("对话文字放大（Ctrl + 鼠标滚轮也可以）"));
++    bigger->setFixedWidth(36);
++    connect(bigger, &QPushButton::clicked, this, [this]() { setChatFont(m_fontPt + 1); });
++    top->addWidget(bigger);
++    m_expand = new QPushButton(tr("放大窗口"));
++    m_expand->setToolTip(tr("把 AI 助手变成单独的大窗口（约屏幕的四分之三），再点一次放回原处"));
++    connect(m_expand, &QPushButton::clicked, this, &AiChatDock::toggleLarge);
++    top->addWidget(m_expand);
+     auto *fresh = new QPushButton(tr("新对话"));
+-    fresh->setToolTip(tr("清空对话记录，开始新的对话（不影响工程）"));
++    fresh->setToolTip(tr("开始新的对话（不影响工程；之前的对话在“历史”里）"));
+     connect(fresh, &QPushButton::clicked, this, &AiChatDock::newChat);
+     top->addWidget(fresh);
+     layout->addLayout(top);
+@@ -158,12 +186,150 @@ AiChatDock::AiChatDock(AiService *service, QWidget *parent)
+     layout->addLayout(bottom);
+     setWidget(body);
+ 
++    m_view->viewport()->installEventFilter(this); // Ctrl + wheel = text size
++    setChatFont(QSettings(QStringLiteral("Meltytech"), QStringLiteral("Shotcut"))
++                    .value(QStringLiteral("aicut/chatFontPt"), qMax(11, font().pointSize() + 2))
++                    .toInt());
++    connect(this, &QDockWidget::topLevelChanged, this, [this](bool floating) {
++        m_expand->setText(floating ? tr("放回原处") : tr("放大窗口"));
++    });
+     m_timer->setInterval(250); // streamed replies arrive as events too
+     connect(m_timer, &QTimer::timeout, this, &AiChatDock::poll);
+ }
+ 
++void AiChatDock::setChatFont(int pt)
++{
++    m_fontPt = qBound(8, pt, 32);
++    QFont f = m_view->font();
++    f.setPointSize(m_fontPt);
++    m_view->setFont(f);
++    m_view->document()->setDefaultFont(f);
++    QFont fi = m_input->font();
++    fi.setPointSize(m_fontPt);
++    m_input->setFont(fi);
++    m_input->setMaximumHeight(qMax(90, QFontMetrics(fi).lineSpacing() * 4 + 16));
++    QSettings(QStringLiteral("Meltytech"), QStringLiteral("Shotcut")).setValue(QStringLiteral("aicut/chatFontPt"), m_fontPt);
++}
++
++void AiChatDock::toggleLarge()
++{
++    if (isFloating()) {
++        setFloating(false);
++        return;
++    }
++    setFloating(true);
++    const QRect avail = (MAIN.screen() ? MAIN.screen() : QGuiApplication::primaryScreen())->availableGeometry();
++    const QSize size(avail.width() * 3 / 4, avail.height() * 7 / 8);
++    setGeometry(QRect(avail.center() - QPoint(size.width() / 2, size.height() / 2), size));
++    raise();
++    activateWindow();
++    m_input->setFocus();
++}
++
++void AiChatDock::showHistory()
++{
++    m_service->whenReady([this]() {
++        m_service->request("GET", QStringLiteral("/chat/history"), QJsonObject(), [this](const QJsonObject &r, const QString &err) {
++            if (!err.isEmpty()) {
++                QMessageBox::warning(this, tr("对话历史"), err);
++                return;
++            }
++            auto *dialog = new QDialog(this);
++            dialog->setAttribute(Qt::WA_DeleteOnClose);
++            dialog->setWindowTitle(tr("对话历史"));
++            dialog->resize(720, 520);
++            auto *layout = new QVBoxLayout(dialog);
++            auto *list = new QListWidget;
++            QFont lf = list->font();
++            lf.setPointSize(qMax(lf.pointSize(), m_fontPt - 1));
++            list->setFont(lf);
++            for (const auto &v : r.value(QLatin1String("chats")).toArray()) {
++                const QJsonObject c = v.toObject();
++                const QString when = QDateTime::fromSecsSinceEpoch(qint64(c.value(QLatin1String("updated")).toDouble()))
++                                         .toString(QStringLiteral("yyyy-MM-dd HH:mm"));
++                const QString project = c.value(QLatin1String("project")).toString();
++                auto *item = new QListWidgetItem(QStringLiteral("%1   %2\n    %3 条消息%4").arg(
++                    when, c.value(QLatin1String("title")).toString(),
++                    QString::number(c.value(QLatin1String("messages")).toInt()),
++                    project.isEmpty() ? QString() : tr("，工程：%1").arg(QFileInfo(project).fileName())));
++                item->setData(Qt::UserRole, c);
++                item->setToolTip(c.value(QLatin1String("last")).toString());
++                list->addItem(item);
++            }
++            if (list->count() == 0)
++                list->addItem(tr("还没有保存的对话"));
++            layout->addWidget(list, 1);
++            auto *row = new QHBoxLayout;
++            auto *open = new QPushButton(tr("打开并继续"));
++            auto *remove = new QPushButton(tr("删除"));
++            auto *close = new QPushButton(tr("关闭"));
++            row->addWidget(open);
++            row->addStretch(1);
++            row->addWidget(remove);
++            row->addWidget(close);
++            layout->addLayout(row);
++            auto current = [list]() {
++                return list->currentItem() ? list->currentItem()->data(Qt::UserRole).toJsonObject() : QJsonObject();
++            };
++            connect(close, &QPushButton::clicked, dialog, &QDialog::close);
++            auto doOpen = [this, dialog, current]() {
++                const QJsonObject c = current();
++                if (c.isEmpty())
++                    return;
++                dialog->close();
++                resumeChat(c.value(QLatin1String("id")).toString(), c.value(QLatin1String("project")).toString());
++            };
++            connect(open, &QPushButton::clicked, dialog, doOpen);
++            connect(list, &QListWidget::itemDoubleClicked, dialog, doOpen);
++            connect(remove, &QPushButton::clicked, dialog, [this, list, current]() {
++                const QJsonObject c = current();
++                if (c.isEmpty() || QMessageBox::question(this, tr("对话历史"), tr("删除这段对话记录？")) != QMessageBox::Yes)
++                    return;
++                m_service->request("POST", QStringLiteral("/chat/history/delete"),
++                                   QJsonObject{{"id", c.value(QLatin1String("id"))}}, nullptr);
++                delete list->takeItem(list->currentRow());
++            });
++            dialog->show();
++        });
++    });
++}
++
++void AiChatDock::resumeChat(const QString &id, const QString &project)
++{
++    if (m_running)
++        stop();
++    m_service->request("POST", QStringLiteral("/chat/sessions"), QJsonObject{{"resume", id}},
++                       [this, project](const QJsonObject &r, const QString &err) {
++        if (!err.isEmpty()) {
++            appendNote(QStringLiteral("<span style='color:#e07070'>%1</span>").arg(err.toHtmlEscaped()));
++            return;
++        }
++        m_session = r.value(QLatin1String("session")).toString();
++        m_after = 0;
++        m_liveStart = -1;
++        m_view->clear();
++        appendNote(tr("（继续以前的对话：%1）").arg(r.value(QLatin1String("title")).toString().toHtmlEscaped()));
++        m_timer->start(); // the saved messages come back as events
++        const QString current = QDir::fromNativeSeparators(MAIN.fileName());
++        const QString then = QDir::fromNativeSeparators(project);
++        if (!then.isEmpty() && QFileInfo::exists(then) && QFileInfo(then) != QFileInfo(current)
++            && QMessageBox::question(this, tr("对话历史"),
++                                     tr("这段对话当时编辑的是工程：\n%1\n\n要打开它吗？").arg(QDir::toNativeSeparators(then)))
++                   == QMessageBox::Yes)
++            MAIN.open(then);
++        m_status->setText(tr("已打开以前的对话，可以接着说。"));
++    });
++}
++
+ bool AiChatDock::eventFilter(QObject *watched, QEvent *event)
+ {
++    if (watched == m_view->viewport() && event->type() == QEvent::Wheel) {
++        auto *wheel = static_cast<QWheelEvent *>(event);
++        if (wheel->modifiers() & Qt::ControlModifier) {
++            setChatFont(m_fontPt + (wheel->angleDelta().y() > 0 ? 1 : -1));
++            return true;
++        }
++    }
+     if (watched == m_input && event->type() == QEvent::KeyPress) {
+         auto *key = static_cast<QKeyEvent *>(event);
+         if ((key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter)
+diff --git a/src/remote/aichatdock.h b/src/remote/aichatdock.h
+index 9c1f305..f8d3fff 100644
+--- a/src/remote/aichatdock.h
++++ b/src/remote/aichatdock.h
+@@ -52,6 +52,10 @@ private:
+     void appendUser(const QString &text);
+     void appendAssistant(const QString &markdown);
+     void appendLive(const QString &text);
++    void setChatFont(int pt);
++    void toggleLarge();
++    void showHistory();
++    void resumeChat(const QString &id, const QString &project);
+     void appendNote(const QString &html);
+     void appendImage(const QString &path);
+     void scrollToEnd();
+@@ -68,6 +72,8 @@ private:
+     bool m_running = false;
+     bool m_polling = false;
+     int m_liveStart = -1; // document position of the reply being streamed, -1 = none
++    int m_fontPt = 11;
++    QPushButton *m_expand = nullptr;
+ };
+ 
+ #endif // AICHATDOCK_H
+diff --git a/src/remote/aiservice.cpp b/src/remote/aiservice.cpp
+index 9d19c78..e369822 100644
+--- a/src/remote/aiservice.cpp
++++ b/src/remote/aiservice.cpp
+@@ -42,7 +42,11 @@
+ #include <QFileInfo>
+ #include <QFormLayout>
+ #include <QHBoxLayout>
++#include <QActionGroup>
+ #include <QHostAddress>
++#include <QSettings>
++
++#include <cmath>
+ #include <QInputDialog>
+ #include <QUuid>
+ #include <QJsonArray>
+@@ -303,6 +307,35 @@ void AiService::installMenu()
+             m_stockDock->raise();
+     });
+     m_menu->addAction(stockAction);
++
++    // 界面大小: scales the whole UI (menus, panels, timeline, dialogs); needs a restart.
++    auto *scaleMenu = new QMenu(tr("界面大小（字体放大）"), &MAIN);
++    auto *scaleGroup = new QActionGroup(scaleMenu);
++    const double current = QSettings(QStringLiteral("Meltytech"), QStringLiteral("Shotcut"))
++                               .value(QStringLiteral("aicut/uiScale"), 1.0)
++                               .toDouble();
++    for (double s : {1.0, 1.1, 1.25, 1.5, 1.75, 2.0}) {
++        auto *a = scaleMenu->addAction(s == 1.0 ? tr("100%（默认）") : QStringLiteral("%1%").arg(qRound(s * 100)));
++        a->setCheckable(true);
++        a->setChecked(std::abs(current - s) < 0.01);
++        a->setData(s);
++        scaleGroup->addAction(a);
++    }
++    connect(scaleGroup, &QActionGroup::triggered, this, [](QAction *a) {
++        QSettings(QStringLiteral("Meltytech"), QStringLiteral("Shotcut"))
++            .setValue(QStringLiteral("aicut/uiScale"), a->data().toDouble());
++        const auto answer = QMessageBox::question(&MAIN, tr("界面大小"),
++                                                  tr("界面大小改为 %1，重启 AICut 后生效。现在重启吗？\n"
++                                                     "（有未保存的修改会先问你要不要保存）")
++                                                      .arg(a->text()));
++        if (answer == QMessageBox::Yes)
++            MAIN.requestRestart();
++    });
++    m_menu->addMenu(scaleMenu);
++    if (auto *view = MAIN.findChild<QMenu *>(QStringLiteral("menuView"))) {
++        view->addSeparator();
++        view->addMenu(scaleMenu);
++    }
+     m_menu->addSeparator();
+     m_menu->addAction(tr("AI 字幕（语音识别）…"), this, [this]() { whenReady([this]() { showSubtitleDialog(); }); });
+     m_menu->addAction(tr("AI 配音（文本转语音）…"), this, [this]() { whenReady([this]() { showVoiceoverDialog(); }); });
+@@ -318,6 +351,7 @@ void AiService::installMenu()
+         });
+     });
+     m_menu->addAction(tr("智能粗剪（去停顿 / 去重说 / 按文稿）…"), this, [this]() { whenReady([this]() { showRoughCutDialog(); }); });
++    m_menu->addAction(tr("一键生成小视频（文案 + 配音 + 配乐）…"), this, [this]() { whenReady([this]() { showShortVideoDialog(); }); });
+     m_menu->addAction(tr("模板（片头片尾 / 字幕样式 / 特效组合）…"), this, [this]() { whenReady([this]() { showTemplatesDialog(); }); });
+     m_menu->addAction(tr("一键图片成片…"), this, [this]() { whenReady([this]() { showPhotoVideoDialog(); }); });
+     m_menu->addAction(tr("图片特效…"), this, [this]() { whenReady([this]() { showPhotoEffectDialog(); }); });
+@@ -1752,6 +1786,222 @@ void AiService::showRoughCutDialog()
+     runTask(QStringLiteral("rough_cut"), params, tr("智能粗剪"));
+ }
+ 
++void AiService::showShortVideoDialog()
++{
++    QDialog dialog(&MAIN);
++    dialog.setWindowTitle(tr("一键生成小视频"));
++    dialog.resize(700, 820);
++    auto *outer = new QVBoxLayout(&dialog);
++    auto *scroll = new QScrollArea;
++    scroll->setWidgetResizable(true);
++    auto *page = new QWidget;
++    auto *form = new QFormLayout(page);
++    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
++    scroll->setWidget(page);
++    outer->addWidget(scroll, 1);
++
++    // Footage: a file (default: the video open in the Source player) or an online search
++    auto *source = new QComboBox;
++    source->addItem(tr("我的视频文件"), QStringLiteral("files"));
++    source->addItem(tr("在线找（Pexels / Pixabay 免费素材）"), QStringLiteral("stock"));
++    form->addRow(tr("背景视频"), source);
++    QString start;
++    if (MLT.isClip() && MLT.producer() && !MLT.isImageProducer(MLT.producer()))
++        start = QDir::toNativeSeparators(Util::GetFilenameFromProducer(MLT.producer()));
++    auto *file = new QLineEdit(start);
++    file->setPlaceholderText(tr("视频文件；多个用 | 分隔，会依次铺满整段"));
++    auto *browse = new QPushButton(tr("浏览…"));
++    connect(browse, &QPushButton::clicked, file, [file]() {
++        const QStringList fs = QFileDialog::getOpenFileNames(file, tr("选择视频"), Settings.openPath(),
++                                                             tr("视频 (*.mp4 *.mov *.mkv *.webm *.avi *.m4v)"));
++        if (!fs.isEmpty()) {
++            QStringList native;
++            for (const auto &f : fs)
++                native << QDir::toNativeSeparators(f);
++            file->setText(native.join(QStringLiteral(" | ")));
++        }
++    });
++    auto *fileRow = new QWidget;
++    auto *fileH = new QHBoxLayout(fileRow);
++    fileH->setContentsMargins(0, 0, 0, 0);
++    fileH->addWidget(file, 1);
++    fileH->addWidget(browse);
++    form->addRow(QString(), fileRow);
++    auto *stockQuery = new QLineEdit;
++    stockQuery->setPlaceholderText(tr("搜索词，例如 海边日落 / 城市夜景 / 星空 / 雨天窗户"));
++    form->addRow(QString(), stockQuery);
++    auto updateSource = [source, fileRow, stockQuery]() {
++        const bool files = source->currentData().toString() == QLatin1String("files");
++        fileRow->setVisible(files);
++        stockQuery->setVisible(!files);
++    };
++    connect(source, &QComboBox::currentIndexChanged, &dialog, updateSource);
++    updateSource();
++
++    auto *orientation = new QComboBox;
++    orientation->addItem(tr("竖屏 9:16（抖音 / 视频号）"), QStringLiteral("portrait"));
++    orientation->addItem(tr("横屏 16:9"), QStringLiteral("landscape"));
++    orientation->addItem(tr("方形 1:1"), QStringLiteral("square"));
++    form->addRow(tr("画面"), orientation);
++    auto *original = new QComboBox;
++    original->addItem(tr("去掉原声"), QStringLiteral("mute"));
++    original->addItem(tr("原声压低（当环境声）"), QStringLiteral("low"));
++    original->addItem(tr("保留原声"), QStringLiteral("keep"));
++    form->addRow(tr("视频原声"), original);
++
++    // Words
++    auto *theme = new QComboBox;
++    theme->setEditable(true);
++    for (const auto &t : {tr("人生感悟"), tr("职场"), tr("励志"), tr("爱国"), tr("爱情"), tr("亲情"), tr("友情"),
++                          tr("治愈"), tr("读书"), tr("旅行"), tr("自然"), tr("哲理")})
++        theme->addItem(t);
++    theme->setToolTip(tr("也可以直接输入别的主题"));
++    form->addRow(tr("文案主题"), theme);
++    auto *topic = new QLineEdit;
++    topic->setPlaceholderText(tr("可选：更具体的内容，例如“写给三十岁的自己，关于放下与坚持”"));
++    form->addRow(tr("具体内容"), topic);
++    auto *lines = new QSpinBox;
++    lines->setRange(2, 20);
++    lines->setValue(6);
++    lines->setSuffix(tr(" 句"));
++    form->addRow(tr("文案句数"), lines);
++    auto *text = new QPlainTextEdit;
++    text->setPlaceholderText(tr("可选：自己写好的文案，一行一句（填了就不让 AI 写）"));
++    text->setMaximumHeight(110);
++    form->addRow(tr("自己的文案"), text);
++
++    // Voice, music, look
++    auto *voice = new QComboBox;
++    const QList<QPair<QString, QString>> voices{
++        {tr("浑厚男声"), "deep_male"}, {tr("沉稳男声（旁白）"), "calm_male"}, {tr("阳光男声"), "sunny_male"},
++        {tr("新闻男声"), "news_male"}, {tr("温柔女声"), "warm_female"}, {tr("知性女声"), "intellectual_female"},
++        {tr("活泼女声"), "lively_female"}, {tr("不要配音（只有字幕）"), "none"}};
++    for (const auto &v : voices)
++        voice->addItem(v.first, v.second);
++    form->addRow(tr("配音"), voice);
++    auto *bgmMode = new QComboBox;
++    bgmMode->addItem(tr("自动：先从曲库挑，没有就在线找"), QStringLiteral("auto"));
++    bgmMode->addItem(tr("只从曲库挑"), QStringLiteral("library"));
++    bgmMode->addItem(tr("在线找（Jamendo / Freesound）"), QStringLiteral("online"));
++    bgmMode->addItem(tr("指定文件"), QStringLiteral("files"));
++    bgmMode->addItem(tr("不要配乐"), QStringLiteral("none"));
++    auto *mood = new QComboBox;
++    mood->addItem(tr("情绪：按文案自动"), QString());
++    for (const auto &m : {tr("温情"), tr("治愈"), tr("感动"), tr("忧伤"), tr("激昂"), tr("史诗"), tr("轻快"), tr("古风"), tr("科技")})
++        mood->addItem(m, m);
++    auto *bgmFile = new QLineEdit;
++    bgmFile->setPlaceholderText(tr("音乐文件"));
++    auto *bgmBrowse = new QPushButton(tr("浏览…"));
++    connect(bgmBrowse, &QPushButton::clicked, bgmFile, [bgmFile, bgmMode]() {
++        const QString f = QFileDialog::getOpenFileName(bgmFile, tr("选择配乐"), bgmFile->text(),
++                                                       tr("音频 (*.mp3 *.wav *.m4a *.flac *.ogg *.aac)"));
++        if (!f.isEmpty()) {
++            bgmFile->setText(QDir::toNativeSeparators(f));
++            bgmMode->setCurrentIndex(bgmMode->findData(QStringLiteral("files")));
++        }
++    });
++    auto *bgmRow = new QWidget;
++    auto *bgmH = new QHBoxLayout(bgmRow);
++    bgmH->setContentsMargins(0, 0, 0, 0);
++    bgmH->addWidget(bgmMode);
++    bgmH->addWidget(mood);
++    form->addRow(tr("配乐"), bgmRow);
++    auto *bgmFileRow = new QWidget;
++    auto *bgmFileH = new QHBoxLayout(bgmFileRow);
++    bgmFileH->setContentsMargins(0, 0, 0, 0);
++    bgmFileH->addWidget(bgmFile, 1);
++    bgmFileH->addWidget(bgmBrowse);
++    form->addRow(QString(), bgmFileRow);
++    auto updateBgm = [bgmMode, bgmFileRow, mood]() {
++        const QString m = bgmMode->currentData().toString();
++        bgmFileRow->setVisible(m == QLatin1String("files"));
++        mood->setEnabled(m != QLatin1String("files") && m != QLatin1String("none"));
++    };
++    connect(bgmMode, &QComboBox::currentIndexChanged, &dialog, updateBgm);
++    updateBgm();
++    auto *subStyle = new QComboBox;
++    subStyle->setEditable(true);
++    subStyle->addItem(tr("默认（AI 设置 > 字幕样式）"), QString());
++    for (const auto &s : {tr("抖音黄字"), tr("电影白字"), tr("综艺花字")})
++        subStyle->addItem(s, s);
++    subStyle->setToolTip(tr("字幕样式模板；自己存的字幕样式模板也可以直接输入名字"));
++    form->addRow(tr("字幕样式"), subStyle);
++    auto *look = new QComboBox;
++    const QList<QPair<QString, QString>> looks{
++        {tr("AI 按文案自动选"), "auto"}, {tr("不调色"), "none"}, {tr("电影感"), "cinematic"}, {tr("暖色调"), "warm"},
++        {tr("冷色调"), "cool"}, {tr("梦幻柔光"), "dreamy"}, {tr("复古胶片"), "vintage"}, {tr("黑白"), "black_white"},
++        {tr("鲜艳"), "vibrant"}};
++    for (const auto &l : looks)
++        look->addItem(l.first, l.second);
++    form->addRow(tr("调色"), look);
++    auto *title = new QLineEdit;
++    title->setPlaceholderText(tr("留空由 AI 起"));
++    auto *noTitle = new QCheckBox(tr("不要标题"));
++    connect(noTitle, &QCheckBox::toggled, title, [title](bool on) { title->setEnabled(!on); });
++    auto *titleRow = new QWidget;
++    auto *titleH = new QHBoxLayout(titleRow);
++    titleH->setContentsMargins(0, 0, 0, 0);
++    titleH->addWidget(title, 1);
++    titleH->addWidget(noTitle);
++    form->addRow(tr("标题"), titleRow);
++
++    auto *note = new QLabel(tr("会新建工程：背景视频铺满画面，字幕一次一句，配音和配乐按文案情绪搭配。"
++                               "做完是普通工程，字、配乐、调色都能接着改。"));
++    note->setWordWrap(true);
++    outer->addWidget(note);
++    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
++    buttons->button(QDialogButtonBox::Ok)->setText(tr("开始生成"));
++    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&]() {
++        const bool files = source->currentData().toString() == QLatin1String("files");
++        if (files && file->text().trimmed().isEmpty())
++            QMessageBox::information(&dialog, tr("一键生成小视频"), tr("请选择背景视频，或改成“在线找”。"));
++        else if (!files && stockQuery->text().trimmed().isEmpty())
++            QMessageBox::information(&dialog, tr("一键生成小视频"), tr("请输入在线素材的搜索词。"));
++        else if (bgmMode->currentData().toString() == QLatin1String("files") && !QFileInfo::exists(bgmFile->text().trimmed()))
++            QMessageBox::information(&dialog, tr("一键生成小视频"), tr("找不到配乐文件。"));
++        else
++            dialog.accept();
++    });
++    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
++    outer->addWidget(buttons);
++    if (dialog.exec() != QDialog::Accepted)
++        return;
++    bool force = false;
++    if (!confirmNewProject(tr("一键生成小视频"), force))
++        return;
++
++    QJsonObject bgm{{"mode", bgmMode->currentData().toString()}};
++    if (!mood->currentData().toString().isEmpty())
++        bgm.insert("mood", mood->currentData().toString());
++    if (bgmMode->currentData().toString() == QLatin1String("files"))
++        bgm.insert("files", QJsonArray{bgmFile->text().trimmed()});
++    QJsonObject params{{"orientation", orientation->currentData().toString()},
++                       {"original_audio", original->currentData().toString()},
++                       {"theme", theme->currentText().trimmed()},
++                       {"topic", topic->text().trimmed()},
++                       {"lines", lines->value()},
++                       {"text", text->toPlainText().trimmed()},
++                       {"voice", voice->currentData().toString()},
++                       {"bgm", bgm},
++                       {"look", look->currentData().toString()},
++                       {"title", noTitle->isChecked() ? QString() : title->text().trimmed()},
++                       {"title_mode", noTitle->isChecked() ? QStringLiteral("none")
++                                      : (title->text().trimmed().isEmpty() ? QStringLiteral("auto") : QStringLiteral("text"))},
++                       {"force", force}};
++    const QString style = subStyle->currentIndex() == 0 && subStyle->currentText() == subStyle->itemText(0)
++                              ? QString() : subStyle->currentText().trimmed();
++    params.insert("subtitle_template", style);
++    if (source->currentData().toString() == QLatin1String("files")) {
++        QJsonArray vids;
++        for (const auto &f : file->text().split(QLatin1Char('|'), Qt::SkipEmptyParts))
++            vids.append(f.trimmed());
++        params.insert("videos", vids);
++    } else {
++        params.insert("stock_query", stockQuery->text().trimmed());
++    }
++    runTask(QStringLiteral("short_video"), params, tr("一键生成小视频"));
++}
++
+ void AiService::showTemplatesDialog()
+ {
+     request("GET", QStringLiteral("/templates"), QJsonObject(), [this](const QJsonObject &r, const QString &err) {
+diff --git a/src/remote/aiservice.h b/src/remote/aiservice.h
+index 52b548a..027d412 100644
+--- a/src/remote/aiservice.h
++++ b/src/remote/aiservice.h
+@@ -81,6 +81,7 @@ private:
+     void showQualityCheckDialog();
+     void showRoughCutDialog();
+     void showTemplatesDialog();
++    void showShortVideoDialog();
+     /// Runs a sidecar task without the progress dialog; \a done gets the task's final state.
+     void runQuietTask(const QString &name, const QJsonObject &params,
+                       std::function<void(const QJsonObject &task)> done);
 -- 
 2.34.0.windows.1
 

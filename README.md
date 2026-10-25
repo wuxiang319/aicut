@@ -15,6 +15,8 @@
 | AI 字幕（语音识别） | 导出时间线音频 → 本地 GPU Whisper 或 API 识别 → 新字幕轨，可显示在画面上 |
 | AI 配音（文本转语音） | 文案逐句合成（Azure / Edge / OpenAI 兼容）→ 空闲音频轨 + 配音字幕 |
 | 一键生成解说（电影/剧集） | 选原片、时长、配乐、开场白/结束语基调 → 生成可编辑的解说工程（见下） |
+| 一键生成小视频 | 风景视频（或在线搜）+ 主题 / 文案 → 一句一屏字幕 + 配音（浑厚男声等 7 种）+ 按情绪选的配乐，可去原声，竖屏 / 横屏 / 方形 |
+| 界面大小（字体放大） | 100%–200% 整体缩放界面（`QT_SCALE_FACTOR`），重启生效 |
 | 重配改过的解说句 | 在字幕面板改了解说字幕 → 只重配这几句，替换配音和字幕，一步撤销 |
 | 智能粗剪 | 口播素材：去停顿、去重说 / 说了一半、按文稿只留需要的话、去“嗯呃”；所有轨一起剪，可先只标记 |
 | 模板 | 片头片尾、字幕样式、特效组合；选中片段可把它的滤镜原样存成模板 |
@@ -45,10 +47,10 @@ Kiro 用户级 `mcp.json` 已配置 `aicut`，命令为 `sidecar\.venv\Scripts\a
 先启动 Shotcut，再在 Kiro 里对话。工具列表：剪辑（add_media、split_clip、trim_clip、move_clip、
 add_text…）、特效与转场（list_effects、list_filters、add_effect、get_effects、set_effect、remove_effect、
 add_transition、set_transition）、查看（get_timeline、snapshot、export_frame）、AI（auto_subtitle、voiceover、
-list_voices、export_video、make_commentary、revoice_commentary、detect_intro、make_photo_video、make_photo_effect、
+list_voices、export_video、make_commentary、make_short_video、revoice_commentary、detect_intro、make_photo_video、make_photo_effect、
 analyze_music、add_beat_markers、check_video、ai_status）、在线素材（search_stock、preview_stock、add_stock、
 list_stock_library）、粗剪（rough_cut、remove_ranges）、模板（list_templates、save_template、apply_template、
-delete_template）、撤销（undo、batch）。共 58 个。
+delete_template）、撤销（undo、batch）。共 59 个。
 
 ## 常见问题
 
@@ -74,7 +76,7 @@ git -C third_party\shotcut am ..\..\patches\shotcut-aicut.patch
 .\scripts\build-shotcut.ps1          # 编译 Shotcut fork 并安装到 dist\shotcut（需先关闭 Shotcut）
 cd sidecar; uv sync                  # Python 依赖
 .\scripts\make-samples.ps1           # 生成测试素材
-uv run pytest (Get-ChildItem tests\test_*.py)   # 离线单元测试（180 个）
+uv run pytest (Get-ChildItem tests\test_*.py)   # 离线单元测试（186 个）
 uv run python tests\smoke_remote.py  # 以下需要 Shotcut 在运行（会清空当前工程），46 项
 uv run python tests\smoke_mcp.py
 uv run python tests\smoke_ai.py
@@ -94,6 +96,7 @@ uv run python tests\smoke_stock_service.py # 素材面板用的 AI 服务接口�
 uv run python tests\make_retake_sample.py  # 生成 samples\retakes_zh.mp4（带停顿、重说的口播样例）
 uv run python tests\smoke_roughcut.py      # 剪时间段、智能粗剪三种方式、模板（替换当前工程，用本地 Whisper）
 uv run python tests\smoke_chat_stream.py   # AI 助手流式输出 + 执行中改指令（调用大模型）
+uv run python tests\smoke_shortvideo.py <视频> | --stock 海边日落 [--landscape] [--no-voice]   # 一键小视频（替换当前工程）
 ```
 
 便携版：`.\scripts\package-portable.ps1 [-Zip]` → `package\AICut\`（双击 `AICut.cmd`）；`.\scripts\check-portable.ps1`
@@ -137,6 +140,7 @@ MLT，`build-shotcut.ps1` 会把其中的 `libmlt-7.dll` 放到 `dist\shotcut\`�
 - 助手会先看时间线再动手，改完画面会自己截帧检查，截图显示在对话里（点击可看大图）
 - 删除片段、关闭工程等操作会弹窗确认；所有修改都在撤销历史里，Ctrl+Z 可撤销
 - 需要大模型支持 OpenAI 格式的工具调用（function calling）和图片输入；“新对话”清空上下文
+- A- / A+（或 Ctrl+滚轮）调字号；“放大窗口”变成占屏幕大半的独立窗口；“历史”列出保存的对话（`%APPDATA%\aicut\chats\`），可打开继续或删除
 
 文档：`docs\user-guide.md`（用户手册：单图特效、图片成片、一键解说）、`docs\plan.md`（已完成和计划）、
 `docs\design.md`（设计与实现细节）。

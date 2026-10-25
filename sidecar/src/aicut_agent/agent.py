@@ -9,6 +9,11 @@ The panel talks to it through service.py:
     GET  /chat/{sid}/events?after=N        {events, running}  (polled)
     POST /chat/{sid}/confirm {id, approve} answer a confirmation request
     POST /chat/{sid}/cancel                stop the running turn
+    GET  /chat/history                     saved conversations (newest first)
+    POST /chat/sessions {resume: id}       reopen one (its events are replayed)
+    POST /chat/history/delete {id}
+
+Conversations are saved to %APPDATA%\\aicut\\chats\\<id>.json after every message and turn.
 """
 
 from __future__ import annotations
@@ -18,13 +23,16 @@ import copy
 import itertools
 import json
 import logging
+import os
+import secrets
 import time
+from pathlib import Path
 from typing import Any
 
 import httpx
 
 from .ai.llm import _endpoint
-from .config import Config
+from .config import Config, config_dir
 
 log = logging.getLogger("aicut.agent")
 
@@ -35,7 +43,7 @@ HIDDEN = {"call_method"}
 # Long-running AI tools: wait for completion inside the turn.
 LONG = {"auto_subtitle": 900, "voiceover": 600, "export_video": 1800, "task_status": 900,
         "make_photo_video": 1800, "make_photo_effect": 600, "check_video": 1800,
-        "revoice_commentary": 600, "rough_cut": 1800}
+        "revoice_commentary": 600, "rough_cut": 1800, "make_short_video": 1800}
 
 SYSTEM_PROMPT = """你是 AICut 视频剪辑器（基于 Shotcut）里的剪辑助手，用中文和用户交流，通过工具直接修改用户正在编辑的工程。
 
@@ -58,6 +66,10 @@ SYSTEM_PROMPT = """你是 AICut 视频剪辑器（基于 Shotcut）里的剪辑�
   用户要逐步控制时再手动：add_media（duration_sec 设每张时长）→ add_transition → add_effect 运动 → snapshot 检查。
 - 卡点：analyze_music 看节拍，add_beat_markers 在时间线上标出节拍。
 - 单张照片出成品（图片 / GIF / MP4）可以用 make_photo_effect 一步完成。
+- 文案类短视频（背景视频 + 一句一句的字幕 + 配音 + 配乐，例如“用海边日落做一条人生感悟的视频”）优先用
+  make_short_video 一步做完：videos 用用户给的文件或源播放器里的素材，没有就 stock_query 在线找；用户给了文案放 text，
+  否则写 theme / topic 让它写；“浑厚男声”= voice=deep_male；去掉原声 original_audio=mute。会新建工程，
+  有未保存修改先问用户。做完简单介绍文案、配乐，问用户要不要改哪句（改字幕文字后可以重配：voiceover 或手动）。
 - 口播、讲解、采访素材的粗剪用 rough_cut：去停顿 mode=silence；去重说和说了一半 mode=retakes；
   用户给了文稿 mode=script（script 传全文）。有配乐轨时用 speech_tracks 只选人声所在的轨。
   用户没说清楚剪多狠时先 dry_run=true 标出来给他看，再正式剪。剪完提醒已有字幕不会跟着动。
@@ -117,7 +129,7 @@ def needs_confirmation(name: str, args: dict[str, Any]) -> str | None:
         return "删除一个片段" + ("，后面的片段会前移" if args.get("ripple", True) else "")
     if name == "new_project" and args.get("discard_unsaved"):
         return "关闭当前工程并丢弃未保存的修改"
-    if name in ("make_photo_video", "make_photo_effect") and args.get("discard_unsaved"):
+    if name in ("make_photo_video", "make_photo_effect", "make_short_video") and args.get("discard_unsaved"):
         return "新建工程，当前工程未保存的修改会丢弃"
     if name == "open_project":
         return f"打开工程 {args.get('path')}（当前工程会被关闭" + \
@@ -194,19 +206,60 @@ class StreamAccumulator:
         return msg
 
 
-class ChatSession:
-    _ids = itertools.count(1)
+def chats_dir() -> Path:
+    """Saved conversations (AI 助手 > 历史): one JSON per conversation."""
+    d = Path(os.environ.get("AICUT_CHATS_DIR") or config_dir() / "chats")
+    d.mkdir(parents=True, exist_ok=True)
+    return d
 
-    def __init__(self, cfg: Config):
-        self.id = f"c{next(self._ids)}"
+
+# events worth showing again when a saved conversation is reopened
+_REPLAY = {"user", "assistant", "tool_result", "error"}
+
+
+class ChatSession:
+    def __init__(self, cfg: Config, saved: dict[str, Any] | None = None):
+        self.id = (saved or {}).get("id") or f"{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(2)}"
         self.cfg = cfg
-        self.messages: list[dict[str, Any]] = []
+        self.messages: list[dict[str, Any]] = list((saved or {}).get("messages") or [])
         self.events: list[dict[str, Any]] = []
         self._seq = itertools.count(1)
         self.task: asyncio.Task | None = None
         self._confirm: dict[str, asyncio.Future] = {}
         self._pending: list[str] = []
         self.last_used = time.time()
+        self.title = (saved or {}).get("title") or ""
+        self.created = (saved or {}).get("created") or time.time()
+        self.project = (saved or {}).get("project") or ""
+        self._saved_events: list[dict[str, Any]] = list((saved or {}).get("events") or [])
+        for e in self._saved_events:  # shown again in the panel
+            self.emit(e["type"], **{k: v for k, v in e.items() if k not in ("seq", "type", "time")}, replay=True)
+
+    # -- history -----------------------------------------------------------
+    def save(self) -> None:
+        if not self.messages:
+            return
+        msgs = []
+        for m in self.messages:
+            m = dict(m)
+            if isinstance(m.get("content"), list):  # screenshots: too big, and stale later
+                m["content"] = "[截帧已省略]"
+            msgs.append(m)
+        events = self._saved_events + [
+            {k: v for k, v in e.items() if k not in ("seq",)} for e in self.events
+            if e["type"] in _REPLAY and not e.get("replay")]
+        for e in events:
+            if e.get("type") == "tool_result":
+                e["text"] = str(e.get("text", ""))[:300]
+        data = {"id": self.id, "title": self.title, "created": self.created, "updated": time.time(),
+                "project": self.project, "messages": msgs, "events": events[-1500:]}
+        path = chats_dir() / f"{self.id}.json"
+        tmp = path.with_suffix(".tmp")
+        try:
+            tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, path)
+        except OSError:
+            log.exception("could not save the conversation")
 
     # -- events ------------------------------------------------------------
     def emit(self, type_: str, **data: Any) -> None:
@@ -226,6 +279,8 @@ class ChatSession:
     def start(self, text: str) -> None:
         """A message while a turn is running is not an error: it is handed to the model before
         its next step (补充 / 修改指令), so the user can steer without stopping."""
+        if not self.title:
+            self.title = " ".join(text.split())[:40]
         if self.running:
             self._pending.append(text)
             self.emit("user", text=text, queued=True)
@@ -297,6 +352,8 @@ class ChatSession:
             info = await _call("project.info")
         except Exception as e:
             return f"\n（无法读取工程状态：{e}）"
+        if info.get("file"):
+            self.project = info["file"]
         prof = info["profile"]
         size = "（分辨率由第一个素材决定）" if prof.get("automatic") and not info["tracks"] else \
             f"{prof['width']}x{prof['height']} {prof['fps']:.3g}fps"
@@ -411,6 +468,8 @@ class ChatSession:
             self.emit("error", text=str(e))
             self.emit("done")
             self._repair_history()
+        finally:
+            self.save()
 
     async def _ask(self, question: str, name: str, args: dict[str, Any]) -> bool:
         confirm_id = f"q{next(self._seq)}"
@@ -454,6 +513,42 @@ class ChatManager:
         if sid not in self.sessions:
             raise KeyError(f"unknown chat session '{sid}'")
         return self.sessions[sid]
+
+    @staticmethod
+    def history(limit: int = 200) -> list[dict[str, Any]]:
+        out = []
+        for f in chats_dir().glob("*.json"):
+            try:
+                d = json.loads(f.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            users = [e for e in d.get("events", []) if e.get("type") == "user"]
+            out.append({"id": d.get("id") or f.stem, "title": d.get("title") or "（无标题）",
+                        "created": d.get("created"), "updated": d.get("updated") or f.stat().st_mtime,
+                        "project": d.get("project") or "", "messages": len(users),
+                        "last": (users[-1].get("text") or "")[:60] if users else ""})
+        return sorted(out, key=lambda x: -(x["updated"] or 0))[:limit]
+
+    def resume(self, chat_id: str) -> ChatSession:
+        if chat_id in self.sessions and not self.sessions[chat_id].running:
+            self.sessions.pop(chat_id)
+        if chat_id in self.sessions:
+            return self.sessions[chat_id]
+        path = chats_dir() / f"{Path(chat_id).name}.json"
+        if not path.exists():
+            raise KeyError(f"没有这段对话记录：{chat_id}")
+        self.cfg.reload()
+        s = ChatSession(self.cfg, json.loads(path.read_text(encoding="utf-8")))
+        self.sessions[s.id] = s
+        return s
+
+    @staticmethod
+    def delete(chat_id: str) -> bool:
+        path = chats_dir() / f"{Path(chat_id).name}.json"
+        if path.exists():
+            path.unlink()
+            return True
+        return False
 
 
 def history_snapshot(session: ChatSession) -> list[dict[str, Any]]:

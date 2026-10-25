@@ -666,6 +666,43 @@ async def remove_ranges(ranges: list[dict[str, float]], tracks: list[int] | None
     return _text(await _call("timeline.remove_ranges", {"ranges": ranges, "tracks": tracks, "label": "AI 剪掉片段"}))
 
 
+@mcp.tool()
+async def make_short_video(videos: list[str] | None = None, stock_query: str = "", theme: str = "人生感悟",
+                           topic: str = "", text: str = "", lines: int = 6,
+                           orientation: Literal["portrait", "landscape", "square"] = "portrait",
+                           original_audio: Literal["mute", "low", "keep"] = "mute",
+                           voice: Literal["none", "deep_male", "calm_male", "sunny_male", "news_male", "warm_female",
+                                          "intellectual_female", "lively_female"] = "deep_male",
+                           voice_name: str | None = None,
+                           bgm_mode: Literal["auto", "library", "online", "file", "none"] = "auto",
+                           bgm_mood: str | None = None, bgm_file: str | None = None, bgm_query: str | None = None,
+                           subtitle_template: str = "", look: str = "auto", title: str = "",
+                           no_title: bool = False, discard_unsaved: bool = False, wait_sec: float = 50) -> str:
+    """一键生成小视频 (文案短视频): background footage + one line of text at a time as subtitles +
+    voice-over + matching music, as a NEW editable project. Footage: 'videos' (files / folders)
+    or stock_query to find it online (Chinese ok). Words: 'text' = the user's own lines (one
+    subtitle per line), otherwise the AI writes 'lines' sentences for 'theme' (人生感悟, 职场, 励志,
+    爱国, 爱情, 亲情, 治愈, 读书, 旅行, ... or anything) and 'topic' (more detail), matching a frame
+    of the footage. original_audio: mute / low / keep. voice: a preset (deep_male = 浑厚男声 ...) or
+    'none'; voice_name forces a TTS voice. bgm_mode: auto (library by mood, else online) / library /
+    online (Jamendo, Freesound) / file (bgm_file) / none; bgm_mood e.g. 温情 激昂 忧伤 治愈.
+    subtitle_template: a subtitle_style template name (抖音黄字, 电影白字, 综艺花字 or the user's).
+    look: auto or a look preset. Fails on unsaved changes unless discard_unsaved (ask first)."""
+    bgm: dict[str, Any] = {"mode": {"online": "online", "file": "files"}.get(bgm_mode, bgm_mode)}
+    if bgm_mood:
+        bgm["mood"] = bgm_mood
+    if bgm_file:
+        bgm["files"] = [bgm_file]
+    if bgm_query:
+        bgm["query"] = bgm_query
+    params = {"videos": videos, "stock_query": stock_query, "theme": theme, "topic": topic, "text": text,
+              "lines": lines, "orientation": orientation, "original_audio": original_audio, "voice": voice,
+              "voice_name": voice_name, "bgm": bgm, "subtitle_template": subtitle_template, "look": look,
+              "title": title, "title_mode": "none" if no_title else ("text" if title else "auto"),
+              "force": discard_unsaved}
+    return await _run_task("short_video", params, wait_sec)
+
+
 # --- templates (模板) ---------------------------------------------------------------------
 
 def _template_error(fn):
