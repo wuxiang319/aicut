@@ -1,7 +1,7 @@
 From cf4586a3ddb0cfeb3747d271322851074d6d1bd6 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 17:45:47 +0800
-Subject: [PATCH 01/12] AICut: remote control API, AI service integration and
+Subject: [PATCH 01/13] AICut: remote control API, AI service integration and
  AI menu
 
 - src/remote/: JSON-RPC over WebSocket (127.0.0.1 + token) exposing timeline, subtitles, export, preview and undo through the existing QUndoCommand layer
@@ -2897,7 +2897,7 @@ index 0000000..2f46ea7
 From b5ff8f591f2df81fa27b1df235c9654e3603a9fe Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 18:02:32 +0800
-Subject: [PATCH 02/12] AICut: AI assistant chat panel, voice/style dropdowns
+Subject: [PATCH 02/13] AICut: AI assistant chat panel, voice/style dropdowns
 
 - AiChatDock: chat with the configured LLM, which edits the timeline via the sidecar agent; confirmation dialogs for destructive operations; inline snapshots
 
@@ -3458,7 +3458,7 @@ index bf00eba..283be88 100644
 From 1de84e96b3ac0391e682582c9a1081eb2dcdd1a0 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 20:09:03 +0800
-Subject: [PATCH 03/12] AICut: one-click commentary dialog, bulk timeline API,
+Subject: [PATCH 03/13] AICut: one-click commentary dialog, bulk timeline API,
  safe remote request queue
 
 - AI menu: one-click film/TV commentary dialog (BGM files or library, opening/ending tone)
@@ -4130,7 +4130,7 @@ index 2f46ea7..d996f53 100644
 From 1a1fd6333e7847cc7365ea956bf0ead82df631c0 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 21:56:41 +0800
-Subject: [PATCH 04/12] AICut: track/clip filter API, hard-subtitle option, fix
+Subject: [PATCH 04/13] AICut: track/clip filter API, hard-subtitle option, fix
  bulk-edit crash
 
 - timeline.add_filter / remove_filter (track or clip), track filters in timeline.state
@@ -4395,7 +4395,7 @@ index 3a7f4d3..693b4af 100644
 From b0f2d4a369073b034f499838b6dfa6168479de25 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 00:11:48 +0800
-Subject: [PATCH 05/12] remote: markers.list/add/remove; pause consumer and
+Subject: [PATCH 05/13] remote: markers.list/add/remove; pause consumer and
  raise cache for filter edits; commentary dialog: previous episode and
  excluded ranges
 
@@ -4622,7 +4622,7 @@ index 693b4af..71ef51c 100644
 From 0cb3ca4770eadd9d17719901c2f61778e38f9144 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 00:35:00 +0800
-Subject: [PATCH 06/12] commentary dialog: name the cover filter as shown in
+Subject: [PATCH 06/13] commentary dialog: name the cover filter as shown in
  the Chinese UI
 
 ---
@@ -4649,7 +4649,7 @@ index 5c30b16..f47b885 100644
 From 51a827010f6aa53f611c2f3c12dbd0131ebf28ad Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 08:50:17 +0800
-Subject: [PATCH 07/12] remote: undoable filter.* API, timeline transitions,
+Subject: [PATCH 07/13] remote: undoable filter.* API, timeline transitions,
  JPG/black-background snapshots; chat panel: white text in user bubbles
 
 ---
@@ -5479,7 +5479,7 @@ index 71ef51c..16bd312 100644
 From 77b131aa6b504de32c82c02d3b094d96652e8714 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 10:18:06 +0800
-Subject: [PATCH 08/12] AICut P1: photo video, photo effect, quality check,
+Subject: [PATCH 08/13] AICut P1: photo video, photo effect, quality check,
  re-voice dialogs; project.new profile; subtitles.set_item/replace_range;
  flush subtitle edits before save; project.open refuses unsaved changes
 
@@ -6398,7 +6398,7 @@ index 16bd312..dc910fd 100644
 From 1501178a7bc19f36482c84e014236cdd7476cdd9 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 11:10:18 +0800
-Subject: [PATCH 09/12] remote: project.new profile survives the first clip;
+Subject: [PATCH 09/13] remote: project.new profile survives the first clip;
  project.open only guards project loads; chat labels for stock tools
 
 ---
@@ -6523,7 +6523,7 @@ index 25e277e..1ad7531 100644
 From 8d7f931e521400ba6bdbdb20259da8892e07fded Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 11:57:52 +0800
-Subject: [PATCH 10/12] =?UTF-8?q?AI=20>=20=E5=9C=A8=E7=BA=BF=E7=B4=A0?=
+Subject: [PATCH 10/13] =?UTF-8?q?AI=20>=20=E5=9C=A8=E7=BA=BF=E7=B4=A0?=
  =?UTF-8?q?=E6=9D=90=20panel:=20search,=20preview=20in=20the=20Source=20pl?=
  =?UTF-8?q?ayer,=20add=20to=20timeline,=20drag=20downloaded=20stock=20medi?=
  =?UTF-8?q?a?=
@@ -7142,7 +7142,7 @@ index 0000000..8dade97
 From 1ae1282cdf6fea34a420c62d324737c3ec6d41f9 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 13:05:35 +0800
-Subject: [PATCH 11/12] AICut P2/P3: timeline.remove_ranges, rough-cut and
+Subject: [PATCH 11/13] AICut P2/P3: timeline.remove_ranges, rough-cut and
  templates dialogs, streaming chat with mid-turn corrections, zh translation
  fixes, portable sidecar launch
 
@@ -7956,7 +7956,7 @@ index c9ecc2a..c8bbf95 100644
 From 3a5acab1012510c04dd483808d6cc18426f706c4 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 17:45:54 +0800
-Subject: [PATCH 12/12] AICut: UI scale setting, larger AI chat panel with font
+Subject: [PATCH 12/13] AICut: UI scale setting, larger AI chat panel with font
  size and history, short video dialog
 
 ---
@@ -8557,6 +8557,513 @@ index 52b548a..027d412 100644
      void showRoughCutDialog();
      void showTemplatesDialog();
 +    void showShortVideoDialog();
+     /// Runs a sidecar task without the progress dialog; \a done gets the task's final state.
+     void runQuietTask(const QString &name, const QJsonObject &params,
+                       std::function<void(const QJsonObject &task)> done);
+-- 
+2.34.0.windows.1
+
+
+From 0f146dd02fbf7fd82e1f39ca476dc1a4ff439702 Mon Sep 17 00:00:00 2001
+From: XIANG WU <xiangwu@cn.ibm.com>
+Date: Sun, 25 Oct 2026 20:37:44 +0800
+Subject: [PATCH 13/13] AICut: one-click publish dialog (Douyin / WeChat
+ Channels) and YouTube Chinese dub dialog
+
+---
+ src/remote/aichatdock.cpp |   1 +
+ src/remote/aiservice.cpp  | 407 +++++++++++++++++++++++++++++++++++++-
+ src/remote/aiservice.h    |   2 +
+ 3 files changed, 409 insertions(+), 1 deletion(-)
+
+diff --git a/src/remote/aichatdock.cpp b/src/remote/aichatdock.cpp
+index c52f80b..245736b 100644
+--- a/src/remote/aichatdock.cpp
++++ b/src/remote/aichatdock.cpp
+@@ -74,6 +74,7 @@ QString toolLabel(const QString &name)
+         {"make_photo_effect", "图片特效"}, {"check_video", "成片质检"}, {"detect_intro", "检测片头和前情提要"},
+         {"revoice_commentary", "重配解说句"}, {"search_stock", "搜索在线素材"},
+         {"rough_cut", "智能粗剪"}, {"remove_ranges", "剪掉时间段"}, {"make_short_video", "一键生成小视频"},
++        {"youtube_dub", "YouTube 中文配音"}, {"publish_video", "发布到抖音 / 视频号"}, {"publish_status", "查看发布登录状态"}, {"publish_login", "扫码登录"},
+         {"list_templates", "查看模板"}, {"save_template", "保存模板"}, {"apply_template", "套用模板"},
+         {"delete_template", "删除模板"},
+         {"preview_stock", "预览素材"}, {"add_stock", "下载素材"}, {"list_stock_library", "查看素材库"},
+diff --git a/src/remote/aiservice.cpp b/src/remote/aiservice.cpp
+index e369822..e1e5220 100644
+--- a/src/remote/aiservice.cpp
++++ b/src/remote/aiservice.cpp
+@@ -24,6 +24,7 @@
+ #include "mainwindow.h"
+ #include "mltcontroller.h"
+ #include "models/multitrackmodel.h"
++#include "models/subtitlesmodel.h"
+ #include "settings.h"
+ #include "util.h"
+ 
+@@ -41,12 +42,15 @@
+ #include <QFileDialog>
+ #include <QFileInfo>
+ #include <QFormLayout>
++#include <QGridLayout>
+ #include <QHBoxLayout>
+ #include <QActionGroup>
+ #include <QHostAddress>
+ #include <QSettings>
+ 
+ #include <cmath>
++#include <memory>
++#include <tuple>
+ #include <QInputDialog>
+ #include <QUuid>
+ #include <QJsonArray>
+@@ -66,6 +70,7 @@
+ #include <QPushButton>
+ #include <QRandomGenerator>
+ #include <QScrollArea>
++#include <QRegularExpression>
+ #include <QSpinBox>
+ #include <QStandardItemModel>
+ #include <QStyle>
+@@ -352,10 +357,12 @@ void AiService::installMenu()
+     });
+     m_menu->addAction(tr("智能粗剪（去停顿 / 去重说 / 按文稿）…"), this, [this]() { whenReady([this]() { showRoughCutDialog(); }); });
+     m_menu->addAction(tr("一键生成小视频（文案 + 配音 + 配乐）…"), this, [this]() { whenReady([this]() { showShortVideoDialog(); }); });
++    m_menu->addAction(tr("YouTube 视频中文配音（中文解说 + 字幕）…"), this, [this]() { whenReady([this]() { showYoutubeDubDialog(); }); });
+     m_menu->addAction(tr("模板（片头片尾 / 字幕样式 / 特效组合）…"), this, [this]() { whenReady([this]() { showTemplatesDialog(); }); });
+     m_menu->addAction(tr("一键图片成片…"), this, [this]() { whenReady([this]() { showPhotoVideoDialog(); }); });
+     m_menu->addAction(tr("图片特效…"), this, [this]() { whenReady([this]() { showPhotoEffectDialog(); }); });
+     m_menu->addAction(tr("快速导出 MP4…"), this, [this]() { whenReady([this]() { showExportDialog(); }); });
++    m_menu->addAction(tr("一键发布（抖音 / 微信视频号）…"), this, [this]() { whenReady([this]() { showPublishDialog(); }); });
+     m_menu->addAction(tr("成片质检…"), this, [this]() { whenReady([this]() { showQualityCheckDialog(); }); });
+     m_menu->addSeparator();
+     m_menu->addAction(tr("AI 设置…"), this, [this]() { whenReady([this]() { showSettings(); }); });
+@@ -2164,9 +2171,398 @@ void AiService::showExportDialog()
+                                                       tr("MP4 视频 (*.mp4)"));
+     if (path.isEmpty())
+         return;
++    QSettings(QStringLiteral("Meltytech"), QStringLiteral("Shotcut"))
++        .setValue(QStringLiteral("aicut/lastExport"), QDir::toNativeSeparators(path));
+     runTask(QStringLiteral("export"), QJsonObject{{"path", QDir::toNativeSeparators(path)}}, tr("导出 MP4"));
+ }
+ 
++// ---------------------------------------------------------------------------
++// YouTube 视频中文配音
++// ---------------------------------------------------------------------------
++
++void AiService::showYoutubeDubDialog()
++{
++    QDialog dialog(&MAIN);
++    dialog.setWindowTitle(tr("YouTube 视频中文配音"));
++    dialog.resize(680, 560);
++    auto *form = new QFormLayout(&dialog);
++    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
++
++    auto *url = new QLineEdit;
++    url->setPlaceholderText(tr("https://www.youtube.com/watch?v=…  也可以是本地视频文件"));
++    auto *browse = new QPushButton(tr("本地文件…"));
++    connect(browse, &QPushButton::clicked, url, [url]() {
++        const QString f = QFileDialog::getOpenFileName(url, tr("选择视频"), Settings.openPath(),
++                                                       tr("视频 (*.mp4 *.mov *.mkv *.webm *.avi *.m4v)"));
++        if (!f.isEmpty())
++            url->setText(QDir::toNativeSeparators(f));
++    });
++    auto *urlRow = new QWidget;
++    auto *urlH = new QHBoxLayout(urlRow);
++    urlH->setContentsMargins(0, 0, 0, 0);
++    urlH->addWidget(url, 1);
++    urlH->addWidget(browse);
++    form->addRow(tr("视频网址"), urlRow);
++
++    auto *cookies = new QComboBox;
++    cookies->addItem(tr("自动（有 Firefox 就用它的 YouTube 登录）"), QStringLiteral("auto"));
++    cookies->addItem(tr("不用登录信息"), QStringLiteral("none"));
++    cookies->addItem(tr("用 Firefox 的登录信息"), QStringLiteral("firefox"));
++    cookies->addItem(tr("用 Chrome 的登录信息"), QStringLiteral("chrome"));
++    cookies->addItem(tr("用 Edge 的登录信息"), QStringLiteral("edge"));
++    cookies->setToolTip(tr("YouTube 要求“登录以确认你不是机器人”时需要；Chrome / Edge 开着时可能读不到，Firefox 最稳"));
++    form->addRow(tr("YouTube 登录"), cookies);
++    auto *language = new QComboBox;
++    language->addItem(tr("英语"), QStringLiteral("en"));
++    language->addItem(tr("自动识别"), QStringLiteral("auto"));
++    language->addItem(tr("日语"), QStringLiteral("ja"));
++    language->addItem(tr("韩语"), QStringLiteral("ko"));
++    form->addRow(tr("原片解说语言"), language);
++
++    auto *voice = new QComboBox;
++    const QList<QPair<QString, QString>> voices{
++        {tr("云健（浑厚解说男声，推荐）"), "zh-CN-YunjianNeural"}, {tr("云泽（深沉男声）"), "zh-CN-YunzeNeural"},
++        {tr("云希（阳光男声）"), "zh-CN-YunxiNeural"}, {tr("云扬（新闻男声）"), "zh-CN-YunyangNeural"},
++        {tr("晓晓（温柔女声）"), "zh-CN-XiaoxiaoNeural"}, {tr("晓睿（知性女声）"), "zh-CN-XiaoruiNeural"}};
++    for (const auto &v : voices)
++        voice->addItem(v.first, v.second);
++    voice->setEditable(true);
++    form->addRow(tr("中文配音"), voice);
++    auto *rate = new QSpinBox;
++    rate->setRange(-20, 60);
++    rate->setValue(22);
++    rate->setSuffix(tr(" %（加快）"));
++    rate->setToolTip(tr("SOP 标准是 +22%（1.22 倍，约 5 字/秒）；句子字数会按这个语速和原片每句的时长来控制"));
++    form->addRow(tr("语速"), rate);
++
++    auto *intro = new QCheckBox(tr("原片开头没有解说时（超过 8 秒），加中文黄金开场白"));
++    intro->setChecked(true);
++    form->addRow(QString(), intro);
++    auto *keepIntro = new QCheckBox(tr("保留开头的原声（解说开始前的打斗、环境音），之后原声全部静音"));
++    keepIntro->setChecked(true);
++    form->addRow(QString(), keepIntro);
++    auto *bgm = new QComboBox;
++    bgm->addItem(tr("自动：按影片情绪从曲库挑，没有就在线找"), QStringLiteral("auto"));
++    bgm->addItem(tr("只从曲库挑"), QStringLiteral("library"));
++    bgm->addItem(tr("在线找（Jamendo / Freesound）"), QStringLiteral("online"));
++    bgm->addItem(tr("不要配乐"), QStringLiteral("none"));
++    form->addRow(tr("配乐"), bgm);
++    auto *style = new QLineEdit;
++    style->setPlaceholderText(tr("可选：文案风格，例如“语气更幽默”“多用短句”"));
++    form->addRow(tr("风格要求"), style);
++    auto *delogo = new QLineEdit;
++    delogo->setPlaceholderText(tr("可选：去水印区域 x=1475:y=775:w=440:h=100（像素）"));
++    form->addRow(tr("去水印"), delogo);
++    auto *project = new QCheckBox(tr("完成后在 AICut 里打开成工程（可以接着改字幕、换配乐；会替换当前工程）"));
++    form->addRow(QString(), project);
++    auto *note = new QLabel(tr("成片和过程文件保存在 视频\\AICut中文配音\\<标题>\\。步骤：下载 → 识别原片每句解说的时间 → "
++                               "AI 按每句时长写中文解说 → 云健配音（一句接一句，不重叠）→ 配乐 → 压制前检查声画同步 → "
++                               "压制带中文字幕的 MP4。3 分钟的视频大约 5 分钟，长片按比例。"));
++    note->setWordWrap(true);
++    form->addRow(note);
++    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
++    buttons->button(QDialogButtonBox::Ok)->setText(tr("开始"));
++    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&]() {
++        const QString u = url->text().trimmed();
++        const QString d = delogo->text().trimmed();
++        if (u.isEmpty())
++            QMessageBox::information(&dialog, dialog.windowTitle(), tr("请填 YouTube 视频网址或选择本地视频。"));
++        else if (!u.startsWith(QLatin1String("http")) && !QFileInfo::exists(u))
++            QMessageBox::information(&dialog, dialog.windowTitle(), tr("找不到这个文件，网址要以 http 开头。"));
++        else if (!d.isEmpty()
++                 && !QRegularExpression(QStringLiteral("^x=\\d+:y=\\d+:w=\\d+:h=\\d+$")).match(d).hasMatch())
++            QMessageBox::information(&dialog, dialog.windowTitle(), tr("去水印的格式是 x=数字:y=数字:w=数字:h=数字。"));
++        else
++            dialog.accept();
++    });
++    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
++    form->addRow(buttons);
++    if (dialog.exec() != QDialog::Accepted)
++        return;
++    bool force = false;
++    if (project->isChecked() && !confirmNewProject(tr("YouTube 视频中文配音"), force))
++        return;
++    // a listed voice -> its id; a typed one (e.g. zh-CN-YunyeNeural) -> as typed
++    const int vi = voice->currentIndex();
++    const QString voiceName = vi >= 0 && voice->currentText() == voice->itemText(vi) ? voice->itemData(vi).toString()
++                                                                                    : voice->currentText().trimmed();
++    QJsonObject params{{"url", url->text().trimmed()},
++                       {"cookies", cookies->currentData().toString()},
++                       {"language", language->currentData().toString()},
++                       {"voice", voiceName},
++                       {"rate", rate->value()},
++                       {"intro", intro->isChecked()},
++                       {"keep_intro_sound", keepIntro->isChecked()},
++                       {"bgm", QJsonObject{{"mode", bgm->currentData().toString()}}},
++                       {"style_note", style->text().trimmed()},
++                       {"delogo", delogo->text().trimmed()},
++                       {"open_project", project->isChecked()},
++                       {"force", force}};
++    runTask(QStringLiteral("youtube_dub"), params, tr("YouTube 视频中文配音"));
++}
++
++// ---------------------------------------------------------------------------
++// 一键发布 (抖音 / 微信视频号)
++// ---------------------------------------------------------------------------
++
++void AiService::showPublishDialog(const QString &initialFile)
++{
++    QDialog dialog(&MAIN);
++    QPointer<QDialog> alive(&dialog);
++    dialog.setWindowTitle(tr("一键发布（抖音 / 微信视频号）"));
++    dialog.resize(700, 640);
++    auto *form = new QFormLayout(&dialog);
++    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
++
++    // The video: the given file, the last quick export, or <project>.mp4
++    QString start = initialFile;
++    if (start.isEmpty()) {
++        const QString last = QSettings(QStringLiteral("Meltytech"), QStringLiteral("Shotcut"))
++                                 .value(QStringLiteral("aicut/lastExport")).toString();
++        if (QFileInfo::exists(last))
++            start = last;
++    }
++    QString projectMp4;
++    if (!MAIN.fileName().isEmpty()) {
++        const QFileInfo pi(MAIN.fileName());
++        projectMp4 = QDir::toNativeSeparators(pi.path() + QLatin1Char('/') + pi.completeBaseName()
++                                              + QStringLiteral(".mp4"));
++        if (start.isEmpty() && QFileInfo::exists(projectMp4))
++            start = projectMp4;
++    }
++    auto *file = new QLineEdit(start);
++    file->setPlaceholderText(tr("要发布的 MP4 文件"));
++    auto *browse = new QPushButton(tr("浏览…"));
++    connect(browse, &QPushButton::clicked, file, [file]() {
++        const QString f = QFileDialog::getOpenFileName(file, tr("选择视频"), file->text(),
++                                                       tr("视频 (*.mp4 *.mov *.m4v *.webm);;所有文件 (*)"));
++        if (!f.isEmpty())
++            file->setText(QDir::toNativeSeparators(f));
++    });
++    auto *fileRow = new QWidget;
++    auto *fileH = new QHBoxLayout(fileRow);
++    fileH->setContentsMargins(0, 0, 0, 0);
++    fileH->addWidget(file, 1);
++    fileH->addWidget(browse);
++    form->addRow(tr("视频"), fileRow);
++    auto *exportFirst = new QCheckBox(tr("先把当前时间线导出到这个文件（已有的会覆盖）"));
++    exportFirst->setEnabled(MAIN.isMultitrackValid());
++    if (start.isEmpty() && MAIN.isMultitrackValid()) {
++        file->setText(projectMp4.isEmpty()
++                          ? QDir::toNativeSeparators(QDir::home().filePath(QStringLiteral("Videos/aicut-output.mp4")))
++                          : projectMp4);
++        exportFirst->setChecked(true);
++    }
++    form->addRow(QString(), exportFirst);
++
++    // Platforms with their login state
++    struct Row {
++        QString key;
++        QString app;
++        QCheckBox *box;
++        QLabel *state;
++        QPushButton *login;
++        QPushButton *logout;
++    };
++    auto rows = std::make_shared<QList<Row>>();
++    auto *platWidget = new QWidget;
++    auto *grid = new QGridLayout(platWidget);
++    grid->setContentsMargins(0, 0, 0, 0);
++    const QList<std::tuple<QString, QString, QString>> plats{
++        {QStringLiteral("douyin"), tr("抖音"), tr("抖音 App")},
++        {QStringLiteral("channels"), tr("微信视频号"), tr("微信")}};
++    for (const auto &[key, label, app] : plats) {
++        Row r{key, app, new QCheckBox(label), new QLabel(tr("读取登录状态…")), new QPushButton(tr("扫码登录 / 换账号")),
++              new QPushButton(tr("退出登录"))};
++        r.box->setChecked(true);
++        r.state->setWordWrap(true);
++        const int row = grid->rowCount();
++        grid->addWidget(r.box, row, 0);
++        grid->addWidget(r.state, row, 1);
++        grid->addWidget(r.login, row, 2);
++        grid->addWidget(r.logout, row, 3);
++        grid->setColumnStretch(1, 1);
++        rows->append(r);
++    }
++    form->addRow(tr("发布到"), platWidget);
++    auto *checkLogin = new QPushButton(tr("检查登录是否还有效"));
++    auto *checkRow = new QWidget;
++    auto *checkH = new QHBoxLayout(checkRow);
++    checkH->setContentsMargins(0, 0, 0, 0);
++    checkH->addWidget(checkLogin);
++    checkH->addStretch(1);
++    form->addRow(QString(), checkRow);
++
++    auto applyStatus = [rows, alive](const QJsonObject &r, const QString &err) {
++        if (!alive)
++            return;
++        for (const auto &v : r.value(QLatin1String("platforms")).toArray()) {
++            const QJsonObject p = v.toObject();
++            for (auto &row : *rows) {
++                if (row.key != p.value(QLatin1String("platform")).toString())
++                    continue;
++                QString text = p.value(QLatin1String("text")).toString();
++                const QString checked = p.value(QLatin1String("checked_at")).toString();
++                if (p.value(QLatin1String("logged_in")).toBool() && !checked.isEmpty())
++                    text += tr("，%1 确认过").arg(checked);
++                if (p.contains(QLatin1String("error")))
++                    text += QStringLiteral("\n") + p.value(QLatin1String("error")).toString();
++                row.state->setText(text);
++                row.logout->setEnabled(p.value(QLatin1String("has_profile")).toBool());
++            }
++        }
++        if (!err.isEmpty())
++            for (auto &row : *rows)
++                row.state->setText(err);
++    };
++    request("GET", QStringLiteral("/publish/status"), QJsonObject(), applyStatus);
++    connect(checkLogin, &QPushButton::clicked, &dialog, [this, rows, checkLogin, applyStatus]() {
++        checkLogin->setEnabled(false);
++        for (auto &row : *rows)
++            row.state->setText(tr("检查中（后台打开平台页面，约 20 秒）…"));
++        QPointer<QPushButton> button(checkLogin);
++        request("GET", QStringLiteral("/publish/status?check=1"), QJsonObject(),
++                [applyStatus, button](const QJsonObject &r, const QString &err) {
++                    applyStatus(r, err);
++                    if (button)
++                        button->setEnabled(true);
++                }, 180000);
++    });
++    for (auto &row : *rows) {
++        const Row r = row;
++        connect(r.login, &QPushButton::clicked, &dialog, [this, r, applyStatus, alive]() {
++            r.login->setEnabled(false);
++            r.state->setText(tr("浏览器窗口已打开：请用%1扫码登录（5 分钟内）…").arg(r.app));
++            runQuietTask(QStringLiteral("publish_login"), QJsonObject{{"platform", r.key}},
++                         [this, r, applyStatus, alive](const QJsonObject &task) {
++                             if (!alive)
++                                 return;
++                             r.login->setEnabled(true);
++                             if (task.value(QLatin1String("state")).toString() != QLatin1String("done"))
++                                 QMessageBox::warning(alive, tr("扫码登录"),
++                                                      task.value(QLatin1String("error")).toString(tr("登录没有完成")));
++                             request("GET", QStringLiteral("/publish/status"), QJsonObject(), applyStatus);
++                         });
++        });
++        connect(r.logout, &QPushButton::clicked, &dialog, [this, r, applyStatus, alive]() {
++            if (QMessageBox::question(alive, tr("退出登录"),
++                                      tr("删除本机保存的%1登录信息？下次发布要重新扫码。").arg(r.box->text()))
++                != QMessageBox::Yes)
++                return;
++            request("POST", QStringLiteral("/publish/logout"), QJsonObject{{"platform", r.key}},
++                    [this, applyStatus, alive](const QJsonObject &, const QString &err) {
++                        if (!alive)
++                            return;
++                        if (!err.isEmpty())
++                            QMessageBox::warning(alive, tr("退出登录"), err);
++                        request("GET", QStringLiteral("/publish/status"), QJsonObject(), applyStatus);
++                    });
++        });
++    }
++
++    // Words
++    auto *title = new QLineEdit;
++    title->setPlaceholderText(tr("留空 = AI 根据字幕和画面写"));
++    title->setMaxLength(30);
++    auto *suggest = new QPushButton(tr("AI 写标题和话题"));
++    auto *titleRow = new QWidget;
++    auto *titleH = new QHBoxLayout(titleRow);
++    titleH->setContentsMargins(0, 0, 0, 0);
++    titleH->addWidget(title, 1);
++    titleH->addWidget(suggest);
++    form->addRow(tr("标题"), titleRow);
++    auto *desc = new QPlainTextEdit;
++    desc->setPlaceholderText(tr("可选：简介 / 描述"));
++    desc->setMaximumHeight(90);
++    form->addRow(tr("简介"), desc);
++    auto *tags = new QLineEdit;
++    tags->setPlaceholderText(tr("话题，用空格分隔，例如：人生感悟 治愈 海边"));
++    form->addRow(tr("话题"), tags);
++    connect(suggest, &QPushButton::clicked, &dialog, [this, suggest, title, desc, tags, file, alive]() {
++        suggest->setEnabled(false);
++        suggest->setText(tr("AI 写作中…"));
++        // Subtitle text of the project, read here: remote calls wait while this dialog is open
++        QStringList lines;
++        if (MAIN.isMultitrackValid() && MAIN.timelineDock() && MAIN.timelineDock()->subtitlesModel()) {
++            const auto *sm = MAIN.timelineDock()->subtitlesModel();
++            for (int t = 0; t < sm->trackCount() && lines.size() < 80; ++t)
++                for (int i = 0; i < sm->itemCount(t) && lines.size() < 80; ++i) {
++                    const QString s = QString::fromStdString(sm->getItem(t, i).text).trimmed();
++                    if (!s.isEmpty() && (lines.isEmpty() || lines.last() != s))
++                        lines << s;
++                }
++        }
++        request("POST", QStringLiteral("/publish/suggest"),
++                QJsonObject{{"file", file->text().trimmed()}, {"text", lines.join(QLatin1Char('\n'))}},
++                [suggest, title, desc, tags, alive](const QJsonObject &r, const QString &err) {
++                    if (!alive)
++                        return;
++                    suggest->setEnabled(true);
++                    suggest->setText(tr("AI 写标题和话题"));
++                    if (!err.isEmpty()) {
++                        QMessageBox::warning(alive, tr("AI 写标题"), err);
++                        return;
++                    }
++                    title->setText(r.value(QLatin1String("title")).toString());
++                    desc->setPlainText(r.value(QLatin1String("description")).toString());
++                    QStringList t;
++                    for (const auto &v : r.value(QLatin1String("tags")).toArray())
++                        t << v.toString();
++                    tags->setText(t.join(QLatin1Char(' ')));
++                }, 180000);
++    });
++    auto *declaration = new QComboBox;
++    declaration->addItem(tr("内容为个人观点或见解"), QStringLiteral("内容为个人观点或见解"));
++    declaration->addItem(tr("内容由AI生成"), QStringLiteral("内容由AI生成"));
++    declaration->addItem(tr("内容为转载信息"), QStringLiteral("内容为转载信息"));
++    declaration->addItem(tr("不声明"), QString());
++    form->addRow(tr("自主声明"), declaration);
++    auto *manual = new QCheckBox(tr("填好后停在发布页，我检查后自己点“发布”"));
++    form->addRow(QString(), manual);
++    auto *note = new QLabel(tr("会打开一个 Chrome 浏览器窗口自动上传并填写。第一次要用手机 App 扫码登录，"
++                               "登录信息保存在本机，下次不用再扫；平台让登录过期后才需要重扫。"
++                               "自动填写不成功时窗口会留着，可以在里面手动完成。"));
++    note->setWordWrap(true);
++    form->addRow(note);
++
++    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
++    buttons->button(QDialogButtonBox::Ok)->setText(tr("发布"));
++    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&]() {
++        bool any = false;
++        for (const auto &row : *rows)
++            any = any || row.box->isChecked();
++        const QString f = file->text().trimmed();
++        if (!any)
++            QMessageBox::information(&dialog, dialog.windowTitle(), tr("请至少选一个平台。"));
++        else if (f.isEmpty() || (!exportFirst->isChecked() && !QFileInfo::exists(f)))
++            QMessageBox::information(&dialog, dialog.windowTitle(),
++                                     tr("找不到视频文件。请选择已导出的 MP4，或勾选“先把当前时间线导出”。"));
++        else
++            dialog.accept();
++    });
++    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
++    form->addRow(buttons);
++    if (dialog.exec() != QDialog::Accepted)
++        return;
++
++    QJsonArray platforms;
++    for (const auto &row : *rows)
++        if (row.box->isChecked())
++            platforms.append(row.key);
++    QJsonObject params{{"file", file->text().trimmed()},
++                       {"platforms", platforms},
++                       {"title", title->text().trimmed()},
++                       {"description", desc->toPlainText().trimmed()},
++                       {"tags", tags->text().trimmed()},
++                       {"declaration", declaration->currentData().toString()},
++                       {"auto_submit", !manual->isChecked()},
++                       {"export_first", exportFirst->isChecked()}};
++    if (exportFirst->isChecked())
++        QSettings(QStringLiteral("Meltytech"), QStringLiteral("Shotcut"))
++            .setValue(QStringLiteral("aicut/lastExport"), file->text().trimmed());
++    runTask(QStringLiteral("publish"), params, tr("一键发布"));
++}
++
+ // ---------------------------------------------------------------------------
+ // Task runner with a non-modal progress dialog
+ // ---------------------------------------------------------------------------
+@@ -2249,7 +2645,16 @@ void AiService::finishTask(const QJsonObject &task)
+     if (state == QLatin1String("done")) {
+         const QString summary = result.value(QLatin1String("summary")).toString(tr("完成"));
+         MAIN.showStatusMessage(title + QStringLiteral("：") + summary.section(QLatin1Char('\n'), 0, 0));
+-        QMessageBox::information(&MAIN, title, summary);
++        const QString exported = result.value(QLatin1String("path")).toString();
++        if (title == tr("导出 MP4") && QFileInfo::exists(exported)) {
++            QMessageBox box(QMessageBox::Information, title, summary, QMessageBox::Ok, &MAIN);
++            auto *publish = box.addButton(tr("一键发布到抖音 / 视频号…"), QMessageBox::ActionRole);
++            box.exec();
++            if (box.clickedButton() == publish)
++                showPublishDialog(exported);
++        } else {
++            QMessageBox::information(&MAIN, title, summary);
++        }
+     } else if (state == QLatin1String("cancelled")) {
+         MAIN.showStatusMessage(tr("%1 已取消").arg(title));
+     } else {
+diff --git a/src/remote/aiservice.h b/src/remote/aiservice.h
+index 027d412..dc8a5f4 100644
+--- a/src/remote/aiservice.h
++++ b/src/remote/aiservice.h
+@@ -82,6 +82,8 @@ private:
+     void showRoughCutDialog();
+     void showTemplatesDialog();
+     void showShortVideoDialog();
++    void showPublishDialog(const QString &initialFile = QString());
++    void showYoutubeDubDialog();
      /// Runs a sidecar task without the progress dialog; \a done gets the task's final state.
      void runQuietTask(const QString &name, const QJsonObject &params,
                        std::function<void(const QJsonObject &task)> done);

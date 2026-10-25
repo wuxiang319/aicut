@@ -75,6 +75,14 @@ class TaskManager:
         finally:
             task.finished = time.time()
 
+    async def cancel_all(self, timeout: float = 10) -> None:
+        """Cancels running tasks and waits for their cleanup (e.g. closing publish browser windows)."""
+        handles = [t.handle for t in self._tasks.values() if t.state == "running" and t.handle and not t.handle.done()]
+        for h in handles:
+            h.cancel()
+        if handles:
+            await asyncio.wait(handles, timeout=timeout)
+
     def get(self, task_id: str) -> Task:
         if task_id not in self._tasks:
             raise KeyError(f"unknown task '{task_id}'")

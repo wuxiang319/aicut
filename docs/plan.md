@@ -103,6 +103,17 @@ AICut = Shotcut fork（`third_party\shotcut`，分支 `aicut`）+ Python sidecar
 | 对话历史 | 每轮结束存 `%APPDATA%\aicut\chats\<id>.json`（截图换成占位文字）；`GET /chat/history`、`POST /chat/sessions {resume}`、`POST /chat/history/delete`；打开时回放消息，工程不同会问是否打开 | `test_chat_history.py`；UI 上历史列表 → 打开并继续，回放完整 |
 | 一键小视频 | `shortvideo.py` / 工具 `make_short_video` / 对话框：素材或在线搜 → 裁切铺满；AI 看画面按主题写 N 句（或用户文案）；7 种配音预设，配音整平到 -15 LUFS；配乐按情绪自动选，低于人声 16 dB；原声去掉 / 压低 / 保留；一句一屏字幕；调色、标题 | `test_shortvideo.py`；`smoke_shortvideo.py` 本地竖屏 7/7、在线搜“海边日落”通过，截帧确认 |
 
+### YouTube 视频中文配音（2026-10-25 完成）
+- `ytdub.py` + 任务 `youtube_dub` + MCP `youtube_dub` + AI 菜单对话框，按 youtube-video-chinese-dub SOP（下载 → Whisper 锚点 → 按时长控字的 AI 中文解说 → 单轨零重叠配音 → 配乐 → 压制前门禁 → ffmpeg 压制 → 质检）；不含 SOP 的海报步骤
+- 和 SOP 不同的地方：TTS 片段去掉首尾静音；实测云健 +22% 约 4.2 字/秒（SOP 按 5.0），字数上限按实测；1~2 秒的碎句并到下一句；念不完的句子自动精简重配（最多两轮）
+- 验证：`test_ytdub.py` 17 个；`smoke_ytdub.py` 真实 YouTube 3 分钟解说（Parasite）：51 句，平均晚 0.00 秒、最多晚 0.1 秒，字幕都在 2 行内，成片质检无问题，抽帧看过字幕；从 AICut 对话框跑通（NVENC 压制）；“打开成工程”生成 720p30 工程（原片静音、配音、配乐、中文字幕）
+
+### 一键发布：抖音 / 微信视频号（2026-10-25，进行中）
+- `publish.py` + 任务 `publish` / `publish_login` + MCP `publish_video` / `publish_status` / `publish_login` + AI 菜单对话框（快速导出完成后也能直接点）
+- Playwright 驱动系统 Chrome，每个平台一个独立配置目录保存登录；首次弹窗口扫码；自主声明默认“内容为个人观点或见解”
+- 已验证：两平台未登录检测和扫码等待；抖音扫码登录后能保存（账号 lmimi319）；抖音发布页自动填标题、简介、话题、自主声明（截图确认）
+- 没验证：视频号登录后的发布页；真正点“发布”（没有在用户账号上发过）；公司网络下抖音上传只有约 10 KB/s，测试时出现过“上传失败”
+
 ### 一键生成解说（电影 / 剧集）
 - 主流程：转写 → 场景 → 四幕大纲 → 每句解说绑定一句真实台词 → 1.22 倍配音 → 原声插句 → 分幕配乐 → 看图审查 → 可编辑工程
 - 第 1 批（1–5）：原片硬字幕检测并遮挡；首/中/尾三帧看图审查 + 说话人核对（最多 3 轮）；落后画面 3 秒以上的句子重新对齐；镜头切点防闪帧；原声插句复听并补全句子

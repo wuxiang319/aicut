@@ -301,7 +301,28 @@ async def short_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **params
     return await make_short_video(ctx, cfg, sc, **params)
 
 
+async def publish_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **params: Any) -> dict[str, Any]:
+    from .publish import publish_video as run
+
+    return await run(ctx, cfg, sc, **params)
+
+
+async def publish_login(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **params: Any) -> dict[str, Any]:
+    from .publish import login_task
+
+    return await login_task(ctx, cfg, sc, **params)
+
+
+async def youtube_dub(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **params: Any) -> dict[str, Any]:
+    from .ytdub import youtube_dub as run
+
+    return await run(ctx, cfg, sc, **params)
+
+
 PIPELINES = {
+    "youtube_dub": youtube_dub,
+    "publish": publish_video,
+    "publish_login": publish_login,
     "short_video": short_video,
     "rough_cut": rough_cut,
     "commentary_revoice": commentary_revoice,
@@ -316,6 +337,10 @@ PIPELINES = {
 }
 
 
+# Tasks that never touch the editor (no remote-control connection).
+NO_EDITOR = {"publish_login"}
+
+
 def runner(cfg: Config, name: str, params: dict[str, Any]):
     """Builds a TaskManager runner that opens its own editor connection."""
     if name not in PIPELINES:
@@ -324,6 +349,9 @@ def runner(cfg: Config, name: str, params: dict[str, Any]):
 
     async def run(ctx: TaskContext) -> dict[str, Any]:
         cfg.reload()
+        if name in NO_EDITOR:
+            # started from an open (modal) AICut dialog, which holds remote calls until it closes
+            return await fn(ctx, cfg, None, **params)
         async with ShotcutClient(timeout=600) as sc:
             return await fn(ctx, cfg, sc, **params)
 

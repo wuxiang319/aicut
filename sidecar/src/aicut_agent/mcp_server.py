@@ -703,6 +703,76 @@ async def make_short_video(videos: list[str] | None = None, stock_query: str = "
     return await _run_task("short_video", params, wait_sec)
 
 
+# --- YouTube 中文配音 ---------------------------------------------------------------------
+
+@mcp.tool()
+async def youtube_dub(url: str, cookies: Literal["auto", "none", "firefox", "chrome", "edge"] = "auto",
+                      language: str = "en", voice: str = "zh-CN-YunjianNeural", rate_percent: float = 22,
+                      intro: bool = True, keep_intro_sound: bool = True,
+                      bgm_mode: Literal["auto", "library", "online", "file", "none"] = "auto",
+                      bgm_file: str | None = None, style_note: str = "", delogo: str = "",
+                      open_project: bool = False, discard_unsaved: bool = False, wait_sec: float = 50) -> str:
+    """YouTube 视频中文配音: download a YouTube video (or take a local video path) whose narration is
+    in another language (usually an English movie recap), and make the same video with a Chinese
+    narration (Azure 云健 by default, +22 %), burned-in Chinese subtitles and background music,
+    saved as a local MP4 under ~/Videos/AICut中文配音/<title>/. The Chinese lines follow the original
+    narration's own timing (Whisper word timestamps), each one fitted to its time slot; the original
+    sound plays only before the first narration line (keep_intro_sound), then it is muted. intro:
+    a Chinese hook over a silent opening. cookies: browser to take the YouTube login from when
+    YouTube asks for it. delogo 'x=..:y=..:w=..:h=..' removes a watermark. style_note: extra wishes
+    for the Chinese text. open_project builds an editable AICut project too (replaces the open
+    project: ask first, discard_unsaved). Takes many minutes; poll task_status."""
+    bgm: dict[str, Any] = {"mode": {"online": "online", "file": "files"}.get(bgm_mode, bgm_mode)}
+    if bgm_file:
+        bgm["files"] = [bgm_file]
+    params = {"url": url, "cookies": cookies, "language": language, "voice": voice, "rate": rate_percent,
+              "intro": intro, "keep_intro_sound": keep_intro_sound, "bgm": bgm, "style_note": style_note,
+              "delogo": delogo, "open_project": open_project, "force": discard_unsaved}
+    return await _run_task("youtube_dub", params, wait_sec)
+
+
+# --- 一键发布 ------------------------------------------------------------------------------
+
+@mcp.tool()
+async def publish_status(check: bool = False) -> str:
+    """Login state for publishing to 抖音 (douyin) and 微信视频号 (channels). check=True opens each
+    platform in a hidden browser to confirm the saved login still works (slower)."""
+    from . import publish
+
+    items = []
+    for k in publish.PLATFORMS:
+        try:
+            items.append(await publish.check(k) if check else publish.status(k))
+        except Exception as e:
+            items.append({**publish.status(k), "error": str(e)})
+    return _text({"platforms": items})
+
+
+@mcp.tool()
+async def publish_video(platforms: list[Literal["douyin", "channels"]] | None = None, file: str = "",
+                        title: str = "", description: str = "", tags: list[str] | None = None,
+                        export_first: bool = False, declaration: str = "内容为个人观点或见解", auto_submit: bool = True,
+                        wait_sec: float = 50) -> str:
+    """PUBLICLY post a finished video to 抖音 (douyin) and/or 微信视频号 (channels) - default both - by
+    filling the creator website in a browser window. ALWAYS confirm platforms, file and title with
+    the user first. file: the exported MP4; export_first=True renders the timeline to 'file' (or
+    next to the project) first. title empty = AI writes title, description and topics from the
+    subtitles. tags: topics without '#'. declaration: the 自主声明 / 视频标注 type, default
+    内容为个人观点或见解 (others: 内容由AI生成, 内容为转载信息, '' = none). auto_submit=False fills the form and lets the user click 发布. Not
+    logged in yet: a window with the platform's QR code opens and waits up to 5 minutes for the
+    user to scan it; the login is kept for next time. Long-running: poll task_status."""
+    params = {"platforms": platforms, "file": file, "title": title, "description": description, "tags": tags,
+              "export_first": export_first, "declaration": declaration, "auto_submit": auto_submit}
+    return await _run_task("publish", params, wait_sec)
+
+
+@mcp.tool()
+async def publish_login(platform: Literal["douyin", "channels"], wait_sec: float = 50) -> str:
+    """Open the login page of 抖音 / 微信视频号 in a browser window so the user can scan the QR code
+    (or switch account); the login is saved for later publish_video calls."""
+    return await _run_task("publish_login", {"platform": platform}, wait_sec)
+
+
 # --- templates (模板) ---------------------------------------------------------------------
 
 def _template_error(fn):

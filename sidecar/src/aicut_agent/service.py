@@ -13,6 +13,9 @@ rejects browser requests (Origin header) and exits when Shotcut exits.
     POST /stock/download         {id, quality?=hd, to_timeline?, at?=end|playhead} -> {path, credit, cached, file, clip?}
     POST /stock/preview          {id, hd?} -> {path, credit}   (在线素材 panel)
     GET  /templates?kind=        模板 list; POST /templates/apply|save_from_clip|delete
+    GET  /publish/status[?check=1]   一键发布 login state per platform (check=1 verifies in a hidden browser)
+    POST /publish/logout {platform}; POST /publish/suggest {file?} -> {title, description, tags}
+         (publishing and QR login are tasks: "publish", "publish_login")
     POST /tasks                  {name, params} -> {id}
     GET  /tasks/{id}             {state, progress, message, result, error}
     POST /tasks/{id}/cancel
@@ -195,6 +198,50 @@ def create_app(token: str, cfg: Config, tasks: TaskManager) -> Starlette:
         except KeyError as e:
             return error(str(e), 404)
 
+    async def publish_status(request: Request):
+        from . import publish
+
+        keys = list(publish.PLATFORMS)
+        if request.query_params.get("check") == "1":
+            items = []
+            for k in keys:
+                try:
+                    items.append(await publish.check(k))
+                except Exception as e:  # browser missing, profile locked...
+                    items.append({**publish.status(k), "error": str(e)})
+        else:
+            items = [publish.status(k) for k in keys]
+        return JSONResponse({"platforms": items, "dir": str(publish.publish_root())})
+
+    async def publish_logout(request: Request):
+        from . import publish
+
+        try:
+            key = publish.resolve(str((await request.json()).get("platform") or "")).key
+            return JSONResponse(publish.logout(key))
+        except publish.PublishError as e:
+            return error(str(e), 409)
+
+    async def publish_suggest(request: Request):
+        """{file?} -> {title, description, tags} written by the LLM from the project's subtitles and a frame."""
+        from . import publish
+        from .client import ShotcutClient
+
+        body = await request.json()
+        text = str(body.get("text") or "")
+        if "text" not in body:  # the AICut dialog sends it: it is modal and would hold remote calls
+            try:
+                async with asyncio.timeout(5):
+                    async with ShotcutClient() as sc:
+                        text = await publish.project_text(sc)
+            except Exception:
+                pass
+        try:
+            cfg.reload()
+            return JSONResponse(await publish.suggest(cfg, str(body.get("file") or ""), text))
+        except Exception as e:
+            return error(f"AI 写标题失败：{e}", 502)
+
     chats = ChatManager(cfg)
 
     async def chat_new(request: Request):
@@ -269,6 +316,9 @@ def create_app(token: str, cfg: Config, tasks: TaskManager) -> Starlette:
         Route("/stock/preview", guarded(stock_preview), methods=["POST"]),
         Route("/templates", guarded(template_list)),
         Route("/templates/{action}", guarded(template_action), methods=["POST"]),
+        Route("/publish/status", guarded(publish_status)),
+        Route("/publish/logout", guarded(publish_logout), methods=["POST"]),
+        Route("/publish/suggest", guarded(publish_suggest), methods=["POST"]),
         Route("/tasks", guarded(start_task), methods=["POST"]),
         Route("/tasks/{id}", guarded(get_task)),
         Route("/tasks/{id}/cancel", guarded(cancel_task), methods=["POST"]),
@@ -300,7 +350,8 @@ async def _watch_parent(pid: int, server: uvicorn.Server) -> None:
 
 async def _serve(port: int, token: str) -> None:
     cfg = Config()
-    app = create_app(token, cfg, TaskManager())
+    tasks = TaskManager()
+    app = create_app(token, cfg, tasks)
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning",
                                            access_log=False))
     watcher = None
@@ -311,6 +362,7 @@ async def _serve(port: int, token: str) -> None:
     await server.serve()
     if watcher:
         watcher.cancel()
+    await tasks.cancel_all()  # closes publish browser windows instead of leaving them orphaned
 
 
 def main() -> None:

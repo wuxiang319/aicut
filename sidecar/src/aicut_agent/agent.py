@@ -43,7 +43,8 @@ HIDDEN = {"call_method"}
 # Long-running AI tools: wait for completion inside the turn.
 LONG = {"auto_subtitle": 900, "voiceover": 600, "export_video": 1800, "task_status": 900,
         "make_photo_video": 1800, "make_photo_effect": 600, "check_video": 1800,
-        "revoice_commentary": 600, "rough_cut": 1800, "make_short_video": 1800}
+        "revoice_commentary": 600, "rough_cut": 1800, "make_short_video": 1800,
+        "publish_video": 3600, "publish_login": 360, "youtube_dub": 7200}
 
 SYSTEM_PROMPT = """你是 AICut 视频剪辑器（基于 Shotcut）里的剪辑助手，用中文和用户交流，通过工具直接修改用户正在编辑的工程。
 
@@ -87,6 +88,13 @@ SYSTEM_PROMPT = """你是 AICut 视频剪辑器（基于 Shotcut）里的剪辑�
   需要时 fix_loudness=true 自动调整整体音量。
 - 单张图片做特效图：放到时间线后加效果，snapshot 给用户看；用户要图片文件时用 export_frame 保存（默认放在原图旁边，
   文件名加“-特效”）；要动图/视频时把图片时长设成几秒、加运动或动画效果后用 export_video。
+- 用户给了 YouTube 链接、要做“同款中文解说 / 中文配音 / 中文字幕版”：youtube_dub(url=...)，成片保存在
+  视频\\AICut中文配音\\<标题>\\；要在 AICut 里接着改就 open_project=true（会替换当前工程，有未保存修改先问）。
+  耗时较长（下载、识别、改写、配音、压制），告诉用户进度会显示在任务里。
+- 一键发布到抖音 / 微信视频号：publish_video（platforms 默认两个都发）。发布是公开的，调用前先跟用户确认平台、
+  文件、标题和话题；用户没给标题时可以先留空让它自动写，或者你根据字幕写好给用户看。还没导出时 export_first=true。
+  没登录时会弹出浏览器窗口让用户扫码，告诉用户去扫；publish_status 查登录状态，publish_login 换账号。
+  自主声明默认 declaration=内容为个人观点或见解（用户的设定），用户另有要求再改。
 - 用户没指定的细节（时长、位置、样式）自己选合理的值，并在回复里说明。
 - 回复简洁：说明做了什么、结果如何，有问题时给出下一步建议。不要编造工具没有返回的信息。
 """
@@ -129,7 +137,7 @@ def needs_confirmation(name: str, args: dict[str, Any]) -> str | None:
         return "删除一个片段" + ("，后面的片段会前移" if args.get("ripple", True) else "")
     if name == "new_project" and args.get("discard_unsaved"):
         return "关闭当前工程并丢弃未保存的修改"
-    if name in ("make_photo_video", "make_photo_effect", "make_short_video") and args.get("discard_unsaved"):
+    if name in ("make_photo_video", "make_photo_effect", "make_short_video", "youtube_dub") and args.get("discard_unsaved"):
         return "新建工程，当前工程未保存的修改会丢弃"
     if name == "open_project":
         return f"打开工程 {args.get('path')}（当前工程会被关闭" + \
@@ -141,6 +149,14 @@ def needs_confirmation(name: str, args: dict[str, Any]) -> str | None:
         return f"剪掉 {len(args.get('ranges') or [])} 段时间（所有轨一起，可撤销）"
     if name == "batch" and any(c.get("method") == "timeline.remove" for c in args.get("calls", [])):
         return "批量操作中包含删除片段"
+    if name == "publish_video":
+        names = {"douyin": "抖音", "channels": "微信视频号"}
+        where = "、".join(names.get(p, p) for p in (args.get("platforms") or ["douyin", "channels"]))
+        what = args.get("file") or ("先导出当前时间线" if args.get("export_first") else "视频")
+        title = args.get("title") or "（AI 自动写）"
+        decl = args.get("declaration", "内容为个人观点或见解")
+        return (f"公开发布到{where}：{what}，标题“{title}”，声明：{decl or '不声明'}"
+                + ("（填好后由你在浏览器里点发布）" if args.get("auto_submit") is False else ""))
     return None
 
 
