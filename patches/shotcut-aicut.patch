@@ -1,7 +1,7 @@
 From cf4586a3ddb0cfeb3747d271322851074d6d1bd6 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 17:45:47 +0800
-Subject: [PATCH 01/14] AICut: remote control API, AI service integration and
+Subject: [PATCH 01/15] AICut: remote control API, AI service integration and
  AI menu
 
 - src/remote/: JSON-RPC over WebSocket (127.0.0.1 + token) exposing timeline, subtitles, export, preview and undo through the existing QUndoCommand layer
@@ -2897,7 +2897,7 @@ index 0000000..2f46ea7
 From b5ff8f591f2df81fa27b1df235c9654e3603a9fe Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 18:02:32 +0800
-Subject: [PATCH 02/14] AICut: AI assistant chat panel, voice/style dropdowns
+Subject: [PATCH 02/15] AICut: AI assistant chat panel, voice/style dropdowns
 
 - AiChatDock: chat with the configured LLM, which edits the timeline via the sidecar agent; confirmation dialogs for destructive operations; inline snapshots
 
@@ -3458,7 +3458,7 @@ index bf00eba..283be88 100644
 From 1de84e96b3ac0391e682582c9a1081eb2dcdd1a0 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 20:09:03 +0800
-Subject: [PATCH 03/14] AICut: one-click commentary dialog, bulk timeline API,
+Subject: [PATCH 03/15] AICut: one-click commentary dialog, bulk timeline API,
  safe remote request queue
 
 - AI menu: one-click film/TV commentary dialog (BGM files or library, opening/ending tone)
@@ -4130,7 +4130,7 @@ index 2f46ea7..d996f53 100644
 From 1a1fd6333e7847cc7365ea956bf0ead82df631c0 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 21:56:41 +0800
-Subject: [PATCH 04/14] AICut: track/clip filter API, hard-subtitle option, fix
+Subject: [PATCH 04/15] AICut: track/clip filter API, hard-subtitle option, fix
  bulk-edit crash
 
 - timeline.add_filter / remove_filter (track or clip), track filters in timeline.state
@@ -4395,7 +4395,7 @@ index 3a7f4d3..693b4af 100644
 From b0f2d4a369073b034f499838b6dfa6168479de25 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 00:11:48 +0800
-Subject: [PATCH 05/14] remote: markers.list/add/remove; pause consumer and
+Subject: [PATCH 05/15] remote: markers.list/add/remove; pause consumer and
  raise cache for filter edits; commentary dialog: previous episode and
  excluded ranges
 
@@ -4622,7 +4622,7 @@ index 693b4af..71ef51c 100644
 From 0cb3ca4770eadd9d17719901c2f61778e38f9144 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 00:35:00 +0800
-Subject: [PATCH 06/14] commentary dialog: name the cover filter as shown in
+Subject: [PATCH 06/15] commentary dialog: name the cover filter as shown in
  the Chinese UI
 
 ---
@@ -4649,7 +4649,7 @@ index 5c30b16..f47b885 100644
 From 51a827010f6aa53f611c2f3c12dbd0131ebf28ad Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 08:50:17 +0800
-Subject: [PATCH 07/14] remote: undoable filter.* API, timeline transitions,
+Subject: [PATCH 07/15] remote: undoable filter.* API, timeline transitions,
  JPG/black-background snapshots; chat panel: white text in user bubbles
 
 ---
@@ -5479,7 +5479,7 @@ index 71ef51c..16bd312 100644
 From 77b131aa6b504de32c82c02d3b094d96652e8714 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 10:18:06 +0800
-Subject: [PATCH 08/14] AICut P1: photo video, photo effect, quality check,
+Subject: [PATCH 08/15] AICut P1: photo video, photo effect, quality check,
  re-voice dialogs; project.new profile; subtitles.set_item/replace_range;
  flush subtitle edits before save; project.open refuses unsaved changes
 
@@ -6398,7 +6398,7 @@ index 16bd312..dc910fd 100644
 From 1501178a7bc19f36482c84e014236cdd7476cdd9 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 11:10:18 +0800
-Subject: [PATCH 09/14] remote: project.new profile survives the first clip;
+Subject: [PATCH 09/15] remote: project.new profile survives the first clip;
  project.open only guards project loads; chat labels for stock tools
 
 ---
@@ -6523,7 +6523,7 @@ index 25e277e..1ad7531 100644
 From 8d7f931e521400ba6bdbdb20259da8892e07fded Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 11:57:52 +0800
-Subject: [PATCH 10/14] =?UTF-8?q?AI=20>=20=E5=9C=A8=E7=BA=BF=E7=B4=A0?=
+Subject: [PATCH 10/15] =?UTF-8?q?AI=20>=20=E5=9C=A8=E7=BA=BF=E7=B4=A0?=
  =?UTF-8?q?=E6=9D=90=20panel:=20search,=20preview=20in=20the=20Source=20pl?=
  =?UTF-8?q?ayer,=20add=20to=20timeline,=20drag=20downloaded=20stock=20medi?=
  =?UTF-8?q?a?=
@@ -7142,7 +7142,7 @@ index 0000000..8dade97
 From 1ae1282cdf6fea34a420c62d324737c3ec6d41f9 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 13:05:35 +0800
-Subject: [PATCH 11/14] AICut P2/P3: timeline.remove_ranges, rough-cut and
+Subject: [PATCH 11/15] AICut P2/P3: timeline.remove_ranges, rough-cut and
  templates dialogs, streaming chat with mid-turn corrections, zh translation
  fixes, portable sidecar launch
 
@@ -7956,7 +7956,7 @@ index c9ecc2a..c8bbf95 100644
 From 3a5acab1012510c04dd483808d6cc18426f706c4 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 17:45:54 +0800
-Subject: [PATCH 12/14] AICut: UI scale setting, larger AI chat panel with font
+Subject: [PATCH 12/15] AICut: UI scale setting, larger AI chat panel with font
  size and history, short video dialog
 
 ---
@@ -8567,7 +8567,7 @@ index 52b548a..027d412 100644
 From 0f146dd02fbf7fd82e1f39ca476dc1a4ff439702 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 20:37:44 +0800
-Subject: [PATCH 13/14] AICut: one-click publish dialog (Douyin / WeChat
+Subject: [PATCH 13/15] AICut: one-click publish dialog (Douyin / WeChat
  Channels) and YouTube Chinese dub dialog
 
 ---
@@ -9074,7 +9074,7 @@ index 027d412..dc8a5f4 100644
 From af9be9ab10d51b38dbfbd58505a647fbffbe0409 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 23:28:59 +0800
-Subject: [PATCH 14/14] AICut: dialogs fit the screen, photo effect preview
+Subject: [PATCH 14/15] AICut: dialogs fit the screen, photo effect preview
  works in the modal dialog, resizable splitter, YouTube login option
 
 ---
@@ -9427,6 +9427,924 @@ index 87a8397..e4fe06e 100644
              m_queueTimer.start(200);
              return;
          }
+-- 
+2.34.0.windows.1
+
+
+From aafefa8eddbd1c0148202ebd704b818979755241 Mon Sep 17 00:00:00 2001
+From: aicut <aicut@example.com>
+Date: Mon, 26 Oct 2026 10:47:44 +0800
+Subject: [PATCH 15/15] AI: record audio/screen, record bar, transcribe and
+ summarize dialogs
+
+---
+ src/CMakeLists.txt        |   1 +
+ src/remote/aichatdock.cpp |   2 +
+ src/remote/aiservice.cpp  | 434 ++++++++++++++++++++++++++++++++++++++
+ src/remote/aiservice.h    |  15 ++
+ src/remote/recordbar.cpp  | 251 ++++++++++++++++++++++
+ src/remote/recordbar.h    |  76 +++++++
+ 6 files changed, 779 insertions(+)
+ create mode 100644 src/remote/recordbar.cpp
+ create mode 100644 src/remote/recordbar.h
+
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 9692f5a..acd1058 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -328,6 +328,7 @@ target_sources(shotcut PRIVATE
+   remote/aiservice.cpp remote/aiservice.h
+   remote/aichatdock.cpp remote/aichatdock.h
+   remote/stockdock.cpp remote/stockdock.h
++  remote/recordbar.cpp remote/recordbar.h
+ )
+ 
+ file(GLOB_RECURSE QML_SRC "qml/*")
+diff --git a/src/remote/aichatdock.cpp b/src/remote/aichatdock.cpp
+index 245736b..e0f4e51 100644
+--- a/src/remote/aichatdock.cpp
++++ b/src/remote/aichatdock.cpp
+@@ -74,6 +74,8 @@ QString toolLabel(const QString &name)
+         {"make_photo_effect", "图片特效"}, {"check_video", "成片质检"}, {"detect_intro", "检测片头和前情提要"},
+         {"revoice_commentary", "重配解说句"}, {"search_stock", "搜索在线素材"},
+         {"rough_cut", "智能粗剪"}, {"remove_ranges", "剪掉时间段"}, {"make_short_video", "一键生成小视频"},
++        {"list_record_devices", "查看录音设备"}, {"start_recording", "开始录制"}, {"recording_status", "查看录制状态"},
++        {"pause_recording", "暂停录制"}, {"stop_recording", "停止录制"}, {"transcribe_recording", "转写并总结"},
+         {"youtube_dub", "YouTube 中文配音"}, {"publish_video", "发布到抖音 / 视频号"}, {"publish_status", "查看发布登录状态"}, {"publish_login", "扫码登录"},
+         {"list_templates", "查看模板"}, {"save_template", "保存模板"}, {"apply_template", "套用模板"},
+         {"delete_template", "删除模板"},
+diff --git a/src/remote/aiservice.cpp b/src/remote/aiservice.cpp
+index 9a5993f..2da7935 100644
+--- a/src/remote/aiservice.cpp
++++ b/src/remote/aiservice.cpp
+@@ -23,12 +23,17 @@
+ #include "docks/timelinedock.h"
+ #include "mainwindow.h"
+ #include "mltcontroller.h"
++#include "recordbar.h"
+ #include "models/multitrackmodel.h"
+ #include "models/subtitlesmodel.h"
+ #include "settings.h"
+ #include "util.h"
+ 
+ #include <QAction>
++#include <QClipboard>
++#include <QFile>
++#include <QTextBrowser>
++#include <QUrl>
+ #include <QCheckBox>
+ #include <QComboBox>
+ #include <QCompleter>
+@@ -163,6 +168,9 @@ AiService::AiService(QObject *parent)
+ {
+     m_pollTimer->setInterval(700);
+     connect(m_pollTimer, &QTimer::timeout, this, &AiService::pollTask);
++    m_recordWatch = new QTimer(this);
++    m_recordWatch->setInterval(3000);
++    connect(m_recordWatch, &QTimer::timeout, this, &AiService::watchRecording);
+     m_process->setProcessChannelMode(QProcess::MergedChannels);
+     connect(m_process, &QProcess::readyRead, this, [this]() {
+         const auto lines = QString::fromUtf8(m_process->readAll()).split(QLatin1Char('\n'));
+@@ -181,6 +189,7 @@ AiService::AiService(QObject *parent)
+ 
+ AiService::~AiService()
+ {
++    delete m_recordBar; // the recording itself keeps running in its own process
+     if (m_process->state() != QProcess::NotRunning) {
+         m_process->kill();
+         m_process->waitForFinished(2000);
+@@ -190,6 +199,7 @@ AiService::~AiService()
+ void AiService::start()
+ {
+     installMenu();
++    m_recordWatch->start();
+     if (qEnvironmentVariable("AICUT_AI") == QLatin1String("0"))
+         return;
+     launch();
+@@ -398,6 +408,14 @@ void AiService::installMenu()
+         view->addMenu(scaleMenu);
+     }
+     m_menu->addSeparator();
++    auto *recordMenu = m_menu->addMenu(tr("录制（录音 / 录屏 / 会议纪要）"));
++    recordMenu->addAction(tr("录音…"), this, [this]() { whenReady([this]() { showRecordDialog(false); }); });
++    recordMenu->addAction(tr("录屏（含声音）…"), this, [this]() { whenReady([this]() { showRecordDialog(true); }); });
++    recordMenu->addSeparator();
++    recordMenu->addAction(tr("转写与总结（语音转文字 + 会议纪要）…"), this,
++                          [this]() { whenReady([this]() { showTranscribeDialog(); }); });
++    recordMenu->addAction(tr("打开录制文件夹"), this, [this]() { whenReady([this]() { openRecordFolder(); }); });
++    m_menu->addSeparator();
+     m_menu->addAction(tr("AI 字幕（语音识别）…"), this, [this]() { whenReady([this]() { showSubtitleDialog(); }); });
+     m_menu->addAction(tr("AI 配音（文本转语音）…"), this, [this]() { whenReady([this]() { showVoiceoverDialog(); }); });
+     m_menu->addAction(tr("一键生成解说（电影/剧集）…"), this, [this]() { whenReady([this]() { showCommentaryDialog(); }); });
+@@ -2644,6 +2662,420 @@ void AiService::showPublishDialog(const QString &initialFile)
+     runTask(QStringLiteral("publish"), params, tr("一键发布"));
+ }
+ 
++// ---------------------------------------------------------------------------
++// 录音 / 录屏 / 转写与总结
++// ---------------------------------------------------------------------------
++
++RecordBar *AiService::recordBar()
++{
++    if (!m_recordBar) {
++        m_recordBar = new RecordBar(this);
++        connect(m_recordBar, &RecordBar::finished, this, &AiService::onRecordingFinished);
++    }
++    return m_recordBar;
++}
++
++void AiService::watchRecording()
++{
++    // Picks up a recording that the AI assistant started, or one that is still running from before
++    // AICut was restarted (the recording lives in its own process).
++    if (!m_ready || m_recordWatching || (m_recordBar && m_recordBar->isAttached()))
++        return;
++    m_recordWatching = true;
++    request("GET", QStringLiteral("/record/status"), QJsonObject(),
++            [this](const QJsonObject &st, const QString &err) {
++                m_recordWatching = false;
++                if (!err.isEmpty())
++                    return;
++                const QString state = st.value(QLatin1String("state")).toString();
++                if (state == QLatin1String("recording") || state == QLatin1String("paused")
++                    || state == QLatin1String("finalizing") || state == QLatin1String("starting"))
++                    recordBar()->attach();
++            },
++            3000);
++}
++
++void AiService::openRecordFolder()
++{
++    auto open = [](const QString &dir) {
++        QDir().mkpath(dir);
++        QDesktopServices::openUrl(QUrl::fromLocalFile(dir));
++    };
++    if (!m_recordDir.isEmpty()) {
++        open(m_recordDir);
++        return;
++    }
++    request("GET", QStringLiteral("/record/devices"), QJsonObject(),
++            [this, open](const QJsonObject &dev, const QString &err) {
++                if (!err.isEmpty()) {
++                    QMessageBox::warning(&MAIN, tr("录制"), err);
++                    return;
++                }
++                m_recordDir = dev.value(QLatin1String("output_dir")).toString();
++                if (!m_recordDir.isEmpty())
++                    open(m_recordDir);
++            },
++            30000);
++}
++
++void AiService::showRecordDialog(bool screen)
++{
++    if (m_recordBar && m_recordBar->isAttached()) {
++        m_recordBar->raise();
++        QMessageBox::information(&MAIN, tr("录制"), tr("已经有一个录制在进行，请先在“AICut 录制”小窗口里点“停止并保存”。"));
++        return;
++    }
++    MAIN.showStatusMessage(tr("正在读取录音设备…"));
++    request("GET", QStringLiteral("/record/devices"), QJsonObject(),
++            [this, screen](const QJsonObject &dev, const QString &err) {
++        if (!err.isEmpty()) {
++            QMessageBox::warning(&MAIN, tr("录制"), err);
++            return;
++        }
++        m_recordDir = dev.value(QLatin1String("output_dir")).toString();
++        QDialog dialog(&MAIN);
++        dialog.setWindowTitle(tr("录音 / 录屏"));
++        fitToScreen(dialog, 640, 100);
++        auto *form = new QFormLayout(&dialog);
++        form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
++
++        auto *mode = new QComboBox;
++        mode->addItem(tr("录音（只录声音，保存成 m4a）"), QStringLiteral("audio"));
++        mode->addItem(tr("录屏（录屏幕和声音，保存成 mp4）"), QStringLiteral("screen"));
++        mode->setCurrentIndex(screen ? 1 : 0);
++        form->addRow(tr("类型"), mode);
++
++        auto *mic = new QComboBox;
++        QString defaultMic;
++        const QJsonArray mics = dev.value(QLatin1String("mics")).toArray();
++        for (const auto &m : mics)
++            if (m.toObject().value(QLatin1String("default")).toBool())
++                defaultMic = m.toObject().value(QLatin1String("name")).toString();
++        mic->addItem(defaultMic.isEmpty() ? tr("默认麦克风") : tr("默认麦克风（%1）").arg(defaultMic),
++                     QStringLiteral("default"));
++        for (const auto &m : mics) {
++            const QString name = m.toObject().value(QLatin1String("name")).toString();
++            if (name != defaultMic)
++                mic->addItem(name, name);
++        }
++        mic->addItem(tr("不录麦克风"), QString());
++        mic->setToolTip(tr("你自己说话的声音。转写时这一路会标成“我”。"));
++        form->addRow(tr("麦克风"), mic);
++
++        QString loopName;
++        const QJsonArray loops = dev.value(QLatin1String("loopbacks")).toArray();
++        for (const auto &l : loops)
++            if (l.toObject().value(QLatin1String("default")).toBool())
++                loopName = l.toObject().value(QLatin1String("name")).toString();
++        auto *system = new QCheckBox(tr("同时录电脑播放的声音（线上会议里对方的声音、视频的声音）"));
++        system->setChecked(!loops.isEmpty());
++        system->setEnabled(!loops.isEmpty());
++        system->setToolTip(loopName.isEmpty() ? tr("没有找到可录的输出设备")
++                                              : tr("当前输出设备：%1").arg(loopName));
++        form->addRow(QString(), system);
++
++        auto *monitor = new QComboBox;
++        for (const auto &m : dev.value(QLatin1String("monitors")).toArray())
++            monitor->addItem(m.toObject().value(QLatin1String("name")).toString(),
++                             m.toObject().value(QLatin1String("index")).toInt());
++        form->addRow(tr("录哪块屏幕"), monitor);
++        auto *fps = new QSpinBox;
++        fps->setRange(5, 60);
++        fps->setValue(dev.value(QLatin1String("fps")).toInt(15));
++        fps->setSuffix(tr(" 帧/秒"));
++        fps->setToolTip(tr("开会、演示、操作录屏 15 帧/秒就够清楚，文件也小；录游戏或动画可以调高。"));
++        form->addRow(tr("帧率"), fps);
++        auto *minimize = new QCheckBox(tr("开始后把 AICut 最小化（录完会自动回来）"));
++        minimize->setChecked(true);
++        form->addRow(QString(), minimize);
++
++        auto *title = new QLineEdit;
++        title->setPlaceholderText(tr("可选：例如“周会”，用作文件夹和文件名"));
++        form->addRow(tr("标题"), title);
++
++        auto *note = new QLabel(
++            tr("保存位置：%1\n\n"
++               "• 线上会议：选“同时录电脑播放的声音”，对方的声音就会被录下来；戴耳机开会，麦克风不会把对方的声音再录一遍。\n"
++               "• 录制在独立的后台进程里进行，AICut 关掉或重启也不会中断；录制时屏幕上会有一个“AICut 录制”小窗口"
++               "（它不会出现在录屏里）。\n"
++               "• 录制别人的声音和画面前，请先征得同意。")
++                .arg(QDir::toNativeSeparators(m_recordDir)));
++        note->setWordWrap(true);
++        form->addRow(note);
++
++        auto updateRows = [=, &dialog]() {
++            const bool isScreen = mode->currentData().toString() == QLatin1String("screen");
++            form->setRowVisible(monitor, isScreen);
++            form->setRowVisible(fps, isScreen);
++            form->setRowVisible(minimize, isScreen);
++            dialog.setWindowTitle(isScreen ? tr("录屏") : tr("录音"));
++        };
++        connect(mode, &QComboBox::currentIndexChanged, &dialog, updateRows);
++        updateRows();
++
++        auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
++        buttons->button(QDialogButtonBox::Ok)->setText(tr("开始录制"));
++        connect(buttons, &QDialogButtonBox::accepted, &dialog, [&]() {
++            if (mic->currentData().toString().isEmpty() && !system->isChecked())
++                QMessageBox::information(&dialog, dialog.windowTitle(), tr("麦克风和电脑声音至少要录一个。"));
++            else
++                dialog.accept();
++        });
++        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
++        form->addRow(buttons);
++        if (dialog.exec() != QDialog::Accepted)
++            return;
++
++        const bool isScreen = mode->currentData().toString() == QLatin1String("screen");
++        QJsonObject body{{"mode", mode->currentData().toString()},
++                         {"mic", mic->currentData().toString()},
++                         {"system", system->isChecked()},
++                         {"title", title->text().trimmed()}};
++        if (isScreen) {
++            body.insert(QStringLiteral("monitor"), monitor->currentData().toInt());
++            body.insert(QStringLiteral("fps"), fps->value());
++        }
++        const bool minimizeNow = isScreen && minimize->isChecked();
++        MAIN.showStatusMessage(tr("正在开始录制…"));
++        request("POST", QStringLiteral("/record/start"), body,
++                [this, minimizeNow](const QJsonObject &, const QString &startError) {
++                    if (!startError.isEmpty()) {
++                        QMessageBox::warning(&MAIN, tr("录制"), startError);
++                        return;
++                    }
++                    recordBar()->attach();
++                    if (minimizeNow) {
++                        m_restoreAfterRecord = true;
++                        MAIN.showMinimized();
++                    }
++                },
++                45000);
++    },
++            30000);
++}
++
++void AiService::onRecordingFinished(const QJsonObject &st)
++{
++    if (m_restoreAfterRecord) {
++        m_restoreAfterRecord = false;
++        MAIN.setWindowState((MAIN.windowState() & ~Qt::WindowMinimized) | Qt::WindowActive);
++        MAIN.raise();
++        MAIN.activateWindow();
++    }
++    const QJsonObject out = st.value(QLatin1String("outputs")).toObject();
++    const QString folder = QDir::toNativeSeparators(
++        out.value(QLatin1String("folder")).toString(st.value(QLatin1String("folder")).toString()));
++    if (st.value(QLatin1String("state")).toString() == QLatin1String("error")) {
++        QMessageBox box(QMessageBox::Warning,
++                        tr("录制"),
++                        st.value(QLatin1String("error")).toString(tr("录制失败"))
++                            + (folder.isEmpty() ? QString() : tr("\n\n文件夹：%1").arg(folder)),
++                        QMessageBox::Close,
++                        &MAIN);
++        auto *open = folder.isEmpty() ? nullptr : box.addButton(tr("打开文件夹"), QMessageBox::ActionRole);
++        box.exec();
++        if (open && box.clickedButton() == open)
++            QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
++        return;
++    }
++    const QString media = QDir::toNativeSeparators(out.value(QLatin1String("media")).toString());
++    QSettings(QStringLiteral("Meltytech"), QStringLiteral("Shotcut"))
++        .setValue(QStringLiteral("aicut/lastRecording"), folder);
++    QString text = tr("录制完成，时长 %1\n\n文件：%2").arg(formatSeconds(out.value(QLatin1String("duration")).toDouble()).left(8), media);
++    for (const auto &w : st.value(QLatin1String("warnings")).toArray())
++        text += tr("\n\n注意：%1").arg(w.toString());
++    QMessageBox box(QMessageBox::Information, tr("录制完成"), text, QMessageBox::NoButton, &MAIN);
++    auto *transcribe = box.addButton(tr("转写并总结…"), QMessageBox::AcceptRole);
++    auto *openFolder = box.addButton(tr("打开文件夹"), QMessageBox::ActionRole);
++    QPushButton *openHere = nullptr;
++    if (QFileInfo::exists(media))
++        openHere = box.addButton(tr("在 AICut 里打开"), QMessageBox::ActionRole);
++    box.addButton(tr("关闭"), QMessageBox::RejectRole);
++    box.setDefaultButton(transcribe);
++    box.setProperty("aicutRemoteOk", true); // the AI assistant / MCP may keep editing while this is open
++    box.exec();
++    if (box.clickedButton() == transcribe)
++        showTranscribeDialog(folder);
++    else if (box.clickedButton() == openFolder)
++        QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
++    else if (openHere && box.clickedButton() == openHere)
++        MAIN.open(media);
++}
++
++void AiService::showTranscribeDialog(const QString &initialSource)
++{
++    QDialog dialog(&MAIN);
++    dialog.setWindowTitle(tr("转写与总结"));
++    fitToScreen(dialog, 700, 100); // as small as the content allows
++    auto *form = new QFormLayout(&dialog);
++    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
++
++    QString start = initialSource;
++    if (start.isEmpty()) {
++        const QString last = QSettings(QStringLiteral("Meltytech"), QStringLiteral("Shotcut"))
++                                 .value(QStringLiteral("aicut/lastRecording")).toString();
++        if (QFileInfo::exists(last))
++            start = last;
++    }
++    auto *source = new QLineEdit(start);
++    source->setPlaceholderText(tr("录制文件夹，或任意录音 / 视频文件"));
++    auto *pickFile = new QPushButton(tr("文件…"));
++    auto *pickFolder = new QPushButton(tr("录制文件夹…"));
++    connect(pickFile, &QPushButton::clicked, source, [source]() {
++        const QString f = QFileDialog::getOpenFileName(source, tr("选择录音或视频"), source->text(),
++                                                       tr("音频 / 视频 (*.m4a *.mp3 *.wav *.aac *.flac *.ogg *.mp4 *.mov "
++                                                          "*.mkv *.webm *.m4v *.avi);;所有文件 (*)"));
++        if (!f.isEmpty())
++            source->setText(QDir::toNativeSeparators(f));
++    });
++    connect(pickFolder, &QPushButton::clicked, source, [this, source]() {
++        const QString start = source->text().isEmpty() ? m_recordDir : QFileInfo(source->text()).absolutePath();
++        const QString d = QFileDialog::getExistingDirectory(source, tr("选择录制文件夹"), start);
++        if (!d.isEmpty())
++            source->setText(QDir::toNativeSeparators(d));
++    });
++    auto *sourceRow = new QWidget;
++    auto *sourceH = new QHBoxLayout(sourceRow);
++    sourceH->setContentsMargins(0, 0, 0, 0);
++    sourceH->addWidget(source, 1);
++    sourceH->addWidget(pickFile);
++    sourceH->addWidget(pickFolder);
++    form->addRow(tr("录音 / 视频"), sourceRow);
++
++    auto *language = new QComboBox;
++    language->addItem(tr("中文为主，夹杂英文（开会常用）"), QStringLiteral("zh_en"));
++    language->addItem(tr("只有中文"), QStringLiteral("zh"));
++    language->addItem(tr("只有英文"), QStringLiteral("en"));
++    language->addItem(tr("自动识别"), QStringLiteral("auto"));
++    form->addRow(tr("语言"), language);
++
++    auto *summarize = new QCheckBox(tr("转写完成后用大模型写总结"));
++    summarize->setChecked(true);
++    form->addRow(QString(), summarize);
++    const QList<QPair<QString, QString>> kinds{{tr("会议纪要（议题、结论、待办）"), QStringLiteral("minutes")},
++                                              {tr("一页摘要"), QStringLiteral("summary")},
++                                              {tr("待办事项（谁、做什么、截止时间）"), QStringLiteral("todo")},
++                                              {tr("访谈整理"), QStringLiteral("interview")},
++                                              {tr("课程 / 分享笔记"), QStringLiteral("lecture")}};
++    auto *kindsWidget = new QWidget;
++    auto *kindsV = new QVBoxLayout(kindsWidget);
++    kindsV->setContentsMargins(0, 0, 0, 0);
++    QList<QCheckBox *> kindBoxes;
++    for (const auto &k : kinds) {
++        auto *box = new QCheckBox(k.first);
++        box->setProperty("key", k.second);
++        box->setChecked(k.second == QLatin1String("minutes"));
++        kindsV->addWidget(box);
++        kindBoxes << box;
++    }
++    form->addRow(tr("总结成"), kindsWidget);
++    connect(summarize, &QCheckBox::toggled, kindsWidget, &QWidget::setEnabled);
++
++    auto *context = new QPlainTextEdit;
++    context->setPlaceholderText(tr("可选：会议主题、参会人姓名、专业词（例如：张伟、李娜、Kubernetes）。"
++                                   "写上人名和术语，识别和总结会更准。"));
++    context->setMaximumHeight(context->fontMetrics().lineSpacing() * 5);
++    form->addRow(tr("背景信息"), context);
++
++    auto *note = new QLabel(tr("转写用本机显卡上的 Whisper，不会把录音传到网上；总结会把转写文字发给你在“AI 设置”里配置的大模型。"
++                               "录音里有“我”和“对方”两路声音时分开转写。结果保存在录制文件夹里"
++                               "（转写.txt / 转写.srt / 会议纪要.md…）。"));
++    note->setWordWrap(true);
++    form->addRow(note);
++
++    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
++    buttons->button(QDialogButtonBox::Ok)->setText(tr("开始"));
++    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&]() {
++        const QString s = source->text().trimmed().remove(QLatin1Char('"'));
++        if (s.isEmpty() || !QFileInfo::exists(s))
++            QMessageBox::information(&dialog, dialog.windowTitle(), tr("请选择录制文件夹或录音 / 视频文件。"));
++        else
++            dialog.accept();
++    });
++    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
++    form->addRow(buttons);
++    if (dialog.exec() != QDialog::Accepted)
++        return;
++
++    QJsonArray templates;
++    for (auto *box : kindBoxes)
++        if (box->isChecked())
++            templates.append(box->property("key").toString());
++    QJsonObject params{{"source", source->text().trimmed().remove(QLatin1Char('"'))},
++                       {"language", language->currentData().toString()},
++                       {"summarize", summarize->isChecked()},
++                       {"templates", templates},
++                       {"context", context->toPlainText().trimmed()}};
++    runTask(QStringLiteral("meeting_notes"), params, tr("转写与总结"));
++}
++
++void AiService::showTranscriptResult(const QJsonObject &result, const QString &title)
++{
++    QDialog dialog(&MAIN);
++    dialog.setWindowTitle(title);
++    fitToScreen(dialog, 940, 740);
++    dialog.setProperty("aicutRemoteOk", true);
++    auto *layout = new QVBoxLayout(&dialog);
++    auto *tabs = new QTabWidget;
++    layout->addWidget(tabs, 1);
++
++    const QString first = result.value(QLatin1String("open_path")).toString();
++    const QJsonObject files = result.value(QLatin1String("files")).toObject();
++    QList<QPair<QString, QString>> items; // name, path; the summary first
++    for (auto it = files.begin(); it != files.end(); ++it) {
++        const QPair<QString, QString> item{it.key(), it.value().toString()};
++        if (item.second == first)
++            items.prepend(item);
++        else
++            items.append(item);
++    }
++    for (const auto &item : items) {
++        QFile f(item.second);
++        if (!f.open(QIODevice::ReadOnly))
++            continue;
++        const QString text = QString::fromUtf8(f.readAll());
++        auto *view = new QTextBrowser;
++        view->setOpenExternalLinks(true);
++        if (item.second.endsWith(QLatin1String(".md")))
++            view->setMarkdown(text);
++        else
++            view->setPlainText(text);
++        view->setProperty("raw", text);
++        tabs->addTab(view, item.first);
++    }
++    const QJsonArray notes = result.value(QLatin1String("notes")).toArray();
++    if (!notes.isEmpty()) {
++        QStringList lines;
++        for (const auto &n : notes)
++            lines << n.toString();
++        auto *warn = new QLabel(lines.join(QLatin1Char('\n')));
++        warn->setWordWrap(true);
++        warn->setStyleSheet(QStringLiteral("color: #d9822b;"));
++        layout->addWidget(warn);
++    }
++    const QString folder = QDir::toNativeSeparators(result.value(QLatin1String("folder")).toString());
++    auto *path = new QLabel(tr("保存在：%1").arg(folder));
++    path->setTextInteractionFlags(Qt::TextSelectableByMouse);
++    path->setWordWrap(true);
++    layout->addWidget(path);
++
++    auto *buttons = new QDialogButtonBox;
++    auto *copy = buttons->addButton(tr("复制当前页"), QDialogButtonBox::ActionRole);
++    auto *open = buttons->addButton(tr("打开文件夹"), QDialogButtonBox::ActionRole);
++    buttons->addButton(tr("关闭"), QDialogButtonBox::AcceptRole);
++    connect(copy, &QPushButton::clicked, &dialog, [tabs]() {
++        if (auto *view = tabs->currentWidget())
++            QGuiApplication::clipboard()->setText(view->property("raw").toString());
++        MAIN.showStatusMessage(tr("已复制"));
++    });
++    connect(open, &QPushButton::clicked, &dialog, [folder]() {
++        QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
++    });
++    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
++    layout->addWidget(buttons);
++    dialog.exec();
++}
++
+ // ---------------------------------------------------------------------------
+ // Task runner with a non-modal progress dialog
+ // ---------------------------------------------------------------------------
+@@ -2733,6 +3165,8 @@ void AiService::finishTask(const QJsonObject &task)
+             box.exec();
+             if (box.clickedButton() == publish)
+                 showPublishDialog(exported);
++        } else if (title == tr("转写与总结") && result.contains(QLatin1String("files"))) {
++            showTranscriptResult(result, title);
+         } else {
+             QMessageBox::information(&MAIN, title, summary);
+         }
+diff --git a/src/remote/aiservice.h b/src/remote/aiservice.h
+index dc8a5f4..eec0dfa 100644
+--- a/src/remote/aiservice.h
++++ b/src/remote/aiservice.h
+@@ -34,6 +34,7 @@ class QNetworkAccessManager;
+ class QProcess;
+ class QProgressDialog;
+ class QTimer;
++class RecordBar;
+ 
+ /// Starts the AICut Python sidecar (AI service) and adds the "AI" menu.
+ ///
+@@ -84,6 +85,14 @@ private:
+     void showShortVideoDialog();
+     void showPublishDialog(const QString &initialFile = QString());
+     void showYoutubeDubDialog();
++    // 录音 / 录屏 / 转写与总结
++    void showRecordDialog(bool screen);
++    void showTranscribeDialog(const QString &source = QString());
++    void openRecordFolder();
++    void showTranscriptResult(const QJsonObject &result, const QString &title);
++    RecordBar *recordBar();
++    void watchRecording();
++    void onRecordingFinished(const QJsonObject &status);
+     /// Runs a sidecar task without the progress dialog; \a done gets the task's final state.
+     void runQuietTask(const QString &name, const QJsonObject &params,
+                       std::function<void(const QJsonObject &task)> done);
+@@ -108,6 +117,12 @@ private:
+     int m_launchAttempts = 0;
+     QString m_lastError;
+ 
++    RecordBar *m_recordBar = nullptr;
++    QTimer *m_recordWatch = nullptr;
++    bool m_recordWatching = false;
++    bool m_restoreAfterRecord = false;
++    QString m_recordDir;
++
+     QString m_taskId;
+     QString m_taskTitle;
+     QPointer<QProgressDialog> m_progress;
+diff --git a/src/remote/recordbar.cpp b/src/remote/recordbar.cpp
+new file mode 100644
+index 0000000..a2aa94e
+--- /dev/null
++++ b/src/remote/recordbar.cpp
+@@ -0,0 +1,251 @@
++/*
++ * Copyright (c) 2026 AICut contributors
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++#include "recordbar.h"
++
++#include "aiservice.h"
++
++#include <QCloseEvent>
++#include <QGridLayout>
++#include <QGuiApplication>
++#include <QHBoxLayout>
++#include <QJsonArray>
++#include <QLabel>
++#include <QPointer>
++#include <QProgressBar>
++#include <QPushButton>
++#include <QScreen>
++#include <QTimer>
++#include <QVBoxLayout>
++
++#ifdef Q_OS_WIN
++#include <windows.h>
++#endif
++
++namespace {
++
++QString clock(double sec)
++{
++    const int t = qMax(0, int(sec));
++    return QStringLiteral("%1:%2:%3")
++        .arg(t / 3600, 2, 10, QLatin1Char('0'))
++        .arg((t / 60) % 60, 2, 10, QLatin1Char('0'))
++        .arg(t % 60, 2, 10, QLatin1Char('0'));
++}
++
++QProgressBar *levelBar()
++{
++    auto *bar = new QProgressBar;
++    bar->setRange(0, 60); // -60 dB .. 0 dB
++    bar->setTextVisible(false);
++    bar->setFixedHeight(10);
++    return bar;
++}
++
++} // namespace
++
++RecordBar::RecordBar(AiService *service)
++    : QWidget(nullptr,
++              Qt::Tool | Qt::WindowStaysOnTopHint | Qt::CustomizeWindowHint | Qt::WindowTitleHint)
++    , m_service(service)
++    , m_timer(new QTimer(this))
++{
++    setWindowTitle(tr("AICut 录制"));
++    setAttribute(Qt::WA_ShowWithoutActivating);
++    const int em = fontMetrics().horizontalAdvance(QLatin1Char('M'));
++    setMinimumWidth(em * 24);
++
++    auto *layout = new QVBoxLayout(this);
++    m_title = new QLabel;
++    QFont f = m_title->font();
++    f.setBold(true);
++    f.setPointSizeF(f.pointSizeF() * 1.15);
++    m_title->setFont(f);
++    layout->addWidget(m_title);
++
++    auto *levels = new QGridLayout;
++    m_micName = new QLabel(tr("我"));
++    m_micLevel = levelBar();
++    m_systemName = new QLabel(tr("对方"));
++    m_systemLevel = levelBar();
++    levels->addWidget(m_micName, 0, 0);
++    levels->addWidget(m_micLevel, 0, 1);
++    levels->addWidget(m_systemName, 1, 0);
++    levels->addWidget(m_systemLevel, 1, 1);
++    levels->setColumnStretch(1, 1);
++    layout->addLayout(levels);
++
++    m_warning = new QLabel;
++    m_warning->setWordWrap(true);
++    m_warning->setStyleSheet(QStringLiteral("color: #d9822b;"));
++    m_warning->hide();
++    layout->addWidget(m_warning);
++
++    auto *buttons = new QHBoxLayout;
++    m_pause = new QPushButton(tr("暂停"));
++    m_stop = new QPushButton(tr("停止并保存"));
++    buttons->addWidget(m_pause);
++    buttons->addWidget(m_stop);
++    layout->addLayout(buttons);
++
++    connect(m_pause, &QPushButton::clicked, this, [this]() {
++        send(m_state == QLatin1String("paused") ? QStringLiteral("resume") : QStringLiteral("pause"));
++    });
++    connect(m_stop, &QPushButton::clicked, this, [this]() {
++        m_pause->setEnabled(false);
++        m_stop->setEnabled(false);
++        m_title->setText(tr("正在停止…"));
++        send(QStringLiteral("stop"));
++    });
++
++    m_timer->setInterval(500);
++    connect(m_timer, &QTimer::timeout, this, &RecordBar::poll);
++}
++
++bool RecordBar::isAttached() const
++{
++    return m_timer->isActive();
++}
++
++void RecordBar::attach()
++{
++    m_failures = 0;
++    m_state.clear();
++    m_title->setText(tr("正在启动…"));
++    m_pause->setEnabled(false);
++    m_stop->setEnabled(false);
++    show();
++    m_timer->start();
++    poll();
++}
++
++void RecordBar::detach()
++{
++    m_timer->stop();
++    hide();
++}
++
++void RecordBar::showEvent(QShowEvent *event)
++{
++    QWidget::showEvent(event);
++    if (!m_placed) {
++        m_placed = true;
++        const QScreen *screen = QGuiApplication::primaryScreen();
++        if (screen) {
++            const QRect area = screen->availableGeometry();
++            adjustSize();
++            move(area.right() - width() - 24, area.top() + 60);
++        }
++    }
++#ifdef Q_OS_WIN
++    // WDA_EXCLUDEFROMCAPTURE (Windows 10 2004+): the bar is not part of the recorded screen.
++    SetWindowDisplayAffinity(reinterpret_cast<HWND>(winId()), 0x11);
++#endif
++}
++
++void RecordBar::closeEvent(QCloseEvent *event)
++{
++    event->ignore(); // only "停止并保存" ends a recording
++}
++
++void RecordBar::poll()
++{
++    if (m_busy)
++        return;
++    m_busy = true;
++    QPointer<RecordBar> self(this);
++    m_service->request("GET", QStringLiteral("/record/status"), QJsonObject(),
++                       [self](const QJsonObject &st, const QString &err) {
++                           if (!self)
++                               return;
++                           self->m_busy = false;
++                           if (!err.isEmpty()) {
++                               if (++self->m_failures >= 6)
++                                   self->m_title->setText(RecordBar::tr("与 AI 服务失联（录制仍在后台继续）"));
++                               return;
++                           }
++                           self->m_failures = 0;
++                           self->apply(st);
++                       },
++                       4000);
++}
++
++void RecordBar::apply(const QJsonObject &st)
++{
++    const QString state = st.value(QLatin1String("state")).toString();
++    if (state == QLatin1String("idle")) {
++        detach(); // nothing is recording any more
++        return;
++    }
++    if (state == QLatin1String("done") || state == QLatin1String("error")) {
++        detach();
++        emit finished(st);
++        return;
++    }
++    m_state = state;
++    const bool screen = st.value(QLatin1String("mode")).toString() == QLatin1String("screen");
++    const QString what = screen ? tr("录屏") : tr("录音");
++    const QString time = clock(st.value(QLatin1String("elapsed")).toDouble());
++    if (state == QLatin1String("recording")) {
++        m_title->setText(QStringLiteral("<span style='color:#e5484d'>●</span> %1中  %2").arg(what, time));
++    } else if (state == QLatin1String("paused")) {
++        m_title->setText(QStringLiteral("<span style='color:#d9822b'>❚❚</span> %1已暂停  %2").arg(what, time));
++    } else if (state == QLatin1String("finalizing")) {
++        const QString step = st.value(QLatin1String("step")).toString();
++        m_title->setText(tr("正在保存：%1…").arg(step.isEmpty() ? tr("合成文件") : step));
++    } else {
++        m_title->setText(tr("正在启动…"));
++    }
++    const bool live = state == QLatin1String("recording") || state == QLatin1String("paused");
++    m_pause->setEnabled(live);
++    m_stop->setEnabled(live);
++    m_pause->setText(state == QLatin1String("paused") ? tr("继续") : tr("暂停"));
++
++    const QJsonObject sources = st.value(QLatin1String("sources")).toObject();
++    const QJsonObject levels = st.value(QLatin1String("levels")).toObject();
++    const bool hasMic = sources.contains(QLatin1String("mic"));
++    const bool hasSystem = sources.contains(QLatin1String("system"));
++    m_micName->setVisible(hasMic);
++    m_micLevel->setVisible(hasMic);
++    m_systemName->setVisible(hasSystem);
++    m_systemLevel->setVisible(hasSystem);
++    const bool running = state == QLatin1String("recording");
++    m_micLevel->setValue(running ? qBound(0, int(levels.value(QLatin1String("mic")).toDouble(-90) + 60), 60) : 0);
++    m_systemLevel->setValue(running ? qBound(0, int(levels.value(QLatin1String("system")).toDouble(-90) + 60), 60) : 0);
++
++    QStringList warnings;
++    for (const auto &w : st.value(QLatin1String("warnings")).toArray())
++        warnings << w.toString();
++    m_warning->setVisible(!warnings.isEmpty());
++    m_warning->setText(warnings.join(QLatin1Char('\n')));
++}
++
++void RecordBar::send(const QString &command)
++{
++    QPointer<RecordBar> self(this);
++    m_service->request("POST", QStringLiteral("/record/%1").arg(command), QJsonObject(),
++                       [self](const QJsonObject &, const QString &err) {
++                           if (!self)
++                               return;
++                           if (!err.isEmpty()) {
++                               self->m_warning->setText(err);
++                               self->m_warning->show();
++                           }
++                           self->poll();
++                       },
++                       10000);
++}
+diff --git a/src/remote/recordbar.h b/src/remote/recordbar.h
+new file mode 100644
+index 0000000..84f662a
+--- /dev/null
++++ b/src/remote/recordbar.h
+@@ -0,0 +1,76 @@
++/*
++ * Copyright (c) 2026 AICut contributors
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++#ifndef RECORDBAR_H
++#define RECORDBAR_H
++
++#include <QJsonObject>
++#include <QWidget>
++
++class AiService;
++class QLabel;
++class QProgressBar;
++class QPushButton;
++class QTimer;
++
++/// The small always-on-top control of a running 录音 / 录屏 (timer, input levels, pause, stop).
++///
++/// The recording itself runs in its own process (sidecar record_worker); this widget only polls
++/// /record/status and sends pause / resume / stop. It is excluded from screen capture, so it never
++/// shows up in the recorded video.
++class RecordBar : public QWidget
++{
++    Q_OBJECT
++
++public:
++    explicit RecordBar(AiService *service);
++
++    /// Shows the bar and polls the recording status until it ends.
++    void attach();
++    bool isAttached() const;
++
++signals:
++    /// The recording ended: state "done" (outputs filled in) or "error".
++    void finished(const QJsonObject &status);
++
++protected:
++    void showEvent(QShowEvent *event) override;
++    void closeEvent(QCloseEvent *event) override;
++
++private:
++    void poll();
++    void apply(const QJsonObject &status);
++    void send(const QString &command);
++    void detach();
++
++    AiService *m_service;
++    QTimer *m_timer;
++    QLabel *m_title;
++    QLabel *m_micName;
++    QProgressBar *m_micLevel;
++    QLabel *m_systemName;
++    QProgressBar *m_systemLevel;
++    QLabel *m_warning;
++    QPushButton *m_pause;
++    QPushButton *m_stop;
++    QString m_state;
++    bool m_busy = false;
++    bool m_placed = false;
++    int m_failures = 0;
++};
++
++#endif // RECORDBAR_H
 -- 
 2.34.0.windows.1
 

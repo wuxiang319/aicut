@@ -134,10 +134,28 @@ async def new_project(discard_unsaved: bool = False) -> str:
     return _text(await _call("project.new", {"force": discard_unsaved}))
 
 
+def check_file(path: str | None, what: str, suffixes: tuple[str, ...]) -> None:
+    """Fail early, and tell the model which files really exist nearby (it tends to guess paths)."""
+    if not path or not path.strip():
+        return
+    p = Path(path.strip().strip('"'))
+    if p.exists():
+        return
+    folder = p.parent
+    while not folder.exists() and folder != folder.parent:
+        folder = folder.parent
+    found = sorted({x.relative_to(folder).as_posix() for pat in ("*", "*/*") for x in folder.glob(pat)
+                    if x.is_file() and x.suffix.lower() in suffixes})[:15]
+    where = f"离它最近的存在的文件夹是 {folder}，" + (f"里面有 {what} 文件：{'、'.join(found)}" if found
+                                                     else f"里面没有 {what} 文件")
+    raise ValueError(f"找不到文件 {path}。{where}。路径只能用实际存在的，不要猜。")
+
+
 @mcp.tool()
 async def open_project(path: str, discard_unsaved: bool = False) -> str:
     """Open a Shotcut project (.mlt) file.
     Fails if there are unsaved changes unless discard_unsaved=True (ask the user first)."""
+    check_file(path, ".mlt", (".mlt",))
     return _text(await _call("project.open", {"path": path, "force": discard_unsaved}))
 
 
@@ -487,6 +505,7 @@ async def import_subtitles(srt_path: str | None = None, srt_text: str | None = N
                            show_on_video: bool = True) -> str:
     """Import an SRT (file or text) as a new subtitle track, optionally burned onto the video
     with the configured subtitle style. Use this for subtitles you wrote or translated yourself."""
+    check_file(srt_path, "字幕", (".srt", ".vtt"))
     res = await _call("subtitles.import", {"path": srt_path, "srt": srt_text, "name": track_name,
                                            "offset_sec": offset_sec})
     if show_on_video:
@@ -701,6 +720,106 @@ async def make_short_video(videos: list[str] | None = None, stock_query: str = "
               "title": title, "title_mode": "none" if no_title else ("text" if title else "auto"),
               "force": discard_unsaved}
     return await _run_task("short_video", params, wait_sec)
+
+
+# --- 录音 / 录屏 / 转写 / 会议纪要 ----------------------------------------------------------
+
+@mcp.tool()
+async def list_record_devices() -> str:
+    """Microphones, the system-sound (loopback) device and monitors available for recording."""
+    import asyncio
+
+    from . import recorder
+
+    data = await asyncio.to_thread(recorder.list_audio_devices)
+    data["monitors"] = await asyncio.to_thread(recorder.list_monitors)
+    return _text(data)
+
+
+@mcp.tool()
+async def start_recording(mode: Literal["audio", "screen"] = "audio", mic: str | None = "default",
+                          system_sound: bool = True, monitor: int = 0, title: str = "") -> str:
+    """Start 录音 (audio) or 录屏 (screen, with sound) on this PC. mic: 'default', a device name
+    from list_record_devices, or null for no microphone. system_sound: also record what the speakers
+    play (the other people in an online meeting). Recording is private: ALWAYS confirm with the
+    user first. The recording runs in its own process; stop it with stop_recording."""
+    import asyncio
+
+    from . import recorder
+
+    try:
+        st = await asyncio.to_thread(lambda: recorder.start(_config(), mode=mode, mic=mic, system=system_sound,
+                                                             monitor=monitor, title=title))
+    except recorder.RecorderError as e:
+        raise RuntimeError(str(e)) from e
+    return _text({k: st.get(k) for k in ("state", "mode", "folder", "sources", "warnings")})
+
+
+@mcp.tool()
+async def recording_status() -> str:
+    """State of the current recording: recording / paused / finalizing / done, elapsed seconds, input
+    levels (dB), warnings, and the output files when done (the last finished one otherwise)."""
+    import asyncio
+
+    from . import recorder
+
+    return _text(await asyncio.to_thread(recorder.status))
+
+
+@mcp.tool()
+async def pause_recording(resume: bool = False) -> str:
+    """Pause the recording (the paused part is cut out of the result); resume=True continues it."""
+    import asyncio
+
+    from . import recorder
+
+    try:
+        await asyncio.to_thread(recorder.command, "resume" if resume else "pause")
+    except recorder.RecorderError as e:
+        raise RuntimeError(str(e)) from e
+    return "ok"
+
+
+@mcp.tool()
+async def stop_recording(wait_sec: float = 120) -> str:
+    """Stop the recording and wait (up to wait_sec) until the files are built. Returns the output files
+    (mp4 / m4a, per-source WAVs for transcription). Then use transcribe_recording."""
+    import asyncio
+    import time as _t
+
+    from . import recorder
+
+    try:
+        await asyncio.to_thread(recorder.command, "stop")
+    except recorder.RecorderError as e:
+        raise RuntimeError(str(e)) from e
+    deadline = _t.monotonic() + wait_sec
+    st: dict[str, Any] = {}
+    while _t.monotonic() < deadline:
+        st = await asyncio.to_thread(recorder.status)
+        if st["state"] in ("done", "error", "idle"):
+            break
+        await asyncio.sleep(1)
+    if st.get("state") == "idle":
+        st = st.get("last") or st
+    return _text({k: st.get(k) for k in ("state", "outputs", "warnings", "error")})
+
+
+@mcp.tool()
+async def transcribe_recording(source: str, language: Literal["zh_en", "zh", "en", "auto"] = "zh_en",
+                               summarize: bool = True,
+                               templates: list[Literal["minutes", "summary", "todo", "interview", "lecture"]] | None = None,
+                               context: str = "", wait_sec: float = 50) -> str:
+    """转写 (local GPU Whisper) a recording folder, a recorded file or ANY audio / video file, and
+    optionally write 总结 / 会议纪要 with the LLM. source: path of the recording folder or media file.
+    language: zh_en = Chinese with some English (default), zh, en, auto. templates: minutes (会议纪要,
+    default), summary (摘要), todo (待办), interview (访谈整理), lecture (课程笔记). context: topic,
+    participants, project names and terms (improves names / terms). A recording of the user's
+    microphone is labelled 我, the speakers' sound 对方. Files are written next to the recording.
+    Long: poll task_status."""
+    params = {"source": source, "language": language, "summarize": summarize, "templates": templates,
+              "context": context}
+    return await _run_task("meeting_notes", params, wait_sec)
 
 
 # --- YouTube 中文配音 ---------------------------------------------------------------------

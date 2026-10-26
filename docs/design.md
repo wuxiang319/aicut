@@ -85,6 +85,21 @@
 
 模型配置是一个 `config.toml`：每种能力单独配 `base_url / api_key / model`，可以分别指向不同服务商。
 
+## 4.1 录音 / 录屏（recorder）
+
+- 录制不在 Qt 界面、也不在 sidecar 里，而是 `python -m aicut_agent.record_worker <会话文件夹>`，一个独立的分离进程。AICut 或 sidecar 退出 / 崩溃都不会丢录音。
+- 控制：`config.json`（开始参数）→ worker；`status.json`（状态、音量、警告、输出）← worker；`cmd-*.txt`（pause / resume / stop）→ worker。`%LOCALAPPDATA%\aicut\recordings\active.json` 指向当前会话。`status()` 以 `status.json` 的新鲜度和 worker 自报的 pid 判断是否还活着。
+- 音频：PyAudioWPatch，WASAPI 回环（电脑声音）+ 麦克风，各写一份原始 WAV；设备变化时开新的一段。回环静音时不出数据，写入时按墙钟补静音；每 5 秒修正 WAV 头。
+- 视频：ffmpeg gdigrab 录整块显示器到 MKV；先用一小段测试编码选 NVENC（preset fast）或 x264。
+- 收尾：按会话时间线把各段放到偏移位置（`adelay`），补齐到总长，用 `aselect` 剪掉暂停的段，混成 m4a / mp4，另出两路 16 kHz 单声道 WAV 供转写，写 `meta.json`，删 `raw/`。
+- 界面：`RecordBar` 每 0.5 秒轮询 `/record/status`，用 `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` 排除在录屏之外。`status.json` 是原子替换写入，Windows 上读者占着文件时 `os.replace` 会被拒绝，所以写入端有重试。
+
+## 4.2 转写与总结（meeting）
+
+- 麦克风 = “我”，电脑声音 = “对方”，两路分别用 faster-whisper（语言 zh，提示词里写明夹杂英文）；没有说话人分离。
+- 后处理：去掉 Whisper 复述的提示语（无声时常见）、`dedupe_echo` 去掉麦克风里和对方重复的句子、同一说话人相邻句合并。
+- 总结：5 个模板；转写超过一段（约 7000 字）时先逐段整理要点（map），再按模板汇总（reduce）。输出 `转写.txt/.srt/.json` 和 `<模板>.md`。
+
 ## 5. 编译方案（Windows）
 
 官方脚本 `scripts/build-shotcut-msys2.sh` 会从源码编译 MLT、FFmpeg 等全部依赖，占用空间和耗时都太大。改用 **MSYS2 UCRT64 现成的包**：

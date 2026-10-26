@@ -319,7 +319,15 @@ async def youtube_dub(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **params
     return await run(ctx, cfg, sc, **params)
 
 
+async def meeting_notes(ctx: TaskContext, cfg: Config, sc: ShotcutClient | None, *, summarize: bool = True,
+                        **params: Any) -> dict[str, Any]:
+    from .meeting import run
+
+    return await run(ctx, cfg, sc, summarize_it=summarize, **params)
+
+
 PIPELINES = {
+    "meeting_notes": meeting_notes,
     "youtube_dub": youtube_dub,
     "publish": publish_video,
     "publish_login": publish_login,
@@ -338,7 +346,7 @@ PIPELINES = {
 
 
 # Tasks that never touch the editor (no remote-control connection).
-NO_EDITOR = {"publish_login"}
+NO_EDITOR = {"publish_login", "meeting_notes"}
 
 
 def runner(cfg: Config, name: str, params: dict[str, Any]):

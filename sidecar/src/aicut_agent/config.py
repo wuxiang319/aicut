@@ -161,6 +161,18 @@ SCHEMA: tuple[Section, ...] = (
               placeholder="留空 = %LOCALAPPDATA%\\aicut\\stock",
               help="下载的素材放在这里（按 视频 / 图片 / 配乐 / 音效 分文件夹，每个文件旁边有来源和授权说明）"),
     )),
+    Section("recorder", "录音录屏", help="AI > 录制：录音、录屏（含麦克风和电脑播放的声音），再用本地 GPU 转写、AI 总结。", fields=(
+        Field("output_dir", "保存位置", "", type="path", placeholder="留空 = 视频\\AICut录制",
+              help="每次录制一个子文件夹：成片、转写、纪要都在里面"),
+        Field("fps", "录屏帧率", 15, type="number", help="会议 / 操作演示 15 帧够用，文件小；动画演示可以调到 30"),
+        Field("max_width", "录屏最大宽度", 1920, type="number",
+              help="屏幕比这个宽就缩小（2K / 4K 屏建议 1920）；0 = 不缩小"),
+        Field("audio_format", "录音格式", "m4a", type="choice",
+              choices=(("m4a", "m4a（AAC，小）"), ("mp3", "mp3"), ("wav", "wav（无损，大）"))),
+        Field("meeting_prompt", "转写提示词",
+              "以下是普通话的会议录音，中间夹杂少量英文单词和术语，英文保持原文，使用简体中文。", type="string",
+              help="给 Whisper 的提示：写上常出现的人名、项目名、英文术语能提高识别率"),
+    )),
     Section("tools", "工具", fields=(
         Field("ffmpeg", "ffmpeg 路径", "", type="path", placeholder="留空 = 自动查找"),
         Field("work_dir", "临时文件目录", "", type="path",

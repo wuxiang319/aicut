@@ -44,7 +44,8 @@ HIDDEN = {"call_method"}
 LONG = {"auto_subtitle": 900, "voiceover": 600, "export_video": 1800, "task_status": 900,
         "make_photo_video": 1800, "make_photo_effect": 600, "check_video": 1800,
         "revoice_commentary": 600, "rough_cut": 1800, "make_short_video": 1800,
-        "publish_video": 3600, "publish_login": 360, "youtube_dub": 7200}
+        "publish_video": 3600, "publish_login": 360, "youtube_dub": 7200, "transcribe_recording": 7200,
+        "stop_recording": 180}
 
 SYSTEM_PROMPT = """你是 AICut 视频剪辑器（基于 Shotcut）里的剪辑助手，用中文和用户交流，通过工具直接修改用户正在编辑的工程。
 
@@ -91,6 +92,10 @@ SYSTEM_PROMPT = """你是 AICut 视频剪辑器（基于 Shotcut）里的剪辑�
 - 用户给了 YouTube 链接、要做“同款中文解说 / 中文配音 / 中文字幕版”：youtube_dub(url=...)，成片保存在
   视频\\AICut中文配音\\<标题>\\；要在 AICut 里接着改就 open_project=true（会替换当前工程，有未保存修改先问）。
   耗时较长（下载、识别、改写、配音、压制），告诉用户进度会显示在任务里。
+- 录音 / 录屏 / 会议纪要：start_recording(mode=audio|screen；system_sound=true 会一起录对方的声音)，
+  recording_status 看状态，pause_recording，stop_recording（等成片生成），然后 transcribe_recording(source=录制文件夹或文件)
+  用本地 GPU 转写，再写会议纪要 / 摘要 / 待办（templates）。开始录制前必须让用户确认。转写任何已有的音频、视频文件也用
+  transcribe_recording。会议主题、参会人、专业术语放进 context，能提高人名和术语的准确度。
 - 一键发布到抖音 / 微信视频号：publish_video（platforms 默认两个都发）。发布是公开的，调用前先跟用户确认平台、
   文件、标题和话题；用户没给标题时可以先留空让它自动写，或者你根据字幕写好给用户看。还没导出时 export_first=true。
   没登录时会弹出浏览器窗口让用户扫码，告诉用户去扫；publish_status 查登录状态，publish_login 换账号。
@@ -149,6 +154,11 @@ def needs_confirmation(name: str, args: dict[str, Any]) -> str | None:
         return f"剪掉 {len(args.get('ranges') or [])} 段时间（所有轨一起，可撤销）"
     if name == "batch" and any(c.get("method") == "timeline.remove" for c in args.get("calls", [])):
         return "批量操作中包含删除片段"
+    if name == "start_recording":
+        what = "录屏" if args.get("mode") == "screen" else "录音"
+        parts = ["麦克风" if args.get("mic", "default") else "", "电脑播放的声音（线上会议里对方的声音）"
+                 if args.get("system_sound", True) else ""]
+        return f"开始{what}：{' + '.join(p for p in parts if p)}。录制涉及隐私，确认参会人都知道并同意吗？"
     if name == "publish_video":
         names = {"douyin": "抖音", "channels": "微信视频号"}
         where = "、".join(names.get(p, p) for p in (args.get("platforms") or ["douyin", "channels"]))
@@ -231,6 +241,18 @@ def chats_dir() -> Path:
 
 # events worth showing again when a saved conversation is reopened
 _REPLAY = {"user", "assistant", "tool_result", "error"}
+
+
+def describe_error(e: BaseException) -> str:
+    """A message for the chat panel; many httpx errors (timeouts) have an empty str()."""
+    if isinstance(e, httpx.TimeoutException):
+        return ("大模型接口长时间没有回应（已自动重试 2 次）。多半是接口临时繁忙，稍等一会儿发一句“继续”，"
+                "它会接着刚才的步骤做。")
+    if isinstance(e, httpx.ConnectError):
+        return "连不上大模型接口，请检查网络 / VPN 和 AI 设置里的地址。"
+    if isinstance(e, (httpx.NetworkError, httpx.RemoteProtocolError)):
+        return f"和大模型接口的连接中断了（{type(e).__name__}），稍后发一句“继续”重试。"
+    return str(e) or type(e).__name__
 
 
 class ChatSession:
@@ -323,29 +345,51 @@ class ChatSession:
             fut.set_result(approve)
 
     # -- the agent loop ----------------------------------------------------
+    # First-byte limits for the attempts: a hung gateway is retried instead of waiting 2 minutes once.
+    LLM_ATTEMPTS = (60.0, 90.0, None)  # None = the configured timeout
+
     async def _llm(self, client: httpx.AsyncClient, tools: list[dict[str, Any]]) -> dict[str, Any]:
         payload = {"model": self.cfg.get("llm", "chat_model"),
                    "messages": [{"role": "system", "content": SYSTEM_PROMPT + await self._context()}]
                    + self.messages,
                    "tools": tools}
+        for attempt, limit in enumerate(self.LLM_ATTEMPTS, 1):
+            timeout = httpx.Timeout(limit, connect=15) if limit else httpx.USE_CLIENT_DEFAULT
+            self._streamed = False
+            try:
+                return await self._llm_once(client, payload, timeout)
+            except (httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError) as e:
+                # Nothing has been shown yet and the request has no side effects: ask again.
+                if self._streamed or attempt == len(self.LLM_ATTEMPTS):
+                    raise
+                log.warning("LLM request failed (%s), retry %d/%d", type(e).__name__, attempt,
+                            len(self.LLM_ATTEMPTS) - 1)
+                self.emit("status", text=f"大模型没有回应，重试 {attempt}/{len(self.LLM_ATTEMPTS) - 1}…")
+                await asyncio.sleep(1.5 * attempt)
+        raise RuntimeError("unreachable")
+
+    async def _llm_once(self, client: httpx.AsyncClient, payload: dict[str, Any], timeout: Any) -> dict[str, Any]:
         if self.cfg.get("llm", "stream") and not ChatSession._no_stream:
             try:
-                return await self._llm_stream(client, payload)
+                return await self._llm_stream(client, payload, timeout)
             except _NoStream as e:
                 log.info("streaming not supported by the LLM endpoint, falling back: %s", e)
                 ChatSession._no_stream = True
-        resp = await client.post("/chat/completions", json=payload)
+        resp = await client.post("/chat/completions", json=payload, timeout=timeout)
         if resp.status_code >= 400:
             raise RuntimeError(f"大模型接口 HTTP {resp.status_code}: {resp.text[:400]}")
         choice = resp.json()["choices"][0]
         return choice["message"]
 
+    _streamed = False  # text of the current attempt already shown (no retry then)
     _no_stream = False  # the endpoint rejected stream=true once; do not try again
 
-    async def _llm_stream(self, client: httpx.AsyncClient, payload: dict[str, Any]) -> dict[str, Any]:
+    async def _llm_stream(self, client: httpx.AsyncClient, payload: dict[str, Any],
+                          timeout: Any = httpx.USE_CLIENT_DEFAULT) -> dict[str, Any]:
         """SSE chat completion; text arrives as 'delta' events while the model writes."""
         acc = StreamAccumulator()
-        async with client.stream("POST", "/chat/completions", json={**payload, "stream": True}) as resp:
+        async with client.stream("POST", "/chat/completions", json={**payload, "stream": True},
+                                 timeout=timeout) as resp:
             if resp.status_code >= 400:
                 body = (await resp.aread()).decode("utf-8", "replace")
                 if resp.status_code in (400, 404, 422) and "stream" in body.lower():
@@ -358,6 +402,7 @@ class ChatSession:
             async for line in resp.aiter_lines():
                 text = acc.feed(line)
                 if text:
+                    self._streamed = True
                     self.emit("delta", text=text)
         return acc.message()
 
@@ -481,7 +526,7 @@ class ChatSession:
             self._repair_history()
         except Exception as e:
             log.exception("chat turn failed")
-            self.emit("error", text=str(e))
+            self.emit("error", text=describe_error(e))
             self.emit("done")
             self._repair_history()
         finally:

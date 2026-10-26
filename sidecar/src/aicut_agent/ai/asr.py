@@ -20,7 +20,8 @@ WORKER = Path(__file__).with_name("whisper_worker.py")
 
 async def transcribe_local(cfg: Config, audio: Path, language: str | None,
                            progress: Progress, word_timestamps: bool = False,
-                           model: str | None = None, vad_filter: bool | None = None) -> dict[str, Any]:
+                           model: str | None = None, vad_filter: bool | None = None,
+                           prompt: str | None = None) -> dict[str, Any]:
     """vad_filter: None = config value. Turn it off for audio that is known to be speech
     (e.g. stitched short clips): Silero VAD can drop such a file entirely."""
     python = cfg.get("asr", "local_python")
@@ -33,7 +34,8 @@ async def transcribe_local(cfg: Config, audio: Path, language: str | None,
         "device": cfg.get("asr", "local_device"),
         "compute_type": cfg.get("asr", "local_compute_type"),
         "language": language,
-        "initial_prompt": cfg.get("asr", "initial_prompt") if (language or "").startswith(("zh", "yue")) else "",
+        "initial_prompt": prompt if prompt is not None else (
+            cfg.get("asr", "initial_prompt") if (language or "").startswith(("zh", "yue")) else ""),
         "beam_size": 5,
         "vad_filter": bool(cfg.get("asr", "vad_filter")) if vad_filter is None else vad_filter,
     }
@@ -102,11 +104,11 @@ async def transcribe_api(cfg: Config, audio: Path, language: str | None,
 
 
 async def transcribe(cfg: Config, audio: Path, engine: str | None, language: str | None,
-                     progress: Progress) -> dict[str, Any]:
+                     progress: Progress, prompt: str | None = None) -> dict[str, Any]:
     engine = engine or cfg.get("asr", "engine")
     language = language or cfg.get("asr", "language")
     if engine == "local":
-        return await transcribe_local(cfg, audio, language, progress)
+        return await transcribe_local(cfg, audio, language, progress, prompt=prompt)
     if engine == "openai":
         return await transcribe_api(cfg, audio, language, progress)
     raise ValueError(f"unknown ASR engine '{engine}'")

@@ -16,6 +16,10 @@ rejects browser requests (Origin header) and exits when Shotcut exits.
     GET  /publish/status[?check=1]   一键发布 login state per platform (check=1 verifies in a hidden browser)
     POST /publish/logout {platform}; POST /publish/suggest {file?} -> {title, description, tags}
          (publishing and QR login are tasks: "publish", "publish_login")
+    GET  /record/devices         录音 / 录屏: microphones, loopback devices, monitors
+    POST /record/start {mode: audio|screen, mic, system, monitor, fps, title}; GET /record/status;
+         POST /record/pause|resume|stop   (the recording runs in its own process, see recorder.py)
+         (transcription + summary is the task "meeting_notes")
     POST /tasks                  {name, params} -> {id}
     GET  /tasks/{id}             {state, progress, message, result, error}
     POST /tasks/{id}/cancel
@@ -142,6 +146,43 @@ def create_app(token: str, cfg: Config, tasks: TaskManager) -> Starlette:
         except stock.StockError as e:
             return error(str(e), 400)
         return JSONResponse({"path": path, "credit": stock.credit(item)})
+
+    async def record_devices(_: Request):
+        from . import recorder
+
+        try:
+            cfg.reload()
+            data = await asyncio.to_thread(recorder.list_audio_devices)
+            data["monitors"] = await asyncio.to_thread(recorder.list_monitors)
+        except recorder.RecorderError as e:
+            return error(str(e), 409)
+        data["output_dir"] = str(recorder.recordings_root(cfg))
+        data["fps"] = int(cfg.get("recorder", "fps") or 15)
+        return JSONResponse(data)
+
+    async def record_start(request: Request):
+        from . import recorder
+
+        body = await request.json()
+        try:
+            cfg.reload()
+            st = await asyncio.to_thread(lambda: recorder.start(cfg, **{k: v for k, v in body.items() if v is not None}))
+        except (recorder.RecorderError, TypeError) as e:
+            return error(str(e), 409)
+        return JSONResponse(st)
+
+    async def record_status(_: Request):
+        from . import recorder
+
+        return JSONResponse(await asyncio.to_thread(recorder.status))
+
+    async def record_command(request: Request):
+        from . import recorder
+
+        try:
+            return JSONResponse(await asyncio.to_thread(recorder.command, request.path_params["cmd"]))
+        except recorder.RecorderError as e:
+            return error(str(e), 409)
 
     async def template_list(request: Request):
         from . import templates
@@ -316,6 +357,10 @@ def create_app(token: str, cfg: Config, tasks: TaskManager) -> Starlette:
         Route("/stock/preview", guarded(stock_preview), methods=["POST"]),
         Route("/templates", guarded(template_list)),
         Route("/templates/{action}", guarded(template_action), methods=["POST"]),
+        Route("/record/devices", guarded(record_devices)),
+        Route("/record/start", guarded(record_start), methods=["POST"]),
+        Route("/record/status", guarded(record_status)),
+        Route("/record/{cmd}", guarded(record_command), methods=["POST"]),
         Route("/publish/status", guarded(publish_status)),
         Route("/publish/logout", guarded(publish_logout), methods=["POST"]),
         Route("/publish/suggest", guarded(publish_suggest), methods=["POST"]),
