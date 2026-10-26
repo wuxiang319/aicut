@@ -7,6 +7,7 @@ dict with at least a human-readable ``summary`` (shown in Shotcut's message box)
 from __future__ import annotations
 
 import asyncio
+import logging
 import subprocess
 import time
 from pathlib import Path
@@ -16,9 +17,12 @@ from .ai import asr, tts
 from .ai.audio import concat_wavs, find_ffmpeg
 from .ai.llm import OpenAICompat
 from .client import ShotcutClient
+from . import logs
 from .config import Config, work_dir
 from .subtitles import ISO639_2, segments_to_cues, split_sentences, to_srt
 from .tasks import TaskContext
+
+log = logging.getLogger("aicut.pipelines")
 
 
 def _stamp() -> str:
@@ -357,10 +361,16 @@ def runner(cfg: Config, name: str, params: dict[str, Any]):
 
     async def run(ctx: TaskContext) -> dict[str, Any]:
         cfg.reload()
+        t0 = time.time()
+        log.info("task %s start %s", name, logs.brief(params))
         if name in NO_EDITOR:
             # started from an open (modal) AICut dialog, which holds remote calls until it closes
-            return await fn(ctx, cfg, None, **params)
-        async with ShotcutClient(timeout=600) as sc:
-            return await fn(ctx, cfg, sc, **params)
+            result = await fn(ctx, cfg, None, **params)
+        else:
+            async with ShotcutClient(timeout=600) as sc:
+                result = await fn(ctx, cfg, sc, **params)
+        log.info("task %s done in %.1fs: %s", name, time.time() - t0,
+                 str((result or {}).get("summary", ""))[:200].replace("\n", " | "))
+        return result
 
     return run

@@ -75,6 +75,14 @@ SCHEMA: tuple[Section, ...] = (
         Field("stream", "AI 助手流式输出", True, type="bool",
               help="回复边写边显示；接口不支持时会自动改回一次性返回"),
     )),
+    Section("chat", "AI 助手", help="AICut 里的“AI 助手”面板。", fields=(
+        Field("confirm", "执行前确认", "never", type="choice",
+              choices=(("never", "不确认，AI 直接做（删除、替换工程、录制、发布也一样；可 Ctrl+Z 撤销的都能撤销）"),
+                       ("risky", "删除、替换工程、录制、公开发布前先问我")),
+              help="选“不确认”时，要替换当前工程而有未保存修改，会先自动备份到 %LOCALAPPDATA%\\aicut\\backups"),
+        Field("max_steps", "单轮最多工具调用次数", 0, type="number",
+              help="0 = 不限制。AI 一轮里可以连续调用很多工具，想让它停就点“停止”"),
+    )),
     Section("asr", "语音识别", help="生成字幕用。本地 Whisper 使用你已有的 Python 环境和显卡。", fields=(
         Field("engine", "默认引擎", "local", type="choice",
               choices=(("local", "本地 Whisper（GPU）"), ("openai", "OpenAI 兼容 API"))),

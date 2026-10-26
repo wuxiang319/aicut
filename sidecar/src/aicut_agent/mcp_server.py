@@ -12,12 +12,14 @@ Run:  uv run --directory <aicut>/sidecar aicut-mcp
 from __future__ import annotations
 
 import json
+import time
+import logging
 from pathlib import Path
 from typing import Any, Literal
 
 from mcp.server.fastmcp import FastMCP, Image
 
-from . import pipelines
+from . import logs, pipelines
 from .client import ShotcutClient, ShotcutError
 from .config import Config
 from .tasks import TaskManager
@@ -39,6 +41,7 @@ mcp = FastMCP(
 )
 
 _client: ShotcutClient | None = None
+log = logging.getLogger("aicut.mcp")
 _tasks = TaskManager()
 _cfg: Config | None = None
 
@@ -61,13 +64,17 @@ async def _call(method: str, params: dict[str, Any] | None = None) -> Any:
     """Calls the editor, reconnecting once if Shotcut was restarted."""
     global _client
     params = {k: v for k, v in (params or {}).items() if v is not None}
+    t0 = time.monotonic()
     for attempt in range(2):
         try:
             if _client is None or not _client.connected:
                 _client = await ShotcutClient().connect()
-            return await _client.call(method, params)
+            result = await _client.call(method, params)
+            log.info("editor %s %s ok %.2fs", method, logs.brief(params, 80), time.monotonic() - t0)
+            return result
         except ShotcutError as e:
             if e.code != -1 or attempt == 1:
+                log.warning("editor %s %s failed (code %s): %s", method, logs.brief(params, 80), e.code, e)
                 raise
             _client = None
         except OSError as e:
@@ -1161,6 +1168,8 @@ async def ai_status() -> str:
 
 
 def main() -> None:
+    logs.setup("aicut-mcp")
+    log.info("MCP server starting")
     mcp.run()
 
 

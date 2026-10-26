@@ -46,7 +46,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from . import __version__
+from . import __version__, logs
 from .agent import ChatManager
 from .ai.voices import list_voices
 from .config import Config
@@ -398,7 +398,7 @@ async def _serve(port: int, token: str) -> None:
     tasks = TaskManager()
     app = create_app(token, cfg, tasks)
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning",
-                                           access_log=False))
+                                           access_log=False, log_config=None))
     watcher = None
     parent = int(os.environ.get("AICUT_PARENT_PID") or 0)
     if parent and sys.platform == "win32":
@@ -411,7 +411,9 @@ async def _serve(port: int, token: str) -> None:
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    log_file = logs.setup("aicut-service")
+    logging.getLogger("aicut.service").info("starting v%s (python %s, log file %s)", __version__,
+                                            sys.version.split()[0], log_file)
     port = int(os.environ.get("AICUT_SERVICE_PORT") or 47831)
     token = os.environ.get("AICUT_SERVICE_TOKEN") or ""
     if not token:

@@ -1,0 +1,45 @@
+---
+name: aicut-video-editing
+description: 通过 aicut MCP 工具控制正在运行的 AICut 视频剪辑器（基于 Shotcut）：剪辑时间线、加字幕/配音/特效/转场、用图片或在线素材做视频、一键解说、粗剪、质检、导出、录音录屏和会议纪要、YouTube 中文配音、发布到抖音/视频号。用户要求剪视频、加字幕、配音、做图片视频、录屏、写会议纪要、转写录音时使用。
+---
+# 用 aicut MCP 工具剪视频
+
+## 先决条件
+- AICut 必须已经在运行（双击 `C:\WuXiang\Dev\REA\aicut\start-aicut.cmd`）。MCP 工具连不上时回复里会写 “cannot connect to AICut”：请用户先启动 AICut，不要自己乱试。
+- AICut 里弹着模态对话框（保存提示、导出设置、结果框等）时，工具调用会一直等；让用户先关掉对话框。
+- 用户在 AICut 里的“AI 助手”面板和你操作的是同一个工程；不要同时改同一处。
+- 所有对时间线的修改用户都能 Ctrl+Z 撤销；多步修改尽量用 `batch` 合成一步。做错了用 `undo`。
+
+## 工作方式
+1. 编辑前先 `get_project_info` / `get_timeline` 了解现状。片段用 `clip_uuid` 指定，时间单位都是秒，轨道 0 在最上层。
+2. 素材路径只能来自用户消息、播放列表或时间线，**不要猜路径**。`open_project`、`import_subtitles` 路径不存在时错误信息会列出附近真实的文件，照那个改。
+3. 改完画面相关的内容（文字、位置、裁剪、特效）后用 `snapshot` 截一帧自己检查；动画类效果截开头和中间几帧对比。
+4. 耗时的工具（`auto_subtitle`、`voiceover`、`export_video`、`make_*`、`youtube_dub`、`transcribe_recording` 等）返回任务状态；还是 `running` 时用 `task_status` 轮询到 done，再汇报结果。
+5. 用户没指定的细节（时长、位置、样式）自己选合理的值，并在回复里说明。回复简洁：做了什么、结果如何、下一步建议。不要编造工具没有返回的信息。
+
+## 必须先问用户的操作
+- `new_project`、`open_project`（`discard_unsaved=true`）、`make_photo_video`、`make_short_video`、`youtube_dub`（open_project=true）等会**替换当前工程**：时间线有未保存修改时先问，同意后才传 `discard_unsaved=true`。
+- `start_recording`：录的是用户的麦克风、电脑声音和屏幕，**每次开始前都要用户明确同意**，并提醒录别人要先征得同意。
+- `publish_video`：公开发布到抖音 / 微信视频号，调用前确认平台、文件、标题和话题。
+- `remove_clip`（连带后面内容前移的 ripple）、`remove_ranges`、`delete_template` 等删除类操作，范围不明确时先问。
+- 在 MCP 客户端里不要把上面这些工具设成“自动批准”。
+
+## 工具怎么选（先用一步到位的，用户要逐步控制再手动）
+- **特效 / 滤镜 / 动画**：`list_effects` 看预设（looks 风格、motions 运动、accents 点缀）→ `add_effect`（`clip_uuid`/`clip_uuids` 或整条轨道 `track`）→ `get_effects` / `set_effect` / `remove_effect`；预设不够用 `list_filters` + `add_effect(filter_id=…, properties=…)`。加完截帧；不明显或过头就 `undo` 后调 intensity 重来。
+- **转场**：`add_transition` 传“后一个片段”的 clip_uuid，会和前一个片段重叠 `duration_sec` 秒，两段必须相邻且都比转场长；已有转场用 `set_transition` 改类型。
+- **图片做视频**：`make_photo_video` 一步完成（铺满、运动、转场、调色、卡点配乐、AI 标题，可选字幕或旁白）；逐步控制则 `add_media(duration_sec)` → `add_transition` → `add_effect` → `snapshot`。单张照片出成品用 `make_photo_effect`。卡点用 `analyze_music` + `add_beat_markers`。
+- **文案类短视频**（背景视频 + 逐句字幕 + 配音 + 配乐）：`make_short_video`，videos 用用户给的文件，没有就 `stock_query` 在线找；“浑厚男声”=`voice=deep_male`；去原声 `original_audio=mute`。做完介绍文案和配乐，问用户要不要改某句。
+- **字幕**：语音识别 `auto_subtitle`；自己写或翻译的 SRT 用 `import_subtitles`。**配音**：`voiceover`（音色先 `list_voices`）。
+- **口播粗剪**：`rough_cut`（去停顿 `mode=silence`、去重说 `mode=retakes`、按文稿 `mode=script`）。用户没说剪多狠时先 `dry_run=true` 标出来给他看。剪完提醒已有字幕不会跟着动。剪指定时间段用 `remove_ranges`（所有轨一起剪，后面前移）。
+- **电影 / 剧集解说**：`make_commentary`（开头风格 `hook_style`，结尾风格 `ending_style`=auto|landing|question|warm|reflect|light|echo，想怎么收尾写进 `ending_note`，例如“结尾基于电影内容升华，不要说感谢观看 / 求关注订阅”）；已经做好的解说工程里只改结尾，就用 `revoice_commentary` 改最后几句；改某句解说用 `revoice_commentary(changes=[{line 或 at_sec, text}])`，用户在字幕面板里改了几句则不传 changes 直接调用。
+- **模板**：`list_templates` / `apply_template`（片头片尾的 `{title}` 用 `title` 填）/ `save_template`（`from_clip_uuid` 复制片段上的特效）。
+- **在线素材**：`search_stock`（query 用英文关键词，kind=video/image/music/sfx，注意横竖屏）→ 按编号给用户看候选，`preview_stock` 试看试听 → `add_stock(item_id=…)` 下载并放上时间线；`list_stock_library` 查已下载的。不要编造素材 id；CC BY 授权的要提醒署名。
+- **质检与导出**：`check_video`（响度、破音、静音、黑屏，`fix_loudness=true` 自动调整体音量）→ `export_video`；单帧导图用 `export_frame`。
+- **YouTube 中文配音**：`youtube_dub(url=…)`，成片在 `视频\AICut中文配音\<标题>\`，很耗时（下载、识别、改写、配音、压制）。
+- **录音 / 录屏 / 会议纪要**：`list_record_devices` → `start_recording(mode=audio|screen, system_sound=true 会一起录对方的声音)`（先问用户）→ `recording_status` / `pause_recording` → `stop_recording`（等成片生成）→ `transcribe_recording(source=录制文件夹或任意音视频文件, summarize=true, templates=[minutes|summary|todo|interview|lecture], context=会议主题/参会人/术语)`，用本机 GPU 转写再写纪要（只要文字不要纪要就 `summarize=false`）。
+- **发布**：`publish_status` 看登录状态，`publish_video`（先确认），没登录会弹浏览器让用户扫码，`publish_login` 换账号。
+
+## 排错
+- “cannot connect to AICut”：AICut 没启动，或刚重启（等几秒再试）。
+- 工具一直没返回：多半是 AICut 里开着模态对话框。
+- 修改代码或设置后需要在 AICut 里点“AI > 重启 AI 服务”；MCP 工具本身（`aicut-mcp`）由 MCP 客户端启动，改了 `sidecar` 代码后要在客户端里重连 aicut。

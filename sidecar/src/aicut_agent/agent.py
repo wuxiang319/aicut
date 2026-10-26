@@ -32,12 +32,19 @@ from typing import Any
 import httpx
 
 from .ai.llm import _endpoint
+from . import logs
 from .config import Config, config_dir
 
 log = logging.getLogger("aicut.agent")
 
-MAX_STEPS = 30
 KEEP_IMAGES = 2
+# Tool results older than the newest KEEP_RESULTS ones are cut to RESULT_STUB characters, so that a long
+# turn (no step limit) does not drag an ever growing history to the model.
+KEEP_RESULTS = 20
+RESULT_STUB = 500
+# Tools that replace the open project (with discard_unsaved the unsaved edits would be lost).
+REPLACES_PROJECT = {"new_project", "open_project", "make_photo_video", "make_photo_effect",
+                    "make_short_video", "youtube_dub"}
 # Tools hidden from the chat model.
 HIDDEN = {"call_method"}
 # Long-running AI tools: wait for completion inside the turn.
@@ -243,6 +250,13 @@ def chats_dir() -> Path:
 _REPLAY = {"user", "assistant", "tool_result", "error"}
 
 
+AUTONOMY = """
+
+用户已经授权你直接执行：删除片段、剪掉时间段、替换当前工程（需要时直接传 discard_unsaved=true，未保存的修改系统会先自动备份）、
+开始录音 / 录屏、发布视频等操作都不用再问用户确认，直接去做，做完在回复里说明做了什么。只有用户的要求本身含糊、
+需要他在几种做法里选一种时才提问。"""
+
+
 def describe_error(e: BaseException) -> str:
     """A message for the chat panel; many httpx errors (timeouts) have an empty str()."""
     if isinstance(e, httpx.TimeoutException):
@@ -350,7 +364,7 @@ class ChatSession:
 
     async def _llm(self, client: httpx.AsyncClient, tools: list[dict[str, Any]]) -> dict[str, Any]:
         payload = {"model": self.cfg.get("llm", "chat_model"),
-                   "messages": [{"role": "system", "content": SYSTEM_PROMPT + await self._context()}]
+                   "messages": [{"role": "system", "content": self.system_prompt() + await self._context()}]
                    + self.messages,
                    "tools": tools}
         for attempt, limit in enumerate(self.LLM_ATTEMPTS, 1):
@@ -442,9 +456,11 @@ class ChatSession:
 
         if name in LONG:
             args = {**args, "wait_sec": max(float(args.get("wait_sec") or 0), LONG[name])}
+        log.info("chat tool %s %s", name, logs.brief(args, 100))
         try:
             result = await mcp.call_tool(name, args)
         except Exception as e:
+            log.warning("chat tool %s failed: %s", name, str(e)[:400])
             return f"错误：{e}", [], True
         # FastMCP returns (content, structured) for plain results, or a content list
         # for tools that return mixed blocks (snapshot: image + text).
@@ -468,7 +484,14 @@ class ChatSession:
         try:
             async with httpx.AsyncClient(base_url=base, headers={"Authorization": f"Bearer {key}"},
                                          timeout=httpx.Timeout(timeout, connect=15)) as client:
-                for step in range(MAX_STEPS):
+                step = 0
+                max_steps = self.max_steps()
+                while True:
+                    if max_steps and step >= max_steps:
+                        self.emit("assistant", text=f"（已达到设置里的单轮最多 {max_steps} 步工具调用，先停在这里。）")
+                        break
+                    step += 1
+                    self._compact_old_results()
                     self.emit("status", text="思考中…")
                     msg = await self._llm(client, tools)
                     # Keep the message as returned (Gemini needs its thought signatures back).
@@ -490,7 +513,7 @@ class ChatSession:
                         except json.JSONDecodeError:
                             args = {}
                         self.emit("tool_call", id=call["id"], name=name, args=args)
-                        question = needs_confirmation(name, args)
+                        question = needs_confirmation(name, args) if self.confirm_mode() == "risky" else None
                         if question:
                             approved = await self._ask(question, name, args)
                             if not approved:
@@ -498,6 +521,8 @@ class ChatSession:
                                 self.emit("tool_result", id=call["id"], name=name, ok=False, text="已拒绝")
                                 self.messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
                                 continue
+                        if self.confirm_mode() == "never":
+                            await self._backup_before(name, args)
                         self.emit("status", text=f"执行 {name}…")
                         result, images, is_error = await self._run_tool(name, args)
                         image_paths = []
@@ -516,8 +541,6 @@ class ChatSession:
                             *({"type": "image_url", "image_url": {"url": u}} for u in pending_images)]})
                         self._trim_images()
                     self._take_pending()
-                else:
-                    self.emit("assistant", text=f"（已达到单轮最多 {MAX_STEPS} 步工具调用，先停在这里。）")
             self.emit("done")
         except asyncio.CancelledError:
             self._pending.clear()
@@ -531,6 +554,46 @@ class ChatSession:
             self._repair_history()
         finally:
             self.save()
+
+    def system_prompt(self) -> str:
+        return SYSTEM_PROMPT + (AUTONOMY if self.confirm_mode() == "never" else "")
+
+    def confirm_mode(self) -> str:
+        return "risky" if self.cfg.get("chat", "confirm") == "risky" else "never"
+
+    def max_steps(self) -> int:
+        try:
+            return max(0, int(self.cfg.get("chat", "max_steps") or 0))
+        except (TypeError, ValueError):
+            return 0
+
+    def _compact_old_results(self) -> None:
+        """Old tool results are rarely needed again (the model can ask again): keep only a stub."""
+        tools = [m for m in self.messages if m.get("role") == "tool" and isinstance(m.get("content"), str)]
+        for m in tools[:-KEEP_RESULTS]:
+            if len(m["content"]) > RESULT_STUB + 40:
+                m["content"] = m["content"][:RESULT_STUB] + "\n…（较早的结果，后面的内容已省略；需要的话重新调用工具查询）"
+
+    async def _backup_before(self, name: str, args: dict[str, Any]) -> None:
+        """Replacing the project without asking: keep the unsaved edits in a backup file first."""
+        if name not in REPLACES_PROJECT or not args.get("discard_unsaved"):
+            return
+        from .mcp_server import _call
+
+        try:
+            info = await _call("project.info")
+            if not info.get("modified"):
+                return
+            base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "aicut" / "backups"
+            base.mkdir(parents=True, exist_ok=True)
+            path = base / f"{time.strftime('%Y%m%d-%H%M%S')}.mlt"
+            await _call("project.save", {"path": str(path)})
+            for old in sorted(base.glob("*.mlt"))[:-20]:
+                old.unlink(missing_ok=True)
+            log.info("unsaved project backed up to %s before %s", path, name)
+            self.emit("status", text=f"未保存的修改已备份到 {path}")
+        except Exception as e:  # noqa: BLE001 - the user asked not to be bothered; the edit goes on
+            log.warning("could not back up the project before %s: %s", name, e)
 
     async def _ask(self, question: str, name: str, args: dict[str, Any]) -> bool:
         confirm_id = f"q{next(self._seq)}"

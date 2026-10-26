@@ -57,6 +57,26 @@ list_stock_library）、粗剪（rough_cut、remove_ranges）、模板（list_te
 delete_template）、发布（publish_video、publish_status、publish_login）、YouTube 中文配音（youtube_dub）、录音录屏与会议纪要（list_record_devices、start_recording、recording_status、
 pause_recording、stop_recording、transcribe_recording）、撤销（undo、batch）。共 69 个。
 
+### 在其它 AI 智能体里用（Antigravity、Claude Desktop、Cursor、Gemini CLI……）
+
+`aicut-mcp` 是标准的 stdio MCP 服务，不依赖 Kiro；任何支持 MCP 的客户端都能用，条件只有一个：**AICut 要先启动**
+（它通过 `%LOCALAPPDATA%\Meltytech\Shotcut\aicut-remote.json` 找到正在运行的 AICut）。在客户端的 MCP 配置里加：
+
+```json
+"aicut": {
+  "command": "C:\\WuXiang\\Dev\\REA\\aicut\\sidecar\\.venv\\Scripts\\aicut-mcp.exe",
+  "args": [],
+  "env": { "PYTHONIOENCODING": "utf-8" }
+}
+```
+
+- Antigravity：`C:\Users\<用户>\.gemini\config\mcp_config.json` 的 `mcpServers` 里（已配好），在 IDE 里刷新 / 重连 MCP 服务即可
+- Kiro：`~\.kiro\settings\mcp.json`；Gemini CLI：`~\.gemini\settings.json` 的 `mcpServers`；Claude Desktop：`claude_desktop_config.json`
+- 工具只管“怎么调用”；“怎么剪得好、什么要先问用户”写在技能文件 `docs\agent-skill-aicut.md` 里（AI 助手面板内置了同样的规则）。
+  Antigravity 把它放进 `~\.gemini\config\skills\aicut-video-editing\SKILL.md`；其它客户端放进它们各自的技能 / 规则 / 项目指令文件
+- 不要把 `start_recording`、`publish_video`、`new_project` 这类会录音录屏、公开发布、替换工程的工具设成自动批准
+- 改了 `sidecar` 代码后，要在客户端里重连 aicut；AICut 里的 AI 助手则用“AI > 重启 AI 服务”
+
 ## 常见问题
 
 | 现象 | 处理 |
@@ -71,6 +91,8 @@ pause_recording、stop_recording、transcribe_recording）、撤销（undo、bat
 | 录制中想看有没有在录 | 屏幕右上角的“AICut 录制”小窗口；AICut 重启后它会自动回来；`视频\AICut录制\...\worker.log` 是录制日志 |
 | 一键发布提示 Chrome 窗口已经开着 | 上次发布 / 登录的 Chrome 窗口没关，关掉再试 |
 | 对话框太高、按钮看不见 | 现在所有 AI 对话框的默认大小不超过屏幕，内容多时有滚动条 |
+| AI 助手要我确认 / 提示“已达到单轮最多 N 步工具调用” | AI 设置 > AI 助手：“执行前确认”默认是不确认，“单轮最多工具调用次数”默认 0（不限制）；要让它删除 / 发布前先问你，把“执行前确认”改成第二项 |
+| 某个功能报错，想知道原因 | 看 `%LOCALAPPDATA%\aicut\logs\aicut-service.log`（带时间，任务失败有完整堆栈）；外部智能体的操作在同目录 `aicut-mcp.log`；录制的在 `视频\AICut录制\<会话>\worker.log`；界面的在 帮助 → 显示日志。详见用户手册 9.5 |
 | AI 助手报“出错了：大模型接口长时间没有回应” | 大模型网关偶尔卡住不回；AICut 会自动重试 2 次（等待 60 / 90 / 120 秒），仍失败就稍等再发一句“继续”，它会接着做 |
 | Kiro 里 aicut 工具连不上 | 确认 Shotcut 已启动；在 Kiro 的 MCP 面板重连 aicut |
 | 更新 sidecar 依赖时 `uv sync` 报文件被占用 | 先在 Kiro 里断开 aicut MCP（它占用 aicut-mcp.exe） |
@@ -89,7 +111,7 @@ git -C third_party\shotcut am ..\..\patches\shotcut-aicut.patch
 .\scripts\build-shotcut.ps1          # 编译 Shotcut fork 并安装到 dist\shotcut（需先关闭 Shotcut）
 cd sidecar; uv sync                  # Python 依赖
 .\scripts\make-samples.ps1           # 生成测试素材
-uv run pytest (Get-ChildItem tests\test_*.py)   # 离线单元测试（246 个）
+uv run pytest (Get-ChildItem tests\test_*.py)   # 离线单元测试（256 个）
 uv run python tests\smoke_remote.py  # 以下需要 Shotcut 在运行（会清空当前工程），46 项
 uv run python tests\smoke_mcp.py
 uv run python tests\smoke_ai.py

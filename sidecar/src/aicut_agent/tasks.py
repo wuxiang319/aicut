@@ -68,6 +68,7 @@ class TaskManager:
         except asyncio.CancelledError:
             task.state = "cancelled"
             task.message = "已取消"
+            log.info("task %s (%s) cancelled", task.id, task.name)
         except Exception as e:  # reported to the client, not raised
             task.state = "error"
             task.error = str(e) or type(e).__name__

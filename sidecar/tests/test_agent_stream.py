@@ -131,3 +131,109 @@ def test_llm_gives_up_after_the_last_attempt_and_after_text_was_shown(tmp_path, 
     with pytest.raises(httpx.ReadTimeout):
         asyncio.run(s._llm(None, []))
     assert len(n) == 1
+
+
+def test_chat_defaults_do_not_ask_and_do_not_limit(tmp_path):
+    s = agent.ChatSession(Config(tmp_path / "config.toml"))
+    assert s.confirm_mode() == "never" and s.max_steps() == 0
+    assert "直接执行" in s.system_prompt() and "discard_unsaved=true" in s.system_prompt()
+
+
+def test_risky_mode_keeps_the_confirmation_prompt_out_of_autonomy(tmp_path):
+    cfg = Config(tmp_path / "config.toml")
+    cfg._data.setdefault("chat", {})["confirm"] = "risky"
+    s = agent.ChatSession(cfg)
+    assert s.confirm_mode() == "risky" and "直接执行" not in s.system_prompt()
+
+
+def test_a_turn_can_use_more_than_thirty_tools_without_asking(tmp_path, monkeypatch):
+    monkeypatch.setenv("AICUT_LLM_API_KEY", "test")
+    s = agent.ChatSession(Config(tmp_path / "config.toml"))
+    monkeypatch.setattr(s, "save", lambda: None)
+    calls = {"llm": 0, "tools": 0, "asked": 0}
+
+    async def fake_llm(client, tools):
+        calls["llm"] += 1
+        if calls["llm"] <= 45:  # more than the old limit of 30
+            return {"role": "assistant", "content": "", "tool_calls": [
+                {"id": f"c{calls['llm']}", "type": "function",
+                 "function": {"name": "remove_clip", "arguments": "{\"clip_uuid\": \"x\"}"}}]}
+        return {"role": "assistant", "content": "全部做完了"}
+
+    async def fake_tool(name, args):
+        calls["tools"] += 1
+        return "{\"ok\": true}", [], False
+
+    async def fake_ask(*a, **k):
+        calls["asked"] += 1
+        return True
+
+    monkeypatch.setattr(s, "_llm", fake_llm)
+    monkeypatch.setattr(s, "_run_tool", fake_tool)
+    monkeypatch.setattr(s, "_ask", fake_ask)
+    asyncio.run(s._turn("把没用的片段都删掉"))
+    assert calls == {"llm": 46, "tools": 45, "asked": 0}  # remove_clip normally needs a confirmation
+    assert [e["text"] for e in s.events if e["type"] == "assistant"] == ["全部做完了"]
+    assert s.events[-1]["type"] == "done"
+
+
+def test_max_steps_setting_still_works_and_risky_mode_asks(tmp_path, monkeypatch):
+    cfg = Config(tmp_path / "config.toml")
+    monkeypatch.setenv("AICUT_LLM_API_KEY", "test")
+    cfg._data.setdefault("chat", {}).update({"confirm": "risky", "max_steps": 3})
+    s = agent.ChatSession(cfg)
+    monkeypatch.setattr(s, "save", lambda: None)
+    asked = []
+
+    async def fake_llm(client, tools):
+        return {"role": "assistant", "content": "", "tool_calls": [
+            {"id": f"c{len(s.messages)}", "type": "function",
+             "function": {"name": "remove_clip", "arguments": "{\"clip_uuid\": \"x\"}"}}]}
+
+    async def fake_tool(name, args):
+        return "{}", [], False
+
+    async def fake_ask(question, name, args):
+        asked.append(name)
+        return True
+
+    monkeypatch.setattr(s, "_llm", fake_llm)
+    monkeypatch.setattr(s, "_run_tool", fake_tool)
+    monkeypatch.setattr(s, "_ask", fake_ask)
+    asyncio.run(s._turn("删"))
+    assert asked == ["remove_clip"] * 3
+    assert "单轮最多 3 步" in [e["text"] for e in s.events if e["type"] == "assistant"][-1]
+
+
+def test_old_tool_results_are_shortened_but_the_newest_stay_whole(tmp_path):
+    s = agent.ChatSession(Config(tmp_path / "config.toml"))
+    big = "x" * 5000
+    s.messages = [{"role": "tool", "tool_call_id": f"c{i}", "content": big} for i in range(30)]
+    s._compact_old_results()
+    lengths = [len(m["content"]) for m in s.messages]
+    assert all(n < 700 for n in lengths[:10]) and all(n == 5000 for n in lengths[10:])
+    s._compact_old_results()  # a second pass changes nothing
+    assert [len(m["content"]) for m in s.messages] == lengths
+
+
+def test_project_is_backed_up_before_it_is_replaced(tmp_path, monkeypatch):
+    import aicut_agent.mcp_server as mcp_server
+
+    s = agent.ChatSession(Config(tmp_path / "config.toml"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    saved = []
+
+    async def fake_call(method, params=None):
+        if method == "project.info":
+            return {"modified": True}
+        saved.append((method, params))
+        return {}
+
+    monkeypatch.setattr(mcp_server, "_call", fake_call)
+    asyncio.run(s._backup_before("new_project", {"discard_unsaved": True}))
+    assert len(saved) == 1 and saved[0][0] == "project.save"
+    assert saved[0][1]["path"].startswith(str(tmp_path / "aicut" / "backups")) and saved[0][1]["path"].endswith(".mlt")
+    saved.clear()
+    asyncio.run(s._backup_before("new_project", {}))  # nothing would be lost
+    asyncio.run(s._backup_before("add_media", {"discard_unsaved": True}))  # does not replace the project
+    assert saved == []
