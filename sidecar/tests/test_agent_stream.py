@@ -237,3 +237,61 @@ def test_project_is_backed_up_before_it_is_replaced(tmp_path, monkeypatch):
     asyncio.run(s._backup_before("new_project", {}))  # nothing would be lost
     asyncio.run(s._backup_before("add_media", {"discard_unsaved": True}))  # does not replace the project
     assert saved == []
+
+
+def _turn_session(tmp_path, monkeypatch, answers):
+    monkeypatch.setenv("AICUT_LLM_API_KEY", "test")
+    s = agent.ChatSession(Config(tmp_path / "config.toml"))
+    monkeypatch.setattr(s, "save", lambda: None)
+    seen = {"requests": []}
+    it = iter(answers)
+
+    async def fake_llm(client, tools):
+        seen["requests"].append([dict(m) for m in s.messages])
+        return next(it)
+
+    async def fake_tool(name, args):
+        return "{}", [], False
+
+    async def no_sleep(_):
+        return None
+
+    monkeypatch.setattr(s, "_llm", fake_llm)
+    monkeypatch.setattr(s, "_run_tool", fake_tool)
+    monkeypatch.setattr(agent.asyncio, "sleep", no_sleep)
+    return s, seen
+
+
+EMPTY = {"role": "assistant", "content": None, "provider_specific_fields": {"thought_signatures": ["x"]}}
+
+
+def test_an_empty_model_answer_is_retried_and_never_kept(tmp_path, monkeypatch):
+    call = {"id": "c1", "type": "function", "function": {"name": "get_timeline", "arguments": "{}"}}
+    s, seen = _turn_session(tmp_path, monkeypatch, [
+        EMPTY, EMPTY, {"role": "assistant", "content": "", "tool_calls": [call]},
+        {"role": "assistant", "content": "已经处理好了"}])
+    asyncio.run(s._turn("把人名打码"))
+    assert [e["text"] for e in s.events if e["type"] == "assistant"] == ["已经处理好了"]
+    assert not [e for e in s.events if e["type"] == "error"] and s.events[-1]["type"] == "done"
+    assert [e["text"] for e in s.events if e["type"] == "status" and "空回复" in e["text"]] == [
+        "大模型返回了空回复，重试 1/2…", "大模型返回了空回复，重试 2/2…"]
+    # no empty assistant message in the history, and the second retry carries a nudge
+    assert all(m["role"] != "assistant" or m.get("content") or m.get("tool_calls") for m in s.messages)
+    assert any(m["role"] == "user" and "回复是空的" in str(m["content"]) for m in seen["requests"][2])
+    assert not any("回复是空的" in str(m["content"]) for m in seen["requests"][1])
+
+
+def test_three_empty_answers_in_a_row_are_reported_not_swallowed(tmp_path, monkeypatch):
+    s, _ = _turn_session(tmp_path, monkeypatch, [EMPTY, EMPTY, EMPTY])
+    asyncio.run(s._turn("继续"))
+    errors = [e["text"] for e in s.events if e["type"] == "error"]
+    assert len(errors) == 1 and "连续 3 次没有给出任何内容" in errors[0]
+    assert s.events[-1]["type"] == "done"
+    assert all(m["role"] != "assistant" or m.get("content") or m.get("tool_calls") for m in s.messages)
+
+
+def test_empty_answers_saved_by_older_versions_are_dropped_before_asking(tmp_path, monkeypatch):
+    s, seen = _turn_session(tmp_path, monkeypatch, [{"role": "assistant", "content": "好"}])
+    s.messages = [{"role": "user", "content": "a"}, dict(EMPTY), {"role": "user", "content": "继续"}, dict(EMPTY)]
+    asyncio.run(s._turn("？？"))
+    assert [m["role"] for m in seen["requests"][0]] == ["user", "user", "user"]

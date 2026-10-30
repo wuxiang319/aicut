@@ -1,7 +1,7 @@
 From cf4586a3ddb0cfeb3747d271322851074d6d1bd6 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 17:45:47 +0800
-Subject: [PATCH 01/15] AICut: remote control API, AI service integration and
+Subject: [PATCH 01/16] AICut: remote control API, AI service integration and
  AI menu
 
 - src/remote/: JSON-RPC over WebSocket (127.0.0.1 + token) exposing timeline, subtitles, export, preview and undo through the existing QUndoCommand layer
@@ -2897,7 +2897,7 @@ index 0000000..2f46ea7
 From b5ff8f591f2df81fa27b1df235c9654e3603a9fe Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 18:02:32 +0800
-Subject: [PATCH 02/15] AICut: AI assistant chat panel, voice/style dropdowns
+Subject: [PATCH 02/16] AICut: AI assistant chat panel, voice/style dropdowns
 
 - AiChatDock: chat with the configured LLM, which edits the timeline via the sidecar agent; confirmation dialogs for destructive operations; inline snapshots
 
@@ -3458,7 +3458,7 @@ index bf00eba..283be88 100644
 From 1de84e96b3ac0391e682582c9a1081eb2dcdd1a0 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 20:09:03 +0800
-Subject: [PATCH 03/15] AICut: one-click commentary dialog, bulk timeline API,
+Subject: [PATCH 03/16] AICut: one-click commentary dialog, bulk timeline API,
  safe remote request queue
 
 - AI menu: one-click film/TV commentary dialog (BGM files or library, opening/ending tone)
@@ -4130,7 +4130,7 @@ index 2f46ea7..d996f53 100644
 From 1a1fd6333e7847cc7365ea956bf0ead82df631c0 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 21:56:41 +0800
-Subject: [PATCH 04/15] AICut: track/clip filter API, hard-subtitle option, fix
+Subject: [PATCH 04/16] AICut: track/clip filter API, hard-subtitle option, fix
  bulk-edit crash
 
 - timeline.add_filter / remove_filter (track or clip), track filters in timeline.state
@@ -4395,7 +4395,7 @@ index 3a7f4d3..693b4af 100644
 From b0f2d4a369073b034f499838b6dfa6168479de25 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 00:11:48 +0800
-Subject: [PATCH 05/15] remote: markers.list/add/remove; pause consumer and
+Subject: [PATCH 05/16] remote: markers.list/add/remove; pause consumer and
  raise cache for filter edits; commentary dialog: previous episode and
  excluded ranges
 
@@ -4622,7 +4622,7 @@ index 693b4af..71ef51c 100644
 From 0cb3ca4770eadd9d17719901c2f61778e38f9144 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 00:35:00 +0800
-Subject: [PATCH 06/15] commentary dialog: name the cover filter as shown in
+Subject: [PATCH 06/16] commentary dialog: name the cover filter as shown in
  the Chinese UI
 
 ---
@@ -4649,7 +4649,7 @@ index 5c30b16..f47b885 100644
 From 51a827010f6aa53f611c2f3c12dbd0131ebf28ad Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 08:50:17 +0800
-Subject: [PATCH 07/15] remote: undoable filter.* API, timeline transitions,
+Subject: [PATCH 07/16] remote: undoable filter.* API, timeline transitions,
  JPG/black-background snapshots; chat panel: white text in user bubbles
 
 ---
@@ -5479,7 +5479,7 @@ index 71ef51c..16bd312 100644
 From 77b131aa6b504de32c82c02d3b094d96652e8714 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 10:18:06 +0800
-Subject: [PATCH 08/15] AICut P1: photo video, photo effect, quality check,
+Subject: [PATCH 08/16] AICut P1: photo video, photo effect, quality check,
  re-voice dialogs; project.new profile; subtitles.set_item/replace_range;
  flush subtitle edits before save; project.open refuses unsaved changes
 
@@ -6398,7 +6398,7 @@ index 16bd312..dc910fd 100644
 From 1501178a7bc19f36482c84e014236cdd7476cdd9 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 11:10:18 +0800
-Subject: [PATCH 09/15] remote: project.new profile survives the first clip;
+Subject: [PATCH 09/16] remote: project.new profile survives the first clip;
  project.open only guards project loads; chat labels for stock tools
 
 ---
@@ -6523,7 +6523,7 @@ index 25e277e..1ad7531 100644
 From 8d7f931e521400ba6bdbdb20259da8892e07fded Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 11:57:52 +0800
-Subject: [PATCH 10/15] =?UTF-8?q?AI=20>=20=E5=9C=A8=E7=BA=BF=E7=B4=A0?=
+Subject: [PATCH 10/16] =?UTF-8?q?AI=20>=20=E5=9C=A8=E7=BA=BF=E7=B4=A0?=
  =?UTF-8?q?=E6=9D=90=20panel:=20search,=20preview=20in=20the=20Source=20pl?=
  =?UTF-8?q?ayer,=20add=20to=20timeline,=20drag=20downloaded=20stock=20medi?=
  =?UTF-8?q?a?=
@@ -7142,7 +7142,7 @@ index 0000000..8dade97
 From 1ae1282cdf6fea34a420c62d324737c3ec6d41f9 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 13:05:35 +0800
-Subject: [PATCH 11/15] AICut P2/P3: timeline.remove_ranges, rough-cut and
+Subject: [PATCH 11/16] AICut P2/P3: timeline.remove_ranges, rough-cut and
  templates dialogs, streaming chat with mid-turn corrections, zh translation
  fixes, portable sidecar launch
 
@@ -7956,7 +7956,7 @@ index c9ecc2a..c8bbf95 100644
 From 3a5acab1012510c04dd483808d6cc18426f706c4 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 17:45:54 +0800
-Subject: [PATCH 12/15] AICut: UI scale setting, larger AI chat panel with font
+Subject: [PATCH 12/16] AICut: UI scale setting, larger AI chat panel with font
  size and history, short video dialog
 
 ---
@@ -8567,7 +8567,7 @@ index 52b548a..027d412 100644
 From 0f146dd02fbf7fd82e1f39ca476dc1a4ff439702 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 20:37:44 +0800
-Subject: [PATCH 13/15] AICut: one-click publish dialog (Douyin / WeChat
+Subject: [PATCH 13/16] AICut: one-click publish dialog (Douyin / WeChat
  Channels) and YouTube Chinese dub dialog
 
 ---
@@ -9074,7 +9074,7 @@ index 027d412..dc8a5f4 100644
 From af9be9ab10d51b38dbfbd58505a647fbffbe0409 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 23:28:59 +0800
-Subject: [PATCH 14/15] AICut: dialogs fit the screen, photo effect preview
+Subject: [PATCH 14/16] AICut: dialogs fit the screen, photo effect preview
  works in the modal dialog, resizable splitter, YouTube login option
 
 ---
@@ -9434,7 +9434,7 @@ index 87a8397..e4fe06e 100644
 From aafefa8eddbd1c0148202ebd704b818979755241 Mon Sep 17 00:00:00 2001
 From: aicut <aicut@example.com>
 Date: Mon, 26 Oct 2026 10:47:44 +0800
-Subject: [PATCH 15/15] AI: record audio/screen, record bar, transcribe and
+Subject: [PATCH 15/16] AI: record audio/screen, record bar, transcribe and
  summarize dialogs
 
 ---
@@ -10345,6 +10345,855 @@ index 0000000..84f662a
 +};
 +
 +#endif // RECORDBAR_H
+-- 
+2.34.0.windows.1
+
+
+From f13a78be44cc7f71b65742c3dd963dec34576a95 Mon Sep 17 00:00:00 2001
+From: aicut <aicut@example.com>
+Date: Fri, 30 Oct 2026 08:56:06 +0800
+Subject: [PATCH 16/16] AI menu: Alt+A mnemonic, one-key record (Ctrl+F9 audio,
+ Ctrl+F10 screen, Ctrl+F11 pause), all AI menu items in Keyboard Shortcuts,
+ series merge dialog
+
+---
+ src/remote/aiservice.cpp | 554 +++++++++++++++++++++++++++++++++++----
+ src/remote/aiservice.h   |  10 +
+ src/remote/recordbar.cpp |  13 +
+ src/remote/recordbar.h   |   8 +
+ 4 files changed, 530 insertions(+), 55 deletions(-)
+
+diff --git a/src/remote/aiservice.cpp b/src/remote/aiservice.cpp
+index 2da7935..00edf8e 100644
+--- a/src/remote/aiservice.cpp
++++ b/src/remote/aiservice.cpp
+@@ -26,11 +26,15 @@
+ #include "recordbar.h"
+ #include "models/multitrackmodel.h"
+ #include "models/subtitlesmodel.h"
++#include "actions.h"
+ #include "settings.h"
+ #include "util.h"
+ 
+ #include <QAction>
+ #include <QClipboard>
++#include <QCollator>
++
++#include <algorithm>
+ #include <QFile>
+ #include <QTextBrowser>
+ #include <QUrl>
+@@ -352,7 +356,32 @@ void AiService::installMenu()
+ {
+     if (m_menu)
+         return;
+-    m_menu = new QMenu(tr("AI"), &MAIN);
++    // "(&A)": Alt+A opens the menu, like Alt+F / Alt+E / Alt+V on the other menus.
++    m_menu = new QMenu(tr("AI(&A)"), &MAIN);
++
++    // Every AI menu entry is registered with Shotcut's action list, so each one can get a key in
++    // Settings > Keyboard Shortcuts (group "AI"). A default key must be set before registering.
++    auto registerAction = [](QAction *action, const QString &key, const QString &group) {
++        Actions.add(key, action, group);
++        // Actions.initializeShortcuts() has already run for the built-in actions; load ours here.
++        const QList<QKeySequence> saved = Settings.shortcuts(key);
++        if (!saved.isEmpty())
++            action->setShortcuts(saved);
++    };
++    auto addAction = [this, registerAction](QMenu *menu,
++                                            const QString &key,
++                                            const QString &text,
++                                            std::function<void()> fn,
++                                            const QKeySequence &shortcut = QKeySequence(),
++                                            const QString &group = QString()) {
++        auto *action = new QAction(text, menu);
++        if (!shortcut.isEmpty())
++            action->setShortcut(shortcut);
++        connect(action, &QAction::triggered, this, [fn]() { fn(); });
++        menu->addAction(action);
++        registerAction(action, key, group.isEmpty() ? tr("AI") : group);
++        return action;
++    };
+ 
+     m_chatDock = new AiChatDock(this, &MAIN);
+     MAIN.addDockWidget(Qt::RightDockWidgetArea, m_chatDock);
+@@ -366,6 +395,7 @@ void AiService::installMenu()
+         }
+     });
+     m_menu->addAction(chatAction);
++    registerAction(chatAction, QStringLiteral("aiChatDockAction"), tr("AI"));
+ 
+     m_stockDock = new StockDock(this, &MAIN);
+     MAIN.addDockWidget(Qt::RightDockWidgetArea, m_stockDock);
+@@ -378,6 +408,7 @@ void AiService::installMenu()
+             m_stockDock->raise();
+     });
+     m_menu->addAction(stockAction);
++    registerAction(stockAction, QStringLiteral("aiStockDockAction"), tr("AI"));
+ 
+     // 界面大小: scales the whole UI (menus, panels, timeline, dialogs); needs a restart.
+     auto *scaleMenu = new QMenu(tr("界面大小（字体放大）"), &MAIN);
+@@ -409,17 +440,47 @@ void AiService::installMenu()
+     }
+     m_menu->addSeparator();
+     auto *recordMenu = m_menu->addMenu(tr("录制（录音 / 录屏 / 会议纪要）"));
+-    recordMenu->addAction(tr("录音…"), this, [this]() { whenReady([this]() { showRecordDialog(false); }); });
+-    recordMenu->addAction(tr("录屏（含声音）…"), this, [this]() { whenReady([this]() { showRecordDialog(true); }); });
++    // One key starts a recording with the settings last used in the dialog; the same key stops it.
++    // These keys work while AICut is the active window (not while it is minimized).
++    const QString recordGroup = tr("AI") + QStringLiteral(" > ") + tr("录制");
++    m_quickAudioAction = addAction(recordMenu, QStringLiteral("aiRecordAudioAction"), tr("一键录音"),
++                                   [this]() { whenReady([this]() { quickRecord(false); }); },
++                                   QKeySequence(Qt::CTRL | Qt::Key_F9), recordGroup);
++    m_quickScreenAction = addAction(recordMenu, QStringLiteral("aiRecordScreenAction"), tr("一键录屏"),
++                                    [this]() { whenReady([this]() { quickRecord(true); }); },
++                                    QKeySequence(Qt::CTRL | Qt::Key_F10), recordGroup);
++    m_quickPauseAction = addAction(recordMenu, QStringLiteral("aiRecordPauseAction"), tr("暂停 / 继续录制"),
++                                   [this]() { toggleRecordingPause(); },
++                                   QKeySequence(Qt::CTRL | Qt::Key_F11), recordGroup);
++    recordMenu->addSeparator();
++    addAction(recordMenu, QStringLiteral("aiRecordAudioDialogAction"), tr("录音…"),
++              [this]() { whenReady([this]() { showRecordDialog(false); }); }, QKeySequence(), recordGroup);
++    addAction(recordMenu, QStringLiteral("aiRecordScreenDialogAction"), tr("录屏（含声音）…"),
++              [this]() { whenReady([this]() { showRecordDialog(true); }); }, QKeySequence(), recordGroup);
+     recordMenu->addSeparator();
+-    recordMenu->addAction(tr("转写与总结（语音转文字 + 会议纪要）…"), this,
+-                          [this]() { whenReady([this]() { showTranscribeDialog(); }); });
+-    recordMenu->addAction(tr("打开录制文件夹"), this, [this]() { whenReady([this]() { openRecordFolder(); }); });
++    addAction(recordMenu, QStringLiteral("aiTranscribeAction"), tr("转写与总结（语音转文字 + 会议纪要）…"),
++              [this]() { whenReady([this]() { showTranscribeDialog(); }); }, QKeySequence(), recordGroup);
++    addAction(recordMenu, QStringLiteral("aiOpenRecordFolderAction"), tr("打开录制文件夹"),
++              [this]() { whenReady([this]() { openRecordFolder(); }); }, QKeySequence(), recordGroup);
++    // The first entries say "停止" while that kind of recording is running.
++    connect(recordMenu, &QMenu::aboutToShow, this, [this]() {
++        const QString state = m_recordBar && m_recordBar->isAttached() ? m_recordBar->state() : QString();
++        const bool live = state == QLatin1String("recording") || state == QLatin1String("paused");
++        m_quickAudioAction->setText(live && !m_recordBar->isScreen() ? tr("停止录音") : tr("一键录音"));
++        m_quickScreenAction->setText(live && m_recordBar->isScreen() ? tr("停止录屏") : tr("一键录屏"));
++        m_quickPauseAction->setText(state == QLatin1String("paused") ? tr("继续录制") : tr("暂停 / 继续录制"));
++        m_quickPauseAction->setEnabled(live);
++    });
+     m_menu->addSeparator();
+-    m_menu->addAction(tr("AI 字幕（语音识别）…"), this, [this]() { whenReady([this]() { showSubtitleDialog(); }); });
+-    m_menu->addAction(tr("AI 配音（文本转语音）…"), this, [this]() { whenReady([this]() { showVoiceoverDialog(); }); });
+-    m_menu->addAction(tr("一键生成解说（电影/剧集）…"), this, [this]() { whenReady([this]() { showCommentaryDialog(); }); });
+-    m_menu->addAction(tr("重配改过的解说句"), this, [this]() {
++    addAction(m_menu, QStringLiteral("aiSubtitleAction"), tr("AI 字幕（语音识别）…"),
++              [this]() { whenReady([this]() { showSubtitleDialog(); }); });
++    addAction(m_menu, QStringLiteral("aiVoiceoverAction"), tr("AI 配音（文本转语音）…"),
++              [this]() { whenReady([this]() { showVoiceoverDialog(); }); });
++    addAction(m_menu, QStringLiteral("aiCommentaryAction"), tr("一键生成解说（电影/剧集）…"),
++              [this]() { whenReady([this]() { showCommentaryDialog(); }); });
++    addAction(m_menu, QStringLiteral("aiMergeSeriesAction"), tr("合并剧集解说（整季合成一个完整视频）…"),
++              [this]() { whenReady([this]() { showMergeSeriesDialog(); }); });
++    addAction(m_menu, QStringLiteral("aiRevoiceAction"), tr("重配改过的解说句"), [this]() {
+         whenReady([this]() {
+             const auto answer = QMessageBox::question(
+                 &MAIN, tr("重配改过的解说句"),
+@@ -429,20 +490,32 @@ void AiService::installMenu()
+                 runTask(QStringLiteral("commentary_revoice"), QJsonObject(), tr("重配解说句"));
+         });
+     });
+-    m_menu->addAction(tr("智能粗剪（去停顿 / 去重说 / 按文稿）…"), this, [this]() { whenReady([this]() { showRoughCutDialog(); }); });
+-    m_menu->addAction(tr("一键生成小视频（文案 + 配音 + 配乐）…"), this, [this]() { whenReady([this]() { showShortVideoDialog(); }); });
+-    m_menu->addAction(tr("YouTube 视频中文配音（中文解说 + 字幕）…"), this, [this]() { whenReady([this]() { showYoutubeDubDialog(); }); });
+-    m_menu->addAction(tr("模板（片头片尾 / 字幕样式 / 特效组合）…"), this, [this]() { whenReady([this]() { showTemplatesDialog(); }); });
+-    m_menu->addAction(tr("一键图片成片…"), this, [this]() { whenReady([this]() { showPhotoVideoDialog(); }); });
+-    m_menu->addAction(tr("图片特效…"), this, [this]() { whenReady([this]() { showPhotoEffectDialog(); }); });
+-    m_menu->addAction(tr("快速导出 MP4…"), this, [this]() { whenReady([this]() { showExportDialog(); }); });
+-    m_menu->addAction(tr("一键发布（抖音 / 微信视频号）…"), this, [this]() { whenReady([this]() { showPublishDialog(); }); });
+-    m_menu->addAction(tr("成片质检…"), this, [this]() { whenReady([this]() { showQualityCheckDialog(); }); });
++    addAction(m_menu, QStringLiteral("aiRoughCutAction"), tr("智能粗剪（去停顿 / 去重说 / 按文稿）…"),
++              [this]() { whenReady([this]() { showRoughCutDialog(); }); });
++    addAction(m_menu, QStringLiteral("aiShortVideoAction"), tr("一键生成小视频（文案 + 配音 + 配乐）…"),
++              [this]() { whenReady([this]() { showShortVideoDialog(); }); });
++    addAction(m_menu, QStringLiteral("aiYoutubeDubAction"), tr("YouTube 视频中文配音（中文解说 + 字幕）…"),
++              [this]() { whenReady([this]() { showYoutubeDubDialog(); }); });
++    addAction(m_menu, QStringLiteral("aiTemplatesAction"), tr("模板（片头片尾 / 字幕样式 / 特效组合）…"),
++              [this]() { whenReady([this]() { showTemplatesDialog(); }); });
++    addAction(m_menu, QStringLiteral("aiPhotoVideoAction"), tr("一键图片成片…"),
++              [this]() { whenReady([this]() { showPhotoVideoDialog(); }); });
++    addAction(m_menu, QStringLiteral("aiPhotoEffectAction"), tr("图片特效…"),
++              [this]() { whenReady([this]() { showPhotoEffectDialog(); }); });
++    addAction(m_menu, QStringLiteral("aiExportAction"), tr("快速导出 MP4…"),
++              [this]() { whenReady([this]() { showExportDialog(); }); });
++    addAction(m_menu, QStringLiteral("aiPublishAction"), tr("一键发布（抖音 / 微信视频号）…"),
++              [this]() { whenReady([this]() { showPublishDialog(); }); });
++    addAction(m_menu, QStringLiteral("aiQualityCheckAction"), tr("成片质检…"),
++              [this]() { whenReady([this]() { showQualityCheckDialog(); }); });
+     m_menu->addSeparator();
+-    m_menu->addAction(tr("AI 设置…"), this, [this]() { whenReady([this]() { showSettings(); }); });
+-    m_menu->addAction(tr("测试 AI 服务连接"), this, [this]() { whenReady([this]() { testServices(); }); });
+-    m_menu->addAction(tr("打开配置文件"), this, [this]() { whenReady([this]() { openConfigFile(); }); });
+-    m_menu->addAction(tr("重启 AI 服务"), this, [this]() {
++    addAction(m_menu, QStringLiteral("aiSettingsAction"), tr("AI 设置…"),
++              [this]() { whenReady([this]() { showSettings(); }); });
++    addAction(m_menu, QStringLiteral("aiTestServicesAction"), tr("测试 AI 服务连接"),
++              [this]() { whenReady([this]() { testServices(); }); });
++    addAction(m_menu, QStringLiteral("aiOpenConfigAction"), tr("打开配置文件"),
++              [this]() { whenReady([this]() { openConfigFile(); }); });
++    addAction(m_menu, QStringLiteral("aiRestartServiceAction"), tr("重启 AI 服务"), [this]() {
+         launch();
+         MAIN.showStatusMessage(tr("正在重启 AI 服务…"));
+     });
+@@ -1010,12 +1083,76 @@ void AiService::showCommentaryDialog()
+         srcH->setContentsMargins(0, 0, 0, 0);
+         srcH->addWidget(source, 1);
+         srcH->addWidget(browse);
+-        form->addRow(tr("原片"), srcRow);
+ 
+         auto *kind = new QComboBox;
+         kind->addItem(tr("电影深度解说"), QStringLiteral("film"));
+         kind->addItem(tr("剧集解说（单集）"), QStringLiteral("recap"));
++        kind->addItem(tr("剧集解说（多集 / 全集，后台逐集生成并导出）"), QStringLiteral("series"));
+         form->addRow(tr("类型"), kind);
++        form->addRow(tr("原片"), srcRow);
++
++        // Series: the episodes, generated one after the other (episode order from the file names)
++        auto *epList = new QListWidget;
++        epList->setMinimumHeight(110);
++        epList->setSelectionMode(QAbstractItemView::ExtendedSelection);
++        auto *epFiles = new QPushButton(tr("添加文件…"));
++        auto *epDir = new QPushButton(tr("添加文件夹…"));
++        auto *epRemove = new QPushButton(tr("移除"));
++        auto *epClear = new QPushButton(tr("清空"));
++        auto *epRow = new QWidget;
++        auto *epH = new QHBoxLayout(epRow);
++        epH->setContentsMargins(0, 0, 0, 0);
++        epH->addWidget(epList, 1);
++        auto *epButtons = new QVBoxLayout;
++        for (auto *b : {epFiles, epDir, epRemove, epClear})
++            epButtons->addWidget(b);
++        epButtons->addStretch(1);
++        epH->addLayout(epButtons);
++        form->addRow(tr("剧集"), epRow);
++        const QStringList videoFilters{"*.mp4", "*.mkv", "*.mov", "*.avi", "*.ts", "*.webm", "*.m4v", "*.flv", "*.wmv", "*.rmvb"};
++        auto addEpisodes = [epList](const QStringList &paths) {
++            QStringList all;
++            for (int i = 0; i < epList->count(); ++i)
++                all << epList->item(i)->text();
++            for (const auto &p : paths) {
++                const QString f = QDir::toNativeSeparators(p);
++                const QString base = QFileInfo(f).completeBaseName();
++                if (!all.contains(f, Qt::CaseInsensitive) && !base.endsWith(QStringLiteral("-解说")))
++                    all << f;
++            }
++            QCollator collator;
++            collator.setNumericMode(true);
++            std::sort(all.begin(), all.end(), [&collator](const QString &a, const QString &b) {
++                return collator.compare(QFileInfo(a).fileName(), QFileInfo(b).fileName()) < 0;
++            });
++            epList->clear();
++            epList->addItems(all);
++        };
++        connect(epFiles, &QPushButton::clicked, epList, [epList, source, addEpisodes]() {
++            const QStringList f = QFileDialog::getOpenFileNames(epList, tr("选择剧集（可多选）"),
++                                                                QFileInfo(source->text()).absolutePath(),
++                                                                tr("视频 (*.mp4 *.mkv *.mov *.avi *.ts *.webm *.m4v);;所有文件 (*)"));
++            addEpisodes(f);
++        });
++        connect(epDir, &QPushButton::clicked, epList, [epList, source, addEpisodes, videoFilters]() {
++            const QString d = QFileDialog::getExistingDirectory(epList, tr("选择整季所在的文件夹"),
++                                                                QFileInfo(source->text()).absolutePath());
++            if (d.isEmpty())
++                return;
++            QStringList files;
++            for (const auto &fi : QDir(d).entryInfoList(videoFilters, QDir::Files))
++                files << fi.absoluteFilePath();
++            if (files.isEmpty())
++                QMessageBox::information(epList, tr("一键生成解说"), tr("这个文件夹里没有视频文件。"));
++            addEpisodes(files);
++        });
++        connect(epRemove, &QPushButton::clicked, epList, [epList]() { qDeleteAll(epList->selectedItems()); });
++        connect(epClear, &QPushButton::clicked, epList, &QListWidget::clear);
++        if (!sourcePath.isEmpty())
++            addEpisodes({sourcePath});
++        auto *skipDone = new QCheckBox(tr("跳过已有成片的集（<文件名>-解说.mp4 已存在的不再生成）"));
++        skipDone->setChecked(true);
++        form->addRow(QString(), skipDone);
+         auto *mode = new QComboBox;
+         mode->addItem(tr("剧情解说：叙事、冲突、反转"), QStringLiteral("story"));
+         mode->addItem(tr("视听拉片：加入构图、色彩、镜头语言点评"), QStringLiteral("essay"));
+@@ -1051,24 +1188,46 @@ void AiService::showCommentaryDialog()
+         excluded->setPlaceholderText(tr("可选：不用的片段，例如“0:00-1:30, 2:10-2:40”。填了上一集时，"
+                                         "片头曲和本集自带的前情提要会自动检测并排除"));
+         form->addRow(tr("排除区间"), excluded);
+-        QWidget *prevLabel = form->labelForField(prevRow);
+-        auto updateEpisode = [kind, finale, prevRow, prevLabel]() {
+-            const bool film = kind->currentData().toString() == QLatin1String("film");
+-            finale->setVisible(!film);
+-            prevRow->setVisible(!film);
+-            if (prevLabel)
+-                prevLabel->setVisible(!film);
++        auto *title = new QLineEdit; // its row is added below; the placeholder depends on the type
++        auto *exportBox = new QCheckBox(tr("生成后自动导出 MP4（放在原片旁边：<文件名>-解说.mp4）"));
++        exportBox->setChecked(true);
++        form->addRow(QString(), exportBox);
++        auto updateEpisode = [=, &dialog]() {
++            const QString k = kind->currentData().toString();
++            const bool film = k == QLatin1String("film");
++            const bool many = k == QLatin1String("series");
++            form->setRowVisible(srcRow, !many);
++            form->setRowVisible(epRow, many);
++            form->setRowVisible(skipDone, many);
++            form->setRowVisible(finale, !film);
++            form->setRowVisible(prevRow, !film);
++            if (auto *label = qobject_cast<QLabel *>(form->labelForField(prevRow)))
++                label->setText(many ? tr("第一集的上一集") : tr("上一集"));
++            prev->setPlaceholderText(many ? tr("可选：从中间某集开始时，填它的上一集；从第一集开始就留空。之后每集自动用前一集")
++                                          : tr("可选：上一集的视频文件。填了就用它结尾的画面做开场的“前情承接”；第一集留空"));
++            finale->setText(many ? tr("列表里最后一集是大结局（它结尾升华 +“全剧终”；其他集结尾留悬念）")
++                                 : tr("这是最后一集（结尾升华 +“全剧终”；否则留悬念）"));
++            title->setPlaceholderText(many ? tr("剧名，例如“漫长的季节”；每集命名为“剧名 第N集”。留空由 AI 推断")
++                                           : tr("可选，例如“肖申克的救赎”；留空由 AI 从台词推断"));
++            // every episode of a series ends with its video (that is also how finished ones are skipped)
++            if (many)
++                exportBox->setChecked(true);
++            exportBox->setEnabled(!many);
++            dialog.setWindowTitle(many ? tr("一键生成解说（多集）") : tr("一键生成解说"));
+         };
++        form->addRow(tr("片名"), title);
+         connect(kind, &QComboBox::currentIndexChanged, &dialog, [kind, minutes, finale, updateEpisode]() {
+             const bool film = kind->currentData().toString() == QLatin1String("film");
+             minutes->setValue(film ? 15 : 8);
+             finale->setChecked(film);
+             updateEpisode();
+         });
++        // open with the type used last time (a season is often done in several sittings)
++        const int lastKind = kind->findData(QSettings(QStringLiteral("Meltytech"), QStringLiteral("Shotcut"))
++                                                .value(QStringLiteral("aicut/commentaryKind")).toString());
++        if (lastKind > 0)
++            kind->setCurrentIndex(lastKind);
+         updateEpisode();
+-        auto *title = new QLineEdit;
+-        title->setPlaceholderText(tr("可选，例如“肖申克的救赎”；留空由 AI 从台词推断"));
+-        form->addRow(tr("片名"), title);
+         auto *language = new QComboBox;
+         language->addItem(tr("自动检测"), QStringLiteral("auto"));
+         language->addItem(tr("英语"), QStringLiteral("en"));
+@@ -1082,6 +1241,15 @@ void AiService::showCommentaryDialog()
+         credits->setPlaceholderText(tr("可选，片尾职员表开始时间，例如 1:52:10；留空自动按最后一句台词"));
+         form->addRow(tr("正片开始于"), startAt);
+         form->addRow(tr("片尾字幕开始于"), credits);
++        // times of one file do not fit every episode of a season (片头曲 / 前情提要 are found by sound)
++        auto updatePerEpisode = [form, kind, startAt, credits, excluded]() {
++            const bool many = kind->currentData().toString() == QLatin1String("series");
++            form->setRowVisible(startAt, !many);
++            form->setRowVisible(credits, !many);
++            form->setRowVisible(excluded, !many);
++        };
++        connect(kind, &QComboBox::currentIndexChanged, startAt, updatePerEpisode);
++        updatePerEpisode();
+ 
+         // Narration voice
+         auto *engine = new QComboBox;
+@@ -1180,14 +1348,19 @@ void AiService::showCommentaryDialog()
+         review->setChecked(conf.value("commentary.visual_review", "1") == QLatin1String("1"));
+         form->addRow(QString(), review);
+         auto *note = new QLabel(tr("流程：本地 GPU 转写全片 → 大模型取证与四幕规划 → 每句解说绑定一句真实台词 → "
+-                                   "1.22 倍配音 → 原声插句 → 分幕配乐 → 看图审查 → 生成可编辑的新工程。"
+-                                   "一部电影首次转写约 10~30 分钟，之后会缓存。会新建工程，替换当前时间线。"));
++                                   "1.22 倍配音 → 原声插句 → 分幕配乐 → 看图审查 → 生成可编辑的新工程 → 导出 MP4。"
++                                   "一部电影首次转写约 10~30 分钟，之后会缓存。会新建工程，替换当前时间线。\n"
++                                   "多集：按集数顺序一集一集生成，每集都是独立的一次生成并导出成片，自动用上一集做前情承接、沿用人物译名；"
++                                   "某一集失败会跳过继续下一集。可以一直挂在后台，进度窗口里能看到做到第几集。"));
+         note->setWordWrap(true);
+         outer->addWidget(note);
+         auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+         buttons->button(QDialogButtonBox::Ok)->setText(tr("开始生成"));
+         connect(buttons, &QDialogButtonBox::accepted, &dialog, [&]() {
+-            if (!QFileInfo::exists(source->text().trimmed()))
++            const bool many = kind->currentData().toString() == QLatin1String("series");
++            if (many && epList->count() == 0)
++                QMessageBox::information(&dialog, tr("一键生成解说"), tr("请添加剧集文件，或添加整季所在的文件夹。"));
++            else if (!many && !QFileInfo::exists(source->text().trimmed()))
+                 QMessageBox::information(&dialog, tr("一键生成解说"), tr("请选择原片文件。"));
+             else if (prev->isVisible() && !prev->text().trimmed().isEmpty()
+                      && !QFileInfo::exists(prev->text().trimmed()))
+@@ -1202,6 +1375,8 @@ void AiService::showCommentaryDialog()
+         if (dialog.exec() != QDialog::Accepted)
+             return;
+ 
++        QSettings(QStringLiteral("Meltytech"), QStringLiteral("Shotcut"))
++            .setValue(QStringLiteral("aicut/commentaryKind"), kind->currentData().toString());
+         bool force = false;
+         if (MAIN.isWindowModified()) {
+             const auto answer = QMessageBox::question(&MAIN, tr("一键生成解说"),
+@@ -1237,14 +1412,178 @@ void AiService::showCommentaryDialog()
+             {"finale", finale->isChecked()},
+             {"visual_review", review->isChecked()},
+             {"hardsub", hardsub->currentData().toString()},
+-            {"prev_source", kind->currentData().toString() == QLatin1String("recap") ? prev->text().trimmed() : QString()},
++            {"prev_source", kind->currentData().toString() != QLatin1String("film") ? prev->text().trimmed() : QString()},
+             {"excluded", excluded->text().trimmed()},
++            {"export", exportBox->isChecked()},
+             {"force", force},
+         };
++        if (kind->currentData().toString() == QLatin1String("series")) {
++            QJsonArray episodes;
++            for (int i = 0; i < epList->count(); ++i)
++                episodes.append(epList->item(i)->text());
++            for (const auto &key : {"source", "kind", "finale", "export", "excluded", "start_sec", "cutoff_sec"})
++                params.remove(QLatin1String(key)); // per-episode values do not apply to the whole season
++            params.insert("episodes", episodes);
++            params.insert("finale_last", finale->isChecked());
++            params.insert("skip_done", skipDone->isChecked());
++            runTask(QStringLiteral("commentary_series"), params, tr("剧集解说（%1 集）").arg(episodes.size()));
++            return;
++        }
+         runTask(QStringLiteral("commentary"), params, tr("一键生成解说"));
+     });
+ }
+ 
++void AiService::showMergeSeriesDialog()
++{
++    QDialog dialog(&MAIN);
++    dialog.setWindowTitle(tr("合并剧集解说"));
++    fitToScreen(dialog, 720, 100);
++    auto *form = new QFormLayout(&dialog);
++    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
++
++    auto *list = new QListWidget;
++    list->setMinimumHeight(150);
++    list->setSelectionMode(QAbstractItemView::ExtendedSelection);
++    auto *addFiles = new QPushButton(tr("添加文件…"));
++    auto *addDir = new QPushButton(tr("添加文件夹…"));
++    auto *remove = new QPushButton(tr("移除"));
++    auto *clear = new QPushButton(tr("清空"));
++    auto *listRow = new QWidget;
++    auto *listH = new QHBoxLayout(listRow);
++    listH->setContentsMargins(0, 0, 0, 0);
++    listH->addWidget(list, 1);
++    auto *buttonsV = new QVBoxLayout;
++    for (auto *b : {addFiles, addDir, remove, clear})
++        buttonsV->addWidget(b);
++    buttonsV->addStretch(1);
++    listH->addLayout(buttonsV);
++    form->addRow(tr("每集解说"), listRow);
++
++    const QString lastDir = QSettings(QStringLiteral("Meltytech"), QStringLiteral("Shotcut"))
++                                .value(QStringLiteral("aicut/mergeDir")).toString();
++    auto add = [list](const QStringList &paths) {
++        QStringList all;
++        for (int i = 0; i < list->count(); ++i)
++            all << list->item(i)->text();
++        for (const auto &p : paths) {
++            const QString f = QDir::toNativeSeparators(p);
++            if (!all.contains(f, Qt::CaseInsensitive))
++                all << f;
++        }
++        QCollator collator;
++        collator.setNumericMode(true);
++        std::sort(all.begin(), all.end(), [&collator](const QString &a, const QString &b) {
++            return collator.compare(QFileInfo(a).fileName(), QFileInfo(b).fileName()) < 0;
++        });
++        list->clear();
++        list->addItems(all);
++    };
++    connect(addFiles, &QPushButton::clicked, list, [list, add, lastDir]() {
++        const QStringList f = QFileDialog::getOpenFileNames(list, tr("选择每集的解说视频（可多选）"), lastDir,
++                                                            tr("视频 (*.mp4);;所有文件 (*)"));
++        if (!f.isEmpty()) {
++            QSettings(QStringLiteral("Meltytech"), QStringLiteral("Shotcut"))
++                .setValue(QStringLiteral("aicut/mergeDir"), QFileInfo(f.first()).absolutePath());
++            add(f);
++        }
++    });
++    connect(addDir, &QPushButton::clicked, list, [list, add, lastDir]() {
++        const QString d = QFileDialog::getExistingDirectory(list, tr("选择装着各集解说视频（xx-解说.mp4）的文件夹"), lastDir);
++        if (d.isEmpty())
++            return;
++        QSettings(QStringLiteral("Meltytech"), QStringLiteral("Shotcut"))
++            .setValue(QStringLiteral("aicut/mergeDir"), d);
++        QStringList files;
++        for (const auto &fi : QDir(d).entryInfoList({QStringLiteral("*解说*.mp4")}, QDir::Files))
++            if (!fi.fileName().contains(QStringLiteral("全集")))
++                files << fi.absoluteFilePath();
++        if (files.isEmpty())
++            QMessageBox::information(list, tr("合并剧集解说"), tr("这个文件夹里没有“…-解说.mp4”。先用“一键生成解说（多集）”生成每集。"));
++        add(files);
++    });
++    connect(remove, &QPushButton::clicked, list, [list]() { qDeleteAll(list->selectedItems()); });
++    connect(clear, &QPushButton::clicked, list, &QListWidget::clear);
++
++    auto *title = new QLineEdit;
++    title->setPlaceholderText(tr("剧名，例如“漫长的季节”；成片叫“剧名-全集解说.mp4”，留空就叫“全集解说”"));
++    form->addRow(tr("剧名"), title);
++    auto *outDir = new QLineEdit;
++    outDir->setPlaceholderText(tr("可选，留空放在第一集解说视频旁边"));
++    auto *outBrowse = new QPushButton(tr("浏览…"));
++    connect(outBrowse, &QPushButton::clicked, outDir, [outDir, lastDir]() {
++        const QString d = QFileDialog::getExistingDirectory(outDir, tr("成片保存到"), outDir->text().isEmpty() ? lastDir : outDir->text());
++        if (!d.isEmpty())
++            outDir->setText(QDir::toNativeSeparators(d));
++    });
++    auto *outRow = new QWidget;
++    auto *outH = new QHBoxLayout(outRow);
++    outH->setContentsMargins(0, 0, 0, 0);
++    outH->addWidget(outDir, 1);
++    outH->addWidget(outBrowse);
++    form->addRow(tr("保存到"), outRow);
++
++    auto *dropIntro = new QCheckBox(tr("去掉第 2 集起每集开头的“前情承接”和开场钩子（上一集刚看过，合在一起会重复）"));
++    dropIntro->setChecked(true);
++    form->addRow(QString(), dropIntro);
++    auto *dropFinale = new QCheckBox(tr("去掉最后一集以外每集的“全剧终”收尾（终章）"));
++    dropFinale->setChecked(true);
++    form->addRow(QString(), dropFinale);
++    auto *tail = new QSpinBox;
++    tail->setRange(0, 5);
++    tail->setSuffix(tr(" 句"));
++    tail->setToolTip(tr("每集结尾通常有一两句给下一集留悬念的话（“下一集会怎样？”），连着看时可以去掉；0 = 保留"));
++    form->addRow(tr("每集结尾去掉最后"), tail);
++    auto *fade = new QDoubleSpinBox;
++    fade->setRange(0, 2);
++    fade->setSingleStep(0.1);
++    fade->setDecimals(1);
++    fade->setValue(0.4);
++    fade->setSuffix(tr(" 秒"));
++    fade->setToolTip(tr("集与集之间额外加的淡出 / 淡入；0 = 不加（每集结尾本来就有淡出）"));
++    form->addRow(tr("集与集之间淡入淡出"), fade);
++    auto *chapters = new QCheckBox(tr("写入章节（播放器里能按集跳转），并保存“分集时间.txt”（可直接当 YouTube 章节）"));
++    chapters->setChecked(true);
++    form->addRow(QString(), chapters);
++
++    auto *note = new QLabel(tr("先用“一键生成解说（多集）”把每一集做好，再在这里合成整季的完整解说。\n"
++                               "不是简单拼接：按各集保存的生成记录，去掉重复的开头和中间集的收尾，第 1 集的开场和最后一集的结尾保留；"
++                               "生成记录对不上的集（改过时间线后又导出过）整集直接拼上，并在结果里提示。\n"
++                               "只处理视频文件，不影响当前打开的工程。会重新编码，一季大约要几分钟到半小时。"));
++    note->setWordWrap(true);
++    form->addRow(note);
++
++    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
++    buttons->button(QDialogButtonBox::Ok)->setText(tr("开始合并"));
++    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&]() {
++        if (list->count() < 2)
++            QMessageBox::information(&dialog, dialog.windowTitle(), tr("至少要添加 2 集解说视频。"));
++        else
++            dialog.accept();
++    });
++    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
++    form->addRow(buttons);
++    if (dialog.exec() != QDialog::Accepted)
++        return;
++
++    QJsonArray videos;
++    for (int i = 0; i < list->count(); ++i)
++        videos.append(list->item(i)->text());
++    QString output;
++    if (!outDir->text().trimmed().isEmpty()) {
++        const QString name = title->text().trimmed().isEmpty() ? tr("全集解说") : title->text().trimmed();
++        output = QDir(outDir->text().trimmed()).absoluteFilePath(name + QStringLiteral("-全集解说.mp4"));
++    }
++    const QJsonObject params{{"videos", videos},
++                             {"title", title->text().trimmed()},
++                             {"output", output},
++                             {"drop_intro", dropIntro->isChecked()},
++                             {"drop_finale", dropFinale->isChecked()},
++                             {"drop_tail", tail->value()},
++                             {"fade_sec", fade->value()},
++                             {"chapters", chapters->isChecked()}};
++    runTask(QStringLiteral("merge_series"), params, tr("合并剧集解说"));
++}
++
+ bool AiService::confirmNewProject(const QString &title, bool &force)
+ {
+     force = false;
+@@ -1472,6 +1811,9 @@ void AiService::showPhotoVideoDialog()
+     extra->setMaximumHeight(70);
+     form->addRow(tr("其他要求"), extra);
+ 
++    auto *exportBox = new QCheckBox(tr("生成后自动导出 MP4（和工程放在同一个文件夹）"));
++    exportBox->setChecked(true);
++    form->addRow(QString(), exportBox);
+     auto *note = new QLabel(tr("流程：照片转正并铺满画面 → AI 看图起标题、选调色和配乐情绪 → 配乐分析节拍 → "
+                                "照片按节拍切换，加运动和转场 → 生成可编辑的新工程（保存在第一张照片旁边的“aicut成片-时间”文件夹）。"
+                                "会新建工程，替换当前时间线。"));
+@@ -1521,6 +1863,7 @@ void AiService::showPhotoVideoDialog()
+         {"narration", w == QLatin1String("narration")},
+         {"extra", extra->toPlainText().trimmed()},
+         {"force", force},
++        {"export", exportBox->isChecked()},
+     };
+     if (w == QLatin1String("narration")) {
+         params.insert("engine", engine->currentData().toString());
+@@ -2051,7 +2394,10 @@ void AiService::showShortVideoDialog()
+     titleH->addWidget(noTitle);
+     form->addRow(tr("标题"), titleRow);
+ 
+-    auto *note = new QLabel(tr("会新建工程：背景视频铺满画面，字幕一次一句，配音和配乐按文案情绪搭配。"
++    auto *exportBox = new QCheckBox(tr("生成后自动导出 MP4（和工程放在同一个文件夹）"));
++    exportBox->setChecked(true);
++    form->addRow(QString(), exportBox);
++    auto *note = new QLabel(tr("会新建工程：背景视频铺满画面，字幕一次一句，配音和配乐按文案情绪搭配，最后导出 MP4。"
+                                "做完是普通工程，字、配乐、调色都能接着改。"));
+     note->setWordWrap(true);
+     outer->addWidget(note);
+@@ -2093,7 +2439,8 @@ void AiService::showShortVideoDialog()
+                        {"title", noTitle->isChecked() ? QString() : title->text().trimmed()},
+                        {"title_mode", noTitle->isChecked() ? QStringLiteral("none")
+                                       : (title->text().trimmed().isEmpty() ? QStringLiteral("auto") : QStringLiteral("text"))},
+-                       {"force", force}};
++                       {"force", force},
++                       {"export", exportBox->isChecked()}};
+     const QString style = subStyle->currentIndex() == 0 && subStyle->currentText() == subStyle->itemText(0)
+                               ? QString() : subStyle->currentText().trimmed();
+     params.insert("subtitle_template", style);
+@@ -2789,6 +3136,25 @@ void AiService::showRecordDialog(bool screen)
+         minimize->setChecked(true);
+         form->addRow(QString(), minimize);
+ 
++        // Start from what was used last time; the one-key shortcuts (quickRecord) use the same values.
++        QSettings saved(QStringLiteral("Meltytech"), QStringLiteral("Shotcut"));
++        if (saved.contains(QStringLiteral("aicut/record/mic"))) {
++            const int i = mic->findData(saved.value(QStringLiteral("aicut/record/mic")).toString());
++            if (i >= 0)
++                mic->setCurrentIndex(i);
++        }
++        if (saved.contains(QStringLiteral("aicut/record/system")) && system->isEnabled())
++            system->setChecked(saved.value(QStringLiteral("aicut/record/system")).toBool());
++        if (saved.contains(QStringLiteral("aicut/record/monitor"))) {
++            const int i = monitor->findData(saved.value(QStringLiteral("aicut/record/monitor")).toInt());
++            if (i >= 0)
++                monitor->setCurrentIndex(i);
++        }
++        if (saved.contains(QStringLiteral("aicut/record/fps")))
++            fps->setValue(saved.value(QStringLiteral("aicut/record/fps")).toInt());
++        if (saved.contains(QStringLiteral("aicut/record/minimize")))
++            minimize->setChecked(saved.value(QStringLiteral("aicut/record/minimize")).toBool());
++
+         auto *title = new QLineEdit;
+         title->setPlaceholderText(tr("可选：例如“周会”，用作文件夹和文件名"));
+         form->addRow(tr("标题"), title);
+@@ -2831,29 +3197,88 @@ void AiService::showRecordDialog(bool screen)
+                          {"mic", mic->currentData().toString()},
+                          {"system", system->isChecked()},
+                          {"title", title->text().trimmed()}};
++        saved.setValue(QStringLiteral("aicut/record/mic"), mic->currentData().toString());
++        saved.setValue(QStringLiteral("aicut/record/system"), system->isChecked());
+         if (isScreen) {
+             body.insert(QStringLiteral("monitor"), monitor->currentData().toInt());
+             body.insert(QStringLiteral("fps"), fps->value());
++            saved.setValue(QStringLiteral("aicut/record/monitor"), monitor->currentData().toInt());
++            saved.setValue(QStringLiteral("aicut/record/fps"), fps->value());
++            saved.setValue(QStringLiteral("aicut/record/minimize"), minimize->isChecked());
+         }
+-        const bool minimizeNow = isScreen && minimize->isChecked();
+-        MAIN.showStatusMessage(tr("正在开始录制…"));
+-        request("POST", QStringLiteral("/record/start"), body,
+-                [this, minimizeNow](const QJsonObject &, const QString &startError) {
+-                    if (!startError.isEmpty()) {
+-                        QMessageBox::warning(&MAIN, tr("录制"), startError);
+-                        return;
+-                    }
+-                    recordBar()->attach();
+-                    if (minimizeNow) {
+-                        m_restoreAfterRecord = true;
+-                        MAIN.showMinimized();
+-                    }
+-                },
+-                45000);
++        startRecording(body, isScreen && minimize->isChecked());
+     },
+             30000);
+ }
+ 
++void AiService::startRecording(const QJsonObject &body, bool minimizeAfterStart)
++{
++    m_recordStarting = true;
++    MAIN.showStatusMessage(tr("正在开始录制…"));
++    request("POST", QStringLiteral("/record/start"), body,
++            [this, minimizeAfterStart](const QJsonObject &, const QString &startError) {
++                m_recordStarting = false;
++                if (!startError.isEmpty()) {
++                    QMessageBox::warning(&MAIN, tr("录制"), startError);
++                    return;
++                }
++                recordBar()->attach();
++                if (minimizeAfterStart) {
++                    m_restoreAfterRecord = true;
++                    MAIN.showMinimized();
++                }
++            },
++            45000);
++}
++
++void AiService::quickRecord(bool screen)
++{
++    if (m_recordStarting) {
++        MAIN.showStatusMessage(tr("录制正在启动，请稍候…"));
++        return;
++    }
++    if (m_recordBar && m_recordBar->isAttached()) {
++        const QString state = m_recordBar->state();
++        if (state == QLatin1String("recording") || state == QLatin1String("paused")) {
++            if (m_recordBar->isScreen() == screen) {
++                m_recordBar->stopRecording();
++                MAIN.showStatusMessage(tr("正在停止并保存…"));
++            } else {
++                QMessageBox::information(&MAIN, tr("录制"),
++                                         m_recordBar->isScreen()
++                                             ? tr("正在录屏，请先停止录屏（再按一次“一键录屏”，或点“AICut 录制”小窗口里的“停止并保存”）。")
++                                             : tr("正在录音，请先停止录音（再按一次“一键录音”，或点“AICut 录制”小窗口里的“停止并保存”）。"));
++            }
++        } else {
++            MAIN.showStatusMessage(tr("录制正在启动或保存，请稍候…"));
++        }
++        return;
++    }
++    // Same choices as the dialog; nothing saved yet: default microphone + computer sound, first screen.
++    const QSettings saved(QStringLiteral("Meltytech"), QStringLiteral("Shotcut"));
++    QJsonObject body{{"mode", screen ? QStringLiteral("screen") : QStringLiteral("audio")},
++                     {"mic", saved.value(QStringLiteral("aicut/record/mic"), QStringLiteral("default")).toString()},
++                     {"system", saved.value(QStringLiteral("aicut/record/system"), true).toBool()}};
++    bool minimize = false;
++    if (screen) {
++        body.insert(QStringLiteral("monitor"), saved.value(QStringLiteral("aicut/record/monitor"), 0).toInt());
++        if (saved.contains(QStringLiteral("aicut/record/fps")))
++            body.insert(QStringLiteral("fps"), saved.value(QStringLiteral("aicut/record/fps")).toInt());
++        minimize = saved.value(QStringLiteral("aicut/record/minimize"), true).toBool();
++    }
++    startRecording(body, minimize);
++}
++
++void AiService::toggleRecordingPause()
++{
++    if (m_recordBar && m_recordBar->isAttached()
++        && (m_recordBar->state() == QLatin1String("recording")
++            || m_recordBar->state() == QLatin1String("paused")))
++        m_recordBar->togglePause();
++    else
++        MAIN.showStatusMessage(tr("现在没有正在进行的录制。"));
++}
++
+ void AiService::onRecordingFinished(const QJsonObject &st)
+ {
+     if (m_restoreAfterRecord) {
+@@ -3165,6 +3590,25 @@ void AiService::finishTask(const QJsonObject &task)
+             box.exec();
+             if (box.clickedButton() == publish)
+                 showPublishDialog(exported);
++        } else if (QFileInfo::exists(result.value(QLatin1String("video")).toString())) {
++            // one-click generators that ended with the exported MP4 (解说 / 剧集 / 小视频 / 图片成片)
++            const QString video = QDir::toNativeSeparators(result.value(QLatin1String("video")).toString());
++            const QString folder = result.value(QLatin1String("folder")).toString(QFileInfo(video).absolutePath());
++            QSettings(QStringLiteral("Meltytech"), QStringLiteral("Shotcut"))
++                .setValue(QStringLiteral("aicut/lastExport"), video);
++            QMessageBox box(QMessageBox::Information, title, summary, QMessageBox::NoButton, &MAIN);
++            auto *play = box.addButton(tr("播放成片"), QMessageBox::ActionRole);
++            auto *open = box.addButton(tr("打开所在文件夹"), QMessageBox::ActionRole);
++            auto *publish = box.addButton(tr("一键发布到抖音 / 视频号…"), QMessageBox::ActionRole);
++            box.addButton(tr("关闭"), QMessageBox::RejectRole);
++            box.setProperty("aicutRemoteOk", true); // the AI assistant may go on while this is open
++            box.exec();
++            if (box.clickedButton() == play)
++                QDesktopServices::openUrl(QUrl::fromLocalFile(video));
++            else if (box.clickedButton() == open)
++                QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
++            else if (box.clickedButton() == publish)
++                showPublishDialog(video);
+         } else if (title == tr("转写与总结") && result.contains(QLatin1String("files"))) {
+             showTranscriptResult(result, title);
+         } else {
+diff --git a/src/remote/aiservice.h b/src/remote/aiservice.h
+index eec0dfa..252e866 100644
+--- a/src/remote/aiservice.h
++++ b/src/remote/aiservice.h
+@@ -28,6 +28,7 @@
+ 
+ class AiChatDock;
+ class StockDock;
++class QAction;
+ class QComboBox;
+ class QMenu;
+ class QNetworkAccessManager;
+@@ -77,6 +78,7 @@ private:
+     void showVoiceoverDialog();
+     void showExportDialog();
+     void showCommentaryDialog();
++    void showMergeSeriesDialog();
+     void showPhotoVideoDialog();
+     void showPhotoEffectDialog();
+     void showQualityCheckDialog();
+@@ -87,6 +89,10 @@ private:
+     void showYoutubeDubDialog();
+     // 录音 / 录屏 / 转写与总结
+     void showRecordDialog(bool screen);
++    /// Shortcut path: starts with the settings last used in the dialog, or stops the running one.
++    void quickRecord(bool screen);
++    void startRecording(const QJsonObject &body, bool minimizeAfterStart);
++    void toggleRecordingPause();
+     void showTranscribeDialog(const QString &source = QString());
+     void openRecordFolder();
+     void showTranscriptResult(const QJsonObject &result, const QString &title);
+@@ -121,6 +127,10 @@ private:
+     QTimer *m_recordWatch = nullptr;
+     bool m_recordWatching = false;
+     bool m_restoreAfterRecord = false;
++    bool m_recordStarting = false;
++    QAction *m_quickAudioAction = nullptr;
++    QAction *m_quickScreenAction = nullptr;
++    QAction *m_quickPauseAction = nullptr;
+     QString m_recordDir;
+ 
+     QString m_taskId;
+diff --git a/src/remote/recordbar.cpp b/src/remote/recordbar.cpp
+index a2aa94e..cf7d194 100644
+--- a/src/remote/recordbar.cpp
++++ b/src/remote/recordbar.cpp
+@@ -133,6 +133,18 @@ void RecordBar::attach()
+     poll();
+ }
+ 
++void RecordBar::stopRecording()
++{
++    if (m_stop->isEnabled())
++        m_stop->click();
++}
++
++void RecordBar::togglePause()
++{
++    if (m_pause->isEnabled())
++        m_pause->click();
++}
++
+ void RecordBar::detach()
+ {
+     m_timer->stop();
+@@ -198,6 +210,7 @@ void RecordBar::apply(const QJsonObject &st)
+     }
+     m_state = state;
+     const bool screen = st.value(QLatin1String("mode")).toString() == QLatin1String("screen");
++    m_screen = screen;
+     const QString what = screen ? tr("录屏") : tr("录音");
+     const QString time = clock(st.value(QLatin1String("elapsed")).toDouble());
+     if (state == QLatin1String("recording")) {
+diff --git a/src/remote/recordbar.h b/src/remote/recordbar.h
+index 84f662a..ce4bbdd 100644
+--- a/src/remote/recordbar.h
++++ b/src/remote/recordbar.h
+@@ -42,6 +42,13 @@ public:
+     /// Shows the bar and polls the recording status until it ends.
+     void attach();
+     bool isAttached() const;
++    /// "recording", "paused", "finalizing", ... ; empty until the first status arrives.
++    QString state() const { return m_state; }
++    /// True when the running recording is a screen recording (false: audio only).
++    bool isScreen() const { return m_screen; }
++    /// Same as clicking "停止并保存" / "暂停" ("继续"); does nothing when the button is disabled.
++    void stopRecording();
++    void togglePause();
+ 
+ signals:
+     /// The recording ended: state "done" (outputs filled in) or "error".
+@@ -68,6 +75,7 @@ private:
+     QPushButton *m_pause;
+     QPushButton *m_stop;
+     QString m_state;
++    bool m_screen = false;
+     bool m_busy = false;
+     bool m_placed = false;
+     int m_failures = 0;
 -- 
 2.34.0.windows.1
 

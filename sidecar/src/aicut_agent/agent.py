@@ -38,6 +38,7 @@ from .config import Config, config_dir
 log = logging.getLogger("aicut.agent")
 
 KEEP_IMAGES = 2
+EMPTY_RETRIES = 3  # empty answers from the model in a row before giving up
 # Tool results older than the newest KEEP_RESULTS ones are cut to RESULT_STUB characters, so that a long
 # turn (no step limit) does not drag an ever growing history to the model.
 KEEP_RESULTS = 20
@@ -52,7 +53,8 @@ LONG = {"auto_subtitle": 900, "voiceover": 600, "export_video": 1800, "task_stat
         "make_photo_video": 1800, "make_photo_effect": 600, "check_video": 1800,
         "revoice_commentary": 600, "rough_cut": 1800, "make_short_video": 1800,
         "publish_video": 3600, "publish_login": 360, "youtube_dub": 7200, "transcribe_recording": 7200,
-        "stop_recording": 180}
+        "stop_recording": 180, "make_commentary": 3600, "make_commentary_series": 3600,
+        "merge_commentary_series": 7200}
 
 SYSTEM_PROMPT = """你是 AICut 视频剪辑器（基于 Shotcut）里的剪辑助手，用中文和用户交流，通过工具直接修改用户正在编辑的工程。
 
@@ -90,6 +92,14 @@ SYSTEM_PROMPT = """你是 AICut 视频剪辑器（基于 Shotcut）里的剪辑�
   想先看/听就用 preview_stock；选定后 add_stock(id) 下载高清并放上时间线（配乐、音效自动进音频轨）。
   用户已经明确让你直接挑时，自己看缩略图选最合适的。CC BY 授权的素材要提醒用户署名。
   以前下载过的素材用 list_stock_library 查。不要编造素材 id。
+- 一键生成解说（make_commentary）、一键生成小视频（make_short_video）、一键图片成片（make_photo_video）最后一步会自动
+  导出 MP4（结果里的 video），不用再调 export_video；用户说“先不导出”时传 export=false。用户在时间线上又改过之后才需要重新导出。
+- 剧集要做多集 / 全集解说：make_commentary_series(episodes=[文件或文件夹]) 一个后台任务逐集生成，每集以导出成片结束，
+  自动用上一集做前情承接、沿用人名；title 填剧名；从中间某集开始时 previous_episode 填它的上一集。
+  耗时很长（每集十几到几十分钟），开始后告诉用户可以去做别的事，进度在任务里；不要一集一集地分别调用 make_commentary。
+- 把整季每一集的解说视频合成一个完整的剧情解说：merge_commentary_series(videos=[每集的 -解说.mp4 或装着它们的文件夹], title=剧名)。
+  它不是简单拼接：按每集的生成记录剪掉第 2 集起的前情承接和开场钩子、非最后一集的“全剧终”收尾（drop_tail_lines 可再去掉每集结尾的
+  悬念句），集与集之间淡入淡出，并写入章节。只处理文件，不动当前工程。
 - 一键解说生成的工程：用户要改某句解说时，用 revoice_commentary(changes=[{line 或 at_sec, text}]) 重配并替换；
   用户说“我在字幕里改了几句”时，不传 changes 直接调用。
 - 导出前或用户问“声音大小合不合适 / 有没有问题”时，用 check_video 质检（响度、破音、静音、黑屏），
@@ -217,6 +227,8 @@ class StreamAccumulator:
             raise RuntimeError(f"大模型接口出错：{str(chunk['error'])[:300]}")
         text = ""
         for choice in chunk.get("choices") or []:
+            if choice.get("finish_reason"):
+                self.finish_reason = choice["finish_reason"]
             delta = choice.get("delta") or choice.get("message") or {}
             for tc in delta.get("tool_calls") or []:
                 idx = int(tc.get("index", len(self.calls)))
@@ -227,6 +239,8 @@ class StreamAccumulator:
                 text += rest["content"]
             _merge_delta(self.msg, rest)
         return text
+
+    finish_reason = ""
 
     def message(self) -> dict[str, Any]:
         msg = dict(self.msg)
@@ -393,9 +407,11 @@ class ChatSession:
         if resp.status_code >= 400:
             raise RuntimeError(f"大模型接口 HTTP {resp.status_code}: {resp.text[:400]}")
         choice = resp.json()["choices"][0]
+        self._finish = choice.get("finish_reason") or ""
         return choice["message"]
 
     _streamed = False  # text of the current attempt already shown (no retry then)
+    _finish = ""  # finish_reason of the last model answer (for the log)
     _no_stream = False  # the endpoint rejected stream=true once; do not try again
 
     async def _llm_stream(self, client: httpx.AsyncClient, payload: dict[str, Any],
@@ -418,6 +434,7 @@ class ChatSession:
                 if text:
                     self._streamed = True
                     self.emit("delta", text=text)
+        self._finish = acc.finish_reason
         return acc.message()
 
     async def _context(self) -> str:
@@ -485,18 +502,38 @@ class ChatSession:
             async with httpx.AsyncClient(base_url=base, headers={"Authorization": f"Bearer {key}"},
                                          timeout=httpx.Timeout(timeout, connect=15)) as client:
                 step = 0
+                empty = 0
                 max_steps = self.max_steps()
                 while True:
                     if max_steps and step >= max_steps:
                         self.emit("assistant", text=f"（已达到设置里的单轮最多 {max_steps} 步工具调用，先停在这里。）")
                         break
                     step += 1
+                    self._drop_empty_answers()
                     self._compact_old_results()
                     self.emit("status", text="思考中…")
                     msg = await self._llm(client, tools)
                     # Keep the message as returned (Gemini needs its thought signatures back).
                     msg = {k: v for k, v in msg.items() if v is not None}
                     msg.setdefault("role", "assistant")
+                    if not msg.get("content") and not msg.get("tool_calls"):
+                        # The gateway / model sometimes answers with nothing (only thought signatures, finish_reason
+                        # "tool_calls" but no call). Treating it as "finished" left the user staring at a silent
+                        # panel, and keeping it in the history made the next answers empty too.
+                        empty += 1
+                        log.warning("empty answer from the model (finish_reason=%s), attempt %d/%d",
+                                    self._finish or "?", empty, EMPTY_RETRIES)
+                        if empty >= EMPTY_RETRIES:
+                            raise RuntimeError("大模型连续 %d 次没有给出任何内容（也没有调用工具）。多半是接口临时出问题，"
+                                               "稍等一会儿发一句“继续”；还不行就换一个说法，或者在 AI 设置里换个对话模型。" % EMPTY_RETRIES)
+                        self.emit("status", text=f"大模型返回了空回复，重试 {empty}/{EMPTY_RETRIES - 1}…")
+                        if empty >= 2:
+                            self.messages.append({"role": "user", "content": "（系统提示：你上一次的回复是空的。请继续完成任务："
+                                                  "需要操作就直接调用工具，做完了就用文字说明结果。）"})
+                        await asyncio.sleep(1.0)
+                        step -= 1
+                        continue
+                    empty = 0
                     self.messages.append(msg)
                     if msg.get("content"):
                         self.emit("assistant", text=msg["content"])
@@ -566,6 +603,10 @@ class ChatSession:
             return max(0, int(self.cfg.get("chat", "max_steps") or 0))
         except (TypeError, ValueError):
             return 0
+
+    def _drop_empty_answers(self) -> None:
+        self.messages[:] = [m for m in self.messages
+                            if not (m.get("role") == "assistant" and not m.get("content") and not m.get("tool_calls"))]
 
     def _compact_old_results(self) -> None:
         """Old tool results are rarely needed again (the model can ask again): keep only a stub."""

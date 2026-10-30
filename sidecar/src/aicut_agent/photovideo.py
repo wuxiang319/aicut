@@ -119,7 +119,7 @@ async def make_photo_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *,
                            title: str = "", title_mode: str = "auto", captions: bool = False,
                            narration: bool = False, engine: str | None = None, voice: str | None = None,
                            rate: float | None = None, extra: str = "", output_dir: str | None = None,
-                           force: bool = False) -> dict[str, Any]:
+                           force: bool = False, export: bool = True) -> dict[str, Any]:
     t0 = time.time()
     if orientation not in photos.PROFILES:
         raise ValueError(f"orientation 只能是 {', '.join(photos.PROFILES)}")
@@ -378,6 +378,14 @@ async def make_photo_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *,
     project = out / f"{safe}.mlt"
     await sc.call("project.save", path=str(project))
     await sc.call("player.seek", position=0)
+    video: str | None = None
+    export_line = "时间线上可以直接修改；满意后用 AI > 快速导出 MP4。"
+    if export:
+        from .pipelines import export_result
+
+        video, export_line = await export_result(ctx, sc, out / f"{safe}.mp4", 90, 99.5)
+        if video:
+            export_line += "\n时间线上还可以修改，改完要重新导出（AI > 快速导出 MP4）。"
     summary = (f"图片成片完成：{n} 张照片，{total:.1f} 秒，{prof['name']}。\n"
                f"标题：{title or '无'}；调色：{effects.PRESETS[look].label if look in effects.PRESETS else '原色'}；"
                f"配乐：{music_note}。\n"
@@ -385,8 +393,8 @@ async def make_photo_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *,
                f"运动：{'无' if motion == 'none' else '推近/拉远/平移交替'}；"
                f"{'旁白 %d 句' % sum(1 for x in narr if x) if any(narr) else ('字幕 %d 条' % len(cues) if cues else '无字幕')}。\n"
                + ("".join(f"注意：{x}\n" for x in notes))
-               + f"工程已保存：{project}\n用时 {time.time() - t0:.0f} 秒。时间线上可以直接修改；满意后用 AI > 快速导出 MP4。")
-    return {"summary": summary, "project": str(project), "photos": n, "duration_sec": round(total, 2),
+               + f"工程已保存：{project}\n用时 {time.time() - t0:.0f} 秒。\n" + export_line)
+    return {"summary": summary, "project": str(project), "video": video, "photos": n, "duration_sec": round(total, 2),
             "title": title, "look": look, "music": str(music) if music else None,
             "tempo": beat_info["tempo"] if beat_info else None, "cuts": cuts, "lengths": lengths,
             "transition_sec": d, "motions": motions, "notes": notes,

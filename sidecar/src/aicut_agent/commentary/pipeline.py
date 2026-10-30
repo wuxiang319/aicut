@@ -94,7 +94,16 @@ def _settings(p: dict[str, Any], cfg: Config) -> dict[str, Any]:
         "asr_check": bool(p.get("asr_check", cfg.get("commentary", "asr_check"))),
         "markers": bool(p.get("markers", True)),
         "force": bool(p.get("force", False)),
+        # last step: render <source>-解说.mp4 next to the source
+        "export": bool(p.get("export", True)),
+        # series batch: characters of the earlier episodes, so names stay the same
+        "series_cast": str(p.get("series_cast") or ""),
     }
+
+
+def output_video(src: Path) -> Path:
+    """Where the finished commentary of a source goes (next to it, so a series ends up in one folder)."""
+    return src.parent / f"{src.stem}-解说.mp4"
 
 
 def _source_key(src: Path) -> dict[str, Any]:
@@ -171,6 +180,75 @@ def _plan_acts(outline: dict[str, Any], scene_ids: list[str], total_lines: int) 
     for a in acts:
         a["lines"] = max(8, round(int(a.get("lines") or total_lines / len(acts)) * total_lines / planned))
     return acts
+
+
+JUMP_AHEAD = 30.0   # seconds: a line this far ahead of the lines after it is out of order
+
+
+def drop_forward_outliers(units: list[Unit], jump: float = JUMP_AHEAD) -> tuple[list[Unit], list[Unit]]:
+    """Lines whose anchor lies far AHEAD of the lines that follow them (the writer anchored a 'story' line
+    to a scene that comes much later, e.g. the opening-hook scene) are removed. Left in, one such line moves
+    the picture cursor to the end of the film and every following line - anchored where the story really
+    is - becomes 'more than 3 s behind the picture' and gets deleted by the re-anchoring step: an 8-minute
+    episode came out with 23 of 106 lines.
+
+    Opening-hook lines (they flash forward on purpose, and do not move the cursor) and lines on the previous
+    episode are not looked at. The in-order lines are the longest non-decreasing run of anchors.
+    Returns (kept units, dropped units)."""
+    idx = [i for i, u in enumerate(units) if u.source == "" and u.role not in ("hook", "recap")
+           and (u.kind == "narr" or u.kind == "quote")]
+    a = [units[i].match_start for i in idx]
+    n = len(a)
+    if n < 4:
+        return units, []
+    # longest non-decreasing subsequence, with the chain recoverable
+    tails: list[int] = []      # index (into a) of the smallest tail for each length
+    prev = [-1] * n
+    for i in range(n):
+        lo, hi = 0, len(tails)
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if a[tails[mid]] <= a[i]:
+                lo = mid + 1
+            else:
+                hi = mid
+        if lo > 0:
+            prev[i] = tails[lo - 1]
+        if lo == len(tails):
+            tails.append(i)
+        else:
+            tails[lo] = i
+    chain: set[int] = set()
+    k = tails[-1]
+    while k != -1:
+        chain.add(k)
+        k = prev[k]
+    drop: set[int] = set()
+    for pos in range(n):
+        if pos in chain:
+            continue
+        nxt = next((a[q] for q in range(pos + 1, n) if q in chain), None)
+        if nxt is not None and a[pos] > nxt + jump:
+            drop.add(idx[pos])
+    gone = [units[i] for i in sorted(drop)]
+    return [u for i, u in enumerate(units) if i not in drop], gone
+
+
+def _short_warning(report: dict[str, Any], s: dict[str, Any]) -> str:
+    """Say it when the commentary came out much shorter than asked, and why."""
+    got, want = float(report.get("duration_sec") or 0), float(s.get("target_sec") or 0)
+    if not want or got >= want * 0.7:
+        return ""
+    why = []
+    dropped = (report.get("shift_repair") or {}).get("dropped") or 0
+    if dropped:
+        why.append(f"{dropped} 句因为落后画面太多被删掉")
+    if report.get("out_of_order"):
+        why.append(f"{len(report['out_of_order'])} 句顺序错乱被删掉")
+    if report.get("unmatched"):
+        why.append(f"{len(report['unmatched'])} 句没能对上原片台词")
+    return (f"注意：成片只有 {got / 60:.1f} 分钟，比目标 {want / 60:.0f} 分钟短不少"
+            f"（{'；'.join(why) if why else '原因见 report.json'}）。可以再生成一次，或把“成片时长”调大。\n")
 
 
 def _dialogue_at(segments: list[dict[str, Any]], a: float, b: float) -> str:
@@ -584,6 +662,10 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
     max_quotes = 4 if target_min <= 6 else 6 if target_min <= 12 else 8 if target_min <= 20 else 10
     units, gate_notes = _gate_quotes(units, segments, max_quotes)
     quote_notes += gate_notes
+    units, out_of_order = drop_forward_outliers(units)
+    report["out_of_order"] = [{"id": u.id, "text": u.text, "anchor_sec": round(u.match_start, 1)} for u in out_of_order]
+    if out_of_order:
+        ctx.progress(49.6, f"{len(out_of_order)} 句解说的原片位置跳到了后面的剧情（顺序错乱），已删掉，免得带着后面的句子全部落后…")
 
     def assign() -> int:
         return _assign_windows(units, s["start_sec"], cutoff, cuts, s["excluded"], prev)
@@ -1054,6 +1136,14 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
     project = work / f"{safe}-解说.mlt"
     await sc.call("project.save", path=str(project))
     await sc.call("player.seek", position=0)
+    video: str | None = None
+    export_line = "时间线上可以直接修改；满意后用 AI > 快速导出 MP4。"
+    if s["export"]:
+        from ..pipelines import export_result
+
+        ctx.progress(93, "导出成片 MP4…")
+        video, line = await export_result(ctx, sc, output_video(src), 93, 99.5)
+        export_line = line + ("\n改了时间线后要重新导出（AI > 快速导出 MP4）。" if video else "")
 
     # report
     narr_units = [u for u in units if u.kind == "narr"]
@@ -1091,10 +1181,14 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
                f"落后画面 3 秒以上的句子：重新对齐 {report['shift_repair']['repaired']} 句、删掉 "
                f"{report['shift_repair']['dropped']} 句，剩余 {report['shifted_over_3s']} 句。\n"
                f"未能对齐原片台词而删掉的句子：{len(unmatched)}。\n"
+               + (f"顺序错乱（锚点跳到了后面的剧情）而删掉的句子：{len(report['out_of_order'])}。\n"
+                  if report.get("out_of_order") else "")
+               + _short_warning(report, s)
                + _extra_summary(report) +
                f"工程已保存：{project}\n"
                f"中间文件（转写、场景、大纲、报告）：{work}\n"
-               f"用时 {report['elapsed_sec'] // 60} 分 {report['elapsed_sec'] % 60} 秒，大模型调用 {writer.calls} 次，配音 {report['tts_chars']} 字。\n"
-               f"时间线上可以直接修改；满意后用 AI > 快速导出 MP4。")
-    return {"summary": summary, "project": str(project), "work_dir": str(work),
+               f"用时 {(time.time() - t_start) // 60:.0f} 分 {(time.time() - t_start) % 60:.0f} 秒，大模型调用 {writer.calls} 次，配音 {report['tts_chars']} 字。\n"
+               + export_line)
+    return {"summary": summary, "project": str(project), "work_dir": str(work), "video": video,
+            "title": title,
             "duration_sec": report["duration_sec"], "narration_lines": len(narr_units), "quotes": report["quotes"]}

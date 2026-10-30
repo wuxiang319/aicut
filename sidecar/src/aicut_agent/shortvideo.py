@@ -163,7 +163,7 @@ async def make_short_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *,
                            engine: str | None = None, rate: float | None = None, bgm: dict[str, Any] | None = None,
                            subtitle_template: str = "", look: str = "auto", title: str = "",
                            title_mode: str = "auto", output_dir: str | None = None,
-                           force: bool = False) -> dict[str, Any]:
+                           force: bool = False, export: bool = True) -> dict[str, Any]:
     from .ai.audio import wav_duration
     from .commentary.media import probe
 
@@ -364,6 +364,14 @@ async def make_short_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *,
     (out / "文案.txt").write_text("\n".join(([title] if title else []) + texts), encoding="utf-8")
     if credits:
         (out / "素材署名.txt").write_text("\n".join(credits), encoding="utf-8")
+    video: str | None = None
+    export_line = "时间线上可以直接改字、换配乐；满意后 AI > 快速导出 MP4。"
+    if export:
+        from .pipelines import export_result
+
+        video, export_line = await export_result(ctx, sc, out / f"{safe}.mp4", 88, 99.5)
+        if video:
+            export_line += "\n时间线上还可以改字、换配乐，改完要重新导出（AI > 快速导出 MP4）。"
     vlabel = "无" if voice == "none" else f"{VOICES.get(voice, (voice,))[0]}（{voice_used}）"
     summary = (f"小视频完成：{total:.1f} 秒，{oname}，{len(texts)} 句文案。\n"
                f"标题：{title or '无'}；调色：{effects.PRESETS[look].label if look in effects.PRESETS else '原色'}；"
@@ -371,8 +379,9 @@ async def make_short_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *,
                f"配乐：{music_note}（情绪：{mood}）。\n文案：\n" + "\n".join(f"  {t}" for t in texts) + "\n"
                + ("".join(f"注意：{x}\n" for x in notes))
                + (f"背景视频来自在线素材，署名见 {out / '素材署名.txt'}\n" if credits else "")
-               + f"工程已保存：{project}\n用时 {time.time() - t0:.0f} 秒。时间线上可以直接改字、换配乐；满意后 AI > 快速导出 MP4。")
-    return {"summary": summary, "project": str(project), "duration_sec": total, "lines": texts, "title": title,
+               + f"工程已保存：{project}\n用时 {time.time() - t0:.0f} 秒。\n" + export_line)
+    return {"summary": summary, "project": str(project), "video": video, "duration_sec": total, "lines": texts,
+            "title": title,
             "mood": mood, "look": look, "voice": voice_used, "music": str(music) if music else None,
             "videos": [str(f) for f in files], "notes": notes, "llm_calls": writer.calls if writer else 0}
 

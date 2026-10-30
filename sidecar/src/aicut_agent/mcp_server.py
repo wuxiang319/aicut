@@ -593,11 +593,13 @@ async def make_commentary(source: str, kind: Literal["film", "recap"] = "film",
                           start_sec: float | None = None, credits_start_sec: float | None = None,
                           finale: bool = True, extra: str = "", visual_review: bool | None = None,
                           previous_episode: str | None = None, excluded: str | None = None,
-                          wait_sec: float = 50) -> str:
+                          export: bool = True, wait_sec: float = 50) -> str:
     """One-click commentary video (电影深度解说 / 剧集解说) from a movie or episode file: full-film
     GPU transcription -> LLM dossier and 4-act plan -> Scene-First narration bound to real dialogue
     -> Azure narration at 1.22x -> original-audio quote inserts -> per-act BGM -> AI visual check
-    -> a new editable timeline with subtitles, saved as a project. Takes many minutes; poll task_status.
+    -> a new editable timeline with subtitles, saved as a project -> the finished MP4
+    (export=true, default: '<source name>-解说.mp4' next to the source; result 'video'). Takes many
+    minutes; poll task_status. For several episodes of a series use make_commentary_series.
     It REPLACES the open project (fails if it has unsaved changes) - ask the user first.
     hook_style: auto|suspense_question|result_first|counter_intuitive|ask_audience|detail_mystery|quote_open.
     ending_style: auto|landing|question|warm|reflect|light|echo. bgm_files: one per act (cycled);
@@ -610,8 +612,60 @@ async def make_commentary(source: str, kind: Literal["film", "recap"] = "film",
               "ending_note": ending_note, "voice": voice, "rate": rate_percent, "start_sec": start_sec,
               "cutoff_sec": credits_start_sec, "finale": finale, "extra": extra,
               "visual_review": visual_review, "prev_source": previous_episode, "excluded": excluded,
+              "export": export,
               "bgm": {"mode": "none"} if no_bgm else ({"mode": "files", "files": bgm_files} if bgm_files else {"mode": "auto"})}
     return await _run_task("commentary", params, wait_sec)
+
+
+@mcp.tool()
+async def make_commentary_series(episodes: list[str], previous_episode: str | None = None,
+                                 finale_last: bool = True, skip_done: bool = True,
+                                 target_minutes: float | None = None, mode: Literal["story", "essay"] = "story",
+                                 title: str | None = None, hook_style: str = "auto", hook_note: str = "",
+                                 ending_style: str = "auto", ending_note: str = "",
+                                 bgm_files: list[str] | None = None, no_bgm: bool = False,
+                                 voice: str | None = None, rate_percent: float | None = None,
+                                 extra: str = "", visual_review: bool | None = None,
+                                 discard_unsaved: bool = False, wait_sec: float = 50) -> str:
+    """剧集解说 for several episodes (or a whole season) in ONE background task: 'episodes' = episode
+    files and/or folders (all video files inside), put in episode order (S01E03 / 第3集 / natural
+    order). Each episode is a complete, independent make_commentary run that ends with its MP4
+    ('<episode name>-解说.mp4' next to the episode); episode N automatically uses episode N-1 as
+    previous_episode (前情承接 + skipping its opening song / "previously on"), and the character
+    names found so far are passed on so they stay the same. previous_episode = the episode before
+    the first one (when starting in the middle of a season). finale_last: the last listed episode
+    is the series finale (ending with 全剧终; the others end on a cliffhanger). skip_done: episodes
+    that already have their '-解说.mp4' are skipped, so running it again only does the missing ones.
+    title = the series name (each episode becomes "<title> 第N集"). A failed episode is reported
+    and the next one goes on. Takes about as long as one make_commentary per episode: poll
+    task_status. Replaces the open project (fails on unsaved changes unless discard_unsaved)."""
+    params = {"episodes": episodes, "prev_source": previous_episode or "", "finale_last": finale_last,
+              "skip_done": skip_done, "target_minutes": target_minutes, "mode": mode, "title": title or "",
+              "hook_style": hook_style, "hook_note": hook_note, "ending_style": ending_style,
+              "ending_note": ending_note, "voice": voice, "rate": rate_percent, "extra": extra,
+              "visual_review": visual_review, "force": discard_unsaved,
+              "bgm": {"mode": "none"} if no_bgm else ({"mode": "files", "files": bgm_files} if bgm_files else {"mode": "auto"})}
+    return await _run_task("commentary_series", params, wait_sec)
+
+
+@mcp.tool()
+async def merge_commentary_series(videos: list[str], title: str = "", output: str | None = None,
+                                  drop_intro: bool = True, drop_finale: bool = True, drop_tail_lines: int = 0,
+                                  fade_sec: float = 0.4, chapters: bool = True, wait_sec: float = 50) -> str:
+    """合并剧集解说: join the finished per-episode commentary videos ('<episode>-解说.mp4', from
+    make_commentary / make_commentary_series) into ONE complete-season video. 'videos' = the mp4 files
+    and/or folders holding them (episode order from the file names). It does not just concatenate:
+    using each episode's saved generation report it cuts, from every episode but the first, the
+    前情承接 (previous episode replayed) and the opening hook teaser (drop_intro), and from every
+    episode but the last the 终章/全剧终 closing lines (drop_finale) and optionally the last
+    drop_tail_lines narration lines (the cliff-hanger sentences). An episode whose report does not
+    match its video is joined whole (with a note). fade_sec = extra fade out/in at each join (0 = none);
+    chapters = chapter markers in the mp4 plus '<name>-分集时间.txt'. output = the mp4 path (default:
+    '<title>-全集解说.mp4' next to the first episode). Works on the files with ffmpeg, the open
+    project is untouched. Result 'video'. Long (re-encodes everything): poll task_status."""
+    params = {"videos": videos, "title": title, "output": output or "", "drop_intro": drop_intro,
+              "drop_finale": drop_finale, "drop_tail": drop_tail_lines, "fade_sec": fade_sec, "chapters": chapters}
+    return await _run_task("merge_series", params, wait_sec)
 
 
 @mcp.tool()
@@ -622,7 +676,7 @@ async def make_photo_video(images: list[str], orientation: Literal["landscape", 
                            music: str | None = None, no_music: bool = False, beat_sync: bool = True,
                            title: str = "", no_title: bool = False, captions: bool = False,
                            narration: bool = False, voice: str | None = None, extra: str = "",
-                           discard_unsaved: bool = False, wait_sec: float = 50) -> str:
+                           discard_unsaved: bool = False, export: bool = True, wait_sec: float = 50) -> str:
     """One-click photo video (一键图片成片): photo files and/or folders -> a NEW editable project
     with every photo fitted to the frame (fit: blur = blurred background, crop, fit = black bars),
     alternating motion (or one motion preset / 'none'), transitions between photos ('random'
@@ -630,14 +684,16 @@ async def make_photo_video(images: list[str], orientation: Literal["landscape", 
     ('auto' = AI picks, 'none', or a look preset), music from the BGM library picked by the
     photos' mood (or music=<file>, or no_music) with transitions cut on the beat, an AI title
     (or title=..., or no_title), optional AI captions per photo, or AI narration (TTS) with
-    subtitles. order: given | time (EXIF capture time) | ai (story order). REPLACES the open
+    subtitles. order: given | time (EXIF capture time) | ai (story order). Ends with the finished
+    MP4 next to the project (export=true, default; result 'video'). REPLACES the open
     project (fails on unsaved changes) - ask the user first. Background task: poll task_status."""
     bgm = {"mode": "none"} if no_music else ({"mode": "files", "files": [music]} if music else {"mode": "auto"})
     params = {"images": images, "orientation": orientation, "seconds": seconds_per_photo, "order": order,
               "fit": fit, "look": look, "motion": motion, "transition": transition,
               "transition_sec": transition_sec, "bgm": bgm, "beat_sync": beat_sync, "title": title,
               "title_mode": "none" if no_title else ("text" if title else "auto"), "captions": captions,
-              "narration": narration, "voice": voice, "extra": extra, "force": discard_unsaved}
+              "narration": narration, "voice": voice, "extra": extra, "force": discard_unsaved,
+              "export": export}
     return await _run_task("photo_video", params, wait_sec)
 
 
@@ -703,7 +759,8 @@ async def make_short_video(videos: list[str] | None = None, stock_query: str = "
                            bgm_mode: Literal["auto", "library", "online", "file", "none"] = "auto",
                            bgm_mood: str | None = None, bgm_file: str | None = None, bgm_query: str | None = None,
                            subtitle_template: str = "", look: str = "auto", title: str = "",
-                           no_title: bool = False, discard_unsaved: bool = False, wait_sec: float = 50) -> str:
+                           no_title: bool = False, discard_unsaved: bool = False, export: bool = True,
+                           wait_sec: float = 50) -> str:
     """一键生成小视频 (文案短视频): background footage + one line of text at a time as subtitles +
     voice-over + matching music, as a NEW editable project. Footage: 'videos' (files / folders)
     or stock_query to find it online (Chinese ok). Words: 'text' = the user's own lines (one
@@ -713,7 +770,8 @@ async def make_short_video(videos: list[str] | None = None, stock_query: str = "
     'none'; voice_name forces a TTS voice. bgm_mode: auto (library by mood, else online) / library /
     online (Jamendo, Freesound) / file (bgm_file) / none; bgm_mood e.g. 温情 激昂 忧伤 治愈.
     subtitle_template: a subtitle_style template name (抖音黄字, 电影白字, 综艺花字 or the user's).
-    look: auto or a look preset. Fails on unsaved changes unless discard_unsaved (ask first)."""
+    look: auto or a look preset. Ends with the finished MP4 next to the project (export=true,
+    default; result 'video'). Fails on unsaved changes unless discard_unsaved (ask first)."""
     bgm: dict[str, Any] = {"mode": {"online": "online", "file": "files"}.get(bgm_mode, bgm_mode)}
     if bgm_mood:
         bgm["mood"] = bgm_mood
@@ -725,7 +783,7 @@ async def make_short_video(videos: list[str] | None = None, stock_query: str = "
               "lines": lines, "orientation": orientation, "original_audio": original_audio, "voice": voice,
               "voice_name": voice_name, "bgm": bgm, "subtitle_template": subtitle_template, "look": look,
               "title": title, "title_mode": "none" if no_title else ("text" if title else "auto"),
-              "force": discard_unsaved}
+              "force": discard_unsaved, "export": export}
     return await _run_task("short_video", params, wait_sec)
 
 

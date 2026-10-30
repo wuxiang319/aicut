@@ -31,6 +31,9 @@ description: 通过 aicut MCP 工具控制正在运行的 AICut 视频剪辑器�
 - **文案类短视频**（背景视频 + 逐句字幕 + 配音 + 配乐）：`make_short_video`，videos 用用户给的文件，没有就 `stock_query` 在线找；“浑厚男声”=`voice=deep_male`；去原声 `original_audio=mute`。做完介绍文案和配乐，问用户要不要改某句。
 - **字幕**：语音识别 `auto_subtitle`；自己写或翻译的 SRT 用 `import_subtitles`。**配音**：`voiceover`（音色先 `list_voices`）。
 - **口播粗剪**：`rough_cut`（去停顿 `mode=silence`、去重说 `mode=retakes`、按文稿 `mode=script`）。用户没说剪多狠时先 `dry_run=true` 标出来给他看。剪完提醒已有字幕不会跟着动。剪指定时间段用 `remove_ranges`（所有轨一起剪，后面前移）。
+- 一键生成类工具（`make_commentary`、`make_short_video`、`make_photo_video`）最后一步会自动导出 MP4（结果里的 `video`），不用再调 `export_video`；用户说先不导出时传 `export=false`。
+- **多集 / 整季剧集解说**：`make_commentary_series(episodes=[文件或文件夹], title=剧名, finale_last=…, previous_episode=从中间开始时的上一集)`，一个后台任务逐集生成、每集导出成片、自动前情承接和沿用人名；不要一集一集地分别调用 `make_commentary`。很耗时，开始后告诉用户可以去做别的事。
+- **合并整季解说**：每集解说都做好后，`merge_commentary_series(videos=[各集 -解说.mp4 或文件夹], title=剧名)` 合成一个完整视频：按各集的生成记录剪掉第 2 集起的前情承接 / 开场钩子和中间集的全剧终收尾（`drop_tail_lines` 可再去掉每集结尾的悬念句），集间淡入淡出，写入章节。只处理文件，不动当前工程。
 - **电影 / 剧集解说**：`make_commentary`（开头风格 `hook_style`，结尾风格 `ending_style`=auto|landing|question|warm|reflect|light|echo，想怎么收尾写进 `ending_note`，例如“结尾基于电影内容升华，不要说感谢观看 / 求关注订阅”）；已经做好的解说工程里只改结尾，就用 `revoice_commentary` 改最后几句；改某句解说用 `revoice_commentary(changes=[{line 或 at_sec, text}])`，用户在字幕面板里改了几句则不传 changes 直接调用。
 - **模板**：`list_templates` / `apply_template`（片头片尾的 `{title}` 用 `title` 填）/ `save_template`（`from_clip_uuid` 复制片段上的特效）。
 - **在线素材**：`search_stock`（query 用英文关键词，kind=video/image/music/sfx，注意横竖屏）→ 按编号给用户看候选，`preview_stock` 试看试听 → `add_stock(item_id=…)` 下载并放上时间线；`list_stock_library` 查已下载的。不要编造素材 id；CC BY 授权的要提醒署名。

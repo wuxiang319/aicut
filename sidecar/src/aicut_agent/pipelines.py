@@ -196,6 +196,23 @@ async def export_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *, path
             "path": st["path"], "size_mb": round(size, 1)}
 
 
+async def export_result(ctx: TaskContext, sc: ShotcutClient, video: Path, lo: float, hi: float) -> tuple[str | None, str]:
+    """Last step of the one-click generators: render the new timeline to an MP4.
+    Returns (path or None, one line for the summary). A failed export does not fail the task:
+    the project is already saved and can be exported again by hand."""
+    t0 = time.time()
+    try:
+        job = await sc.call("export.start", {"path": str(video), "kind": "video"})
+        st = await wait_export(ctx, sc, job["job"], lo, hi, "导出成片 MP4")
+    except asyncio.CancelledError:
+        raise
+    except Exception as e:  # noqa: BLE001 - reported in the summary
+        log.warning("export of %s failed: %s", video, e)
+        return None, f"导出成片失败：{str(e)[:300]}（工程已保存，可以用 AI > 快速导出 MP4 再试）"
+    size = st.get("size_bytes", 0) / 1024 / 1024
+    return st["path"], f"成片已导出：{st['path']}（{size:.1f} MB，导出用时 {time.time() - t0:.0f} 秒）"
+
+
 async def _check(name: str, coro) -> str:
     try:
         detail = await asyncio.wait_for(coro, 40)
@@ -267,6 +284,18 @@ async def commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **params:
     from .commentary.pipeline import make_commentary
 
     return await make_commentary(ctx, cfg, sc, **params)
+
+
+async def commentary_series(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **params: Any) -> dict[str, Any]:
+    from .commentary.series import make_series
+
+    return await make_series(ctx, cfg, sc, **params)
+
+
+async def merge_series(ctx: TaskContext, cfg: Config, sc: ShotcutClient | None, **params: Any) -> dict[str, Any]:
+    from .commentary.merge import merge_series as run
+
+    return await run(ctx, cfg, sc, **params)
 
 
 async def photo_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **params: Any) -> dict[str, Any]:
@@ -345,12 +374,14 @@ PIPELINES = {
     "export": export_video,
     "test": test_services,
     "commentary": commentary,
+    "commentary_series": commentary_series,
+    "merge_series": merge_series,
     "photo_video": photo_video,
 }
 
 
 # Tasks that never touch the editor (no remote-control connection).
-NO_EDITOR = {"publish_login", "meeting_notes"}
+NO_EDITOR = {"publish_login", "meeting_notes", "merge_series"}
 
 
 def runner(cfg: Config, name: str, params: dict[str, Any]):

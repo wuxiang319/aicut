@@ -14,8 +14,9 @@
 | AI 助手（对话剪辑） | 右侧面板，用中文下指令，大模型调用剪辑工具直接改工程；删除/覆盖前会弹窗确认 |
 | AI 字幕（语音识别） | 导出时间线音频 → 本地 GPU Whisper 或 API 识别 → 新字幕轨，可显示在画面上 |
 | AI 配音（文本转语音） | 文案逐句合成（Azure / Edge / OpenAI 兼容）→ 空闲音频轨 + 配音字幕 |
-| 一键生成解说（电影/剧集） | 选原片、时长、配乐、开场白/结束语基调 → 生成可编辑的解说工程（见下） |
-| 一键生成小视频 | 风景视频（或在线搜）+ 主题 / 文案 → 一句一屏字幕 + 配音（浑厚男声等 7 种）+ 按情绪选的配乐，可去原声，竖屏 / 横屏 / 方形 |
+| 一键生成解说（电影/剧集） | 选原片、时长、配乐、开场白/结束语基调 → 生成可编辑的解说工程并导出 MP4（原片旁边 `<文件名>-解说.mp4`）。剧集可以一次选多集或整季文件夹，后台一集一集生成，每集导出成片、自动用上一集做前情承接 |
+| 合并剧集解说 | 整季每一集的解说视频合成一个完整的剧情解说：按各集的生成记录去掉第 2 集起的前情承接 / 开场钩子和中间集的“全剧终”收尾，可选去掉每集结尾的悬念句，集间淡入淡出，写入章节和分集时间 |
+| 一键生成小视频 | 风景视频（或在线搜）+ 主题 / 文案 → 一句一屏字幕 + 配音（浑厚男声等 7 种）+ 按情绪选的配乐，可去原声，竖屏 / 横屏 / 方形；最后自动导出 MP4 |
 | 界面大小（字体放大） | 100%–200% 整体缩放界面（`QT_SCALE_FACTOR`），重启生效 |
 | YouTube 视频中文配音 | YouTube 网址（或本地视频）→ 下载、Whisper 取原解说每句时间、AI 按时长写中文解说、云健配音单轨不重叠、配乐、压制前同步检查、烧录中文字幕的 MP4（`视频\AICut中文配音\<标题>\`），可同时生成可编辑工程 |
 | 录制 → 录音 / 录屏（含声音） | 电脑上的录音机和录屏：麦克风 + 电脑播放的声音（线上会议里对方的声音）；录音存 m4a，录屏存 mp4。录制在独立后台进程里，AICut 关闭也不会断；屏幕上有个小窗口（计时、音量条、暂停、停止，不会录进画面）。默认存到 `视频\AICut录制\<时间-标题>\` |
@@ -24,7 +25,7 @@
 | 重配改过的解说句 | 在字幕面板改了解说字幕 → 只重配这几句，替换配音和字幕，一步撤销 |
 | 智能粗剪 | 口播素材：去停顿、去重说 / 说了一半、按文稿只留需要的话、去“嗯呃”；所有轨一起剪，可先只标记 |
 | 模板 | 片头片尾、字幕样式、特效组合；选中片段可把它的滤镜原样存成模板 |
-| 一键图片成片 | 照片/文件夹 → 横屏、竖屏或方形工程：EXIF 转正、模糊背景铺满、运动、转场、调色、配乐卡点、AI 标题/字幕/旁白 |
+| 一键图片成片 | 照片/文件夹 → 横屏、竖屏或方形工程：EXIF 转正、模糊背景铺满、运动、转场、调色、配乐卡点、AI 标题/字幕/旁白；最后自动导出 MP4 |
 | 图片特效 | 一张照片 + 特效预设（可预览，左右面板可拖动调宽）→ 原尺寸图片、GIF 或 MP4 |
 | 成片质检 | 时间线或成片文件：响度（LUFS）、真峰值、突然变响、静音、黑屏、静止画面；可自动调整体音量 |
 | 在线素材 | 面板（AI 菜单）和 AI 助手：Pexels / Pixabay 视频图片、Freesound / Jamendo 配乐音效；中文搜索、预览、下载高清放上时间线或拖进去，记录作者和授权 |
@@ -51,11 +52,11 @@ Kiro 用户级 `mcp.json` 已配置 `aicut`，命令为 `sidecar\.venv\Scripts\a
 先启动 Shotcut，再在 Kiro 里对话。工具列表：剪辑（add_media、split_clip、trim_clip、move_clip、
 add_text…）、特效与转场（list_effects、list_filters、add_effect、get_effects、set_effect、remove_effect、
 add_transition、set_transition）、查看（get_timeline、snapshot、export_frame）、AI（auto_subtitle、voiceover、
-list_voices、export_video、make_commentary、make_short_video、revoice_commentary、detect_intro、make_photo_video、make_photo_effect、
+list_voices、export_video、make_commentary、make_commentary_series、merge_commentary_series、make_short_video、revoice_commentary、detect_intro、make_photo_video、make_photo_effect、
 analyze_music、add_beat_markers、check_video、ai_status）、在线素材（search_stock、preview_stock、add_stock、
 list_stock_library）、粗剪（rough_cut、remove_ranges）、模板（list_templates、save_template、apply_template、
 delete_template）、发布（publish_video、publish_status、publish_login）、YouTube 中文配音（youtube_dub）、录音录屏与会议纪要（list_record_devices、start_recording、recording_status、
-pause_recording、stop_recording、transcribe_recording）、撤销（undo、batch）。共 69 个。
+pause_recording、stop_recording、transcribe_recording）、撤销（undo、batch）。共 71 个。
 
 ### 在其它 AI 智能体里用（Antigravity、Claude Desktop、Cursor、Gemini CLI……）
 
@@ -91,6 +92,8 @@ pause_recording、stop_recording、transcribe_recording）、撤销（undo、bat
 | 录制中想看有没有在录 | 屏幕右上角的“AICut 录制”小窗口；AICut 重启后它会自动回来；`视频\AICut录制\...\worker.log` 是录制日志 |
 | 一键发布提示 Chrome 窗口已经开着 | 上次发布 / 登录的 Chrome 窗口没关，关掉再试 |
 | 对话框太高、按钮看不见 | 现在所有 AI 对话框的默认大小不超过屏幕，内容多时有滚动条 |
+| 一键解说做出来比选的时长短很多（选 8 分钟只有 2 分钟） | 个别句子的位置跳到了很后面的剧情，把后面所有句子都带“落后”被删光；新版会先把这种顺序错乱的句子删掉，并在完成提示里说明；成片比目标短 30% 以上也会在提示里写原因。详见用户手册常见问题 |
+| AI 助手发了指令没有任何反应，只显示“完成” | 大模型接口偶尔返回空回复（日志里是 `empty answer from the model`）；新版会自动重试 2 次并在界面提示，仍然是空的会明确报错，再发一句“继续”或换个说法 |
 | AI 助手要我确认 / 提示“已达到单轮最多 N 步工具调用” | AI 设置 > AI 助手：“执行前确认”默认是不确认，“单轮最多工具调用次数”默认 0（不限制）；要让它删除 / 发布前先问你，把“执行前确认”改成第二项 |
 | 某个功能报错，想知道原因 | 看 `%LOCALAPPDATA%\aicut\logs\aicut-service.log`（带时间，任务失败有完整堆栈）；外部智能体的操作在同目录 `aicut-mcp.log`；录制的在 `视频\AICut录制\<会话>\worker.log`；界面的在 帮助 → 显示日志。详见用户手册 9.5 |
 | AI 助手报“出错了：大模型接口长时间没有回应” | 大模型网关偶尔卡住不回；AICut 会自动重试 2 次（等待 60 / 90 / 120 秒），仍失败就稍等再发一句“继续”，它会接着做 |
@@ -111,7 +114,7 @@ git -C third_party\shotcut am ..\..\patches\shotcut-aicut.patch
 .\scripts\build-shotcut.ps1          # 编译 Shotcut fork 并安装到 dist\shotcut（需先关闭 Shotcut）
 cd sidecar; uv sync                  # Python 依赖
 .\scripts\make-samples.ps1           # 生成测试素材
-uv run pytest (Get-ChildItem tests\test_*.py)   # 离线单元测试（256 个）
+uv run pytest (Get-ChildItem tests\test_*.py)   # 离线单元测试（288 个）
 uv run python tests\smoke_remote.py  # 以下需要 Shotcut 在运行（会清空当前工程），46 项
 uv run python tests\smoke_mcp.py
 uv run python tests\smoke_ai.py
