@@ -1,0 +1,781 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <title>P05 全链路 - HyperFrames 样片</title>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      @font-face {
+        font-family: "Microsoft YaHei";
+        font-weight: 400;
+        src: local("Microsoft YaHei");
+      }
+      @font-face {
+        font-family: "Microsoft YaHei";
+        font-weight: 700;
+        src: local("Microsoft YaHei Bold"), local("MicrosoftYaHei-Bold");
+      }
+      :root {
+        --bg: #f4f7fb;
+        --ink: #161616;
+        --gray: #525252;
+        --line: #c6cfdd;
+        --blue: #0f62fe;
+        --red: #da1e28;
+        --green: #198038;
+        --cn: "Microsoft YaHei", sans-serif;
+        --mono: "IBM Plex Mono", "JetBrains Mono", monospace;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: var(--bg);
+      }
+      #root {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        font-family: var(--cn);
+        color: var(--ink);
+      }
+      #scene {
+        position: absolute;
+        inset: 0;
+        width: 1920px;
+        height: 1080px;
+      }
+      .abs {
+        position: absolute;
+      }
+      /* ---------- background ---------- */
+      #bg {
+        position: absolute;
+        inset: 0;
+        background-color: var(--bg);
+        background-image: radial-gradient(circle, #c3cfe4 2.5px, transparent 3px);
+        background-size: 64px 64px;
+      }
+      .blob {
+        position: absolute;
+        border-radius: 50%;
+      }
+      #blob1 {
+        width: 1100px;
+        height: 1100px;
+        left: -300px;
+        top: 380px;
+        background: radial-gradient(circle, rgba(15, 98, 254, 0.22) 0%, rgba(15, 98, 254, 0) 65%);
+      }
+      #blob2 {
+        width: 900px;
+        height: 900px;
+        left: 1200px;
+        top: -260px;
+        background: radial-gradient(circle, rgba(15, 98, 254, 0.18) 0%, rgba(15, 98, 254, 0) 65%);
+      }
+      #ghost {
+        position: absolute;
+        right: 120px;
+        top: 150px;
+        font-family: var(--mono);
+        font-weight: 700;
+        font-size: 520px;
+        line-height: 1;
+        letter-spacing: -0.06em;
+        color: var(--blue);
+        opacity: 0.09;
+      }
+      #topbar {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1920px;
+        height: 12px;
+        background: var(--blue);
+        transform-origin: left center;
+      }
+      #logo {
+        position: absolute;
+        right: 80px;
+        top: 52px;
+        width: 156px;
+        height: 58px;
+      }
+      /* ---------- header ---------- */
+      #kicker {
+        left: 120px;
+        top: 66px;
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        font-family: var(--mono);
+        font-size: 28px;
+        font-weight: 700;
+        color: var(--blue);
+        letter-spacing: 0.04em;
+      }
+      #kbar {
+        display: block;
+        width: 72px;
+        height: 6px;
+        background: var(--blue);
+        transform-origin: left center;
+      }
+      #kt {
+        color: var(--gray);
+        font-family: var(--cn);
+        font-weight: 400;
+        letter-spacing: 0.08em;
+      }
+      .h {
+        left: 120px;
+        font-size: 92px;
+        line-height: 1.12;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        white-space: nowrap;
+      }
+      #h1 {
+        top: 128px;
+      }
+      #h2 {
+        top: 238px;
+      }
+      .w {
+        display: inline-block;
+      }
+      #hd {
+        position: relative;
+        display: inline-block;
+        color: var(--red);
+      }
+      #stk {
+        position: absolute;
+        left: -6px;
+        top: 52%;
+        display: block;
+        width: calc(100% + 12px);
+        height: 9px;
+        background: var(--red);
+        transform-origin: left center;
+      }
+      .lite {
+        font-weight: 400;
+        color: var(--gray);
+      }
+      /* ---------- chain ---------- */
+      .node {
+        position: absolute;
+        width: 104px;
+        height: 104px;
+        opacity: 0;
+      }
+      .body {
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        background: #fff;
+        border: 5px solid var(--blue);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 10px 24px rgba(22, 40, 80, 0.14);
+      }
+      .fill {
+        position: absolute;
+        inset: -5px;
+        border-radius: 50%;
+        opacity: 0;
+      }
+      .ring {
+        position: absolute;
+        inset: -5px;
+        border-radius: 50%;
+        border: 5px solid var(--blue);
+        opacity: 0;
+      }
+      .ch {
+        position: relative;
+        font-size: 54px;
+        font-weight: 700;
+        color: var(--ink);
+        line-height: 1;
+      }
+      .idx {
+        position: absolute;
+        left: -28px;
+        top: -42px;
+        width: 160px;
+        text-align: center;
+        font-family: var(--mono);
+        font-size: 24px;
+        font-weight: 700;
+        color: var(--gray);
+      }
+      .wl {
+        position: absolute;
+        left: -28px;
+        top: 124px;
+        width: 160px;
+        text-align: center;
+        font-size: 32px;
+        font-weight: 700;
+        color: var(--ink);
+      }
+      .conn {
+        position: absolute;
+        height: 6px;
+        width: 63px;
+        opacity: 0;
+      }
+      .cl {
+        display: block;
+        width: 100%;
+        height: 100%;
+        background: #7aa7ff;
+        transform-origin: left center;
+        transform: scaleX(0);
+      }
+      .dot {
+        position: absolute;
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: #fff;
+        border: 6px solid var(--blue);
+        box-shadow: 0 0 36px 12px rgba(15, 98, 254, 0.55);
+        opacity: 0;
+      }
+      /* ---------- brackets ---------- */
+      .bracket {
+        position: absolute;
+        top: 668px;
+        opacity: 0;
+      }
+      .bline {
+        display: block;
+        width: 100%;
+        height: 7px;
+        transform-origin: left center;
+        transform: scaleX(0);
+      }
+      .btick {
+        position: absolute;
+        top: -28px;
+        width: 7px;
+        height: 35px;
+        transform-origin: bottom center;
+        transform: scaleY(0);
+      }
+      .btick.l {
+        left: 0;
+      }
+      .btick.r {
+        right: 0;
+      }
+      .blabel {
+        position: absolute;
+        left: -80px;
+        right: -80px;
+        top: 24px;
+        text-align: center;
+        font-size: 34px;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+      .blabel2 {
+        opacity: 0;
+      }
+      /* ---------- lower zone A: counter + share bar ---------- */
+      #zoneA {
+        left: 0;
+        top: 0;
+        width: 1920px;
+        height: 1080px;
+        opacity: 0;
+      }
+      #cnt {
+        position: absolute;
+        left: 120px;
+        top: 800px;
+        width: 560px;
+        height: 200px;
+      }
+      .dg {
+        position: absolute;
+        left: 0;
+        top: 0;
+        font-family: var(--mono);
+        font-size: 168px;
+        font-weight: 700;
+        line-height: 1;
+        color: var(--blue);
+        opacity: 0;
+        font-variant-numeric: tabular-nums;
+      }
+      #cden {
+        position: absolute;
+        left: 110px;
+        top: 74px;
+        font-family: var(--mono);
+        font-size: 76px;
+        font-weight: 700;
+        color: #6a7897;
+      }
+      #ccap {
+        position: absolute;
+        left: 4px;
+        top: 168px;
+        font-size: 30px;
+        color: var(--gray);
+        letter-spacing: 0.1em;
+      }
+      #sharecap {
+        position: absolute;
+        left: 760px;
+        top: 806px;
+        font-family: var(--mono);
+        font-size: 24px;
+        font-weight: 700;
+        color: var(--gray);
+        letter-spacing: 0.08em;
+      }
+      .seg {
+        position: absolute;
+        top: 856px;
+        height: 96px;
+      }
+      .sf {
+        display: block;
+        width: 100%;
+        height: 100%;
+        transform-origin: left center;
+        transform: scaleX(0);
+      }
+      .st {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #fff;
+        font-size: 34px;
+        font-weight: 700;
+        white-space: nowrap;
+        opacity: 0;
+      }
+      /* ---------- lower zone B: cards ---------- */
+      .card {
+        position: absolute;
+        top: 790px;
+        height: 214px;
+        background: #fff;
+        border: 3px solid var(--line);
+        border-radius: 22px;
+        box-shadow: 0 14px 34px rgba(22, 40, 80, 0.12);
+        opacity: 0;
+      }
+      #card1 {
+        left: 120px;
+        width: 580px;
+      }
+      #card2 {
+        left: 730px;
+        width: 1070px;
+        border-color: var(--blue);
+        border-width: 4px;
+      }
+      .tag {
+        position: absolute;
+        left: 30px;
+        top: 22px;
+        font-size: 26px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        padding: 4px 18px;
+        border-radius: 8px;
+      }
+      #tag1 {
+        background: #e8e8e8;
+        color: var(--gray);
+      }
+      #tag2 {
+        background: var(--blue);
+        color: #fff;
+      }
+      .c1t {
+        position: absolute;
+        left: 30px;
+        font-size: 36px;
+        font-weight: 700;
+        color: var(--ink);
+        opacity: 0;
+      }
+      #c1a {
+        top: 62px;
+      }
+      #c1b {
+        top: 108px;
+      }
+      .meter {
+        position: absolute;
+        display: flex;
+        gap: 7px;
+      }
+      .sq {
+        display: block;
+        width: 24px;
+        height: 24px;
+        border-radius: 5px;
+        background: #e3e8f0;
+        position: relative;
+      }
+      .sq i {
+        position: absolute;
+        inset: 0;
+        border-radius: 5px;
+        opacity: 0;
+      }
+      #meter1 {
+        left: 30px;
+        top: 172px;
+      }
+      #meter2 {
+        right: 30px;
+        top: 30px;
+      }
+      #mnote1 {
+        position: absolute;
+        left: 336px;
+        top: 170px;
+        font-family: var(--mono);
+        font-size: 22px;
+        font-weight: 700;
+        color: var(--red);
+        opacity: 0;
+      }
+      #c2t {
+        position: absolute;
+        left: 30px;
+        top: 70px;
+        font-size: 48px;
+        font-weight: 700;
+        color: var(--blue);
+        opacity: 0;
+        white-space: nowrap;
+      }
+      #chips {
+        position: absolute;
+        left: 30px;
+        top: 142px;
+        display: flex;
+        gap: 12px;
+      }
+      .chip {
+        display: block;
+        padding: 8px 20px;
+        font-size: 27px;
+        font-weight: 700;
+        color: var(--blue);
+        background: #edf3ff;
+        border: 3px solid var(--blue);
+        border-radius: 12px;
+        white-space: nowrap;
+        opacity: 0;
+      }
+      /* ---------- footer ---------- */
+      #foot {
+        left: 120px;
+        top: 1034px;
+        font-family: var(--mono);
+        font-size: 20px;
+        color: #4f5b73;
+        letter-spacing: 0.06em;
+        white-space: nowrap;
+      }
+      #prog {
+        position: absolute;
+        left: 0;
+        top: 1072px;
+        width: 1920px;
+        height: 8px;
+        background: var(--blue);
+        transform-origin: left center;
+        transform: scaleX(0);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="37.6" data-width="1920" data-height="1080">
+      <div id="scene">
+        <div id="bg"></div>
+        <div id="blob1" class="blob"></div>
+        <div id="blob2" class="blob"></div>
+        <div id="ghost">05</div>
+        <div id="topbar"></div>
+
+        <div id="kicker" class="abs"><span id="kbar"></span><span>05</span><span id="kt">先说一个核心认识</span></div>
+        <div id="h1" class="abs h"><span class="w">企业级</span><span class="w">数据向量化</span></div>
+        <div id="h2" class="abs h">
+          <span class="w lite">不是</span><span class="w" id="hd">买一个向量数据库<i id="stk"></i></span><span class="w lite">就完事</span>
+        </div>
+
+        <div id="chain"></div>
+        <div id="brF" class="bracket" style="left: 158px; width: 854px">
+          <span class="bline" style="background: var(--blue)"></span>
+          <span class="btick l" style="background: var(--blue)"></span>
+          <span class="btick r" style="background: var(--blue)"></span>
+          <div class="blabel" style="color: var(--blue)">前置环节：决定数据质量</div>
+        </div>
+        <div id="brS" class="bracket" style="left: 1090px; width: 115px">
+          <span class="bline" style="background: var(--red)"></span>
+          <span class="btick l" style="background: var(--red)"></span>
+          <span class="btick r" style="background: var(--red)"></span>
+          <div id="bls1" class="blabel" style="color: var(--red)">存储层（向量数据库）</div>
+          <div id="bls2" class="blabel blabel2" style="color: var(--red)">向量库只是其中一环</div>
+        </div>
+        <div id="brB" class="bracket" style="left: 1283px; width: 479px">
+          <span class="bline" style="background: var(--green)"></span>
+          <span class="btick l" style="background: var(--green)"></span>
+          <span class="btick r" style="background: var(--green)"></span>
+          <div class="blabel" style="color: var(--green)">后置环节：决定回答质量</div>
+        </div>
+        <div id="dot1" class="dot"></div>
+        <div id="dot2" class="dot"></div>
+
+        <div id="zoneA" class="abs">
+          <div id="cnt">
+            <div id="d0" class="dg">0</div><div id="d1" class="dg">1</div><div id="d2" class="dg">2</div>
+            <div id="d3" class="dg">3</div><div id="d4" class="dg">4</div><div id="d5" class="dg">5</div>
+            <div id="d6" class="dg">6</div><div id="d7" class="dg">7</div><div id="d8" class="dg">8</div>
+            <div id="d9" class="dg">9</div>
+            <div id="cden">/ 9</div>
+            <div id="ccap">已点亮的环节</div>
+          </div>
+          <div id="sharecap">环节分布 · 5 + 1 + 3</div>
+          <div id="seg1" class="seg" style="left: 760px; width: 571px">
+            <span class="sf" style="background: var(--blue)"></span><div class="st">前 5 个环节</div>
+          </div>
+          <div id="seg2" class="seg" style="left: 1337px; width: 114px">
+            <span class="sf" style="background: var(--red)"></span><div class="st">存</div>
+          </div>
+          <div id="seg3" class="seg" style="left: 1457px; width: 343px">
+            <span class="sf" style="background: var(--green)"></span><div class="st">后 3 个环节</div>
+          </div>
+        </div>
+
+        <div id="card1" class="card">
+          <div id="tag1" class="tag">常见做法</div>
+          <div id="c1a" class="c1t">买一个向量库</div>
+          <div id="c1b" class="c1t">把文档传上去</div>
+          <div id="meter1" class="meter"></div>
+          <div id="mnote1">只覆盖 1 / 9</div>
+        </div>
+        <div id="card2" class="card">
+          <div id="tag2" class="tag">实际情况</div>
+          <div id="meter2" class="meter"></div>
+          <div id="c2t">全链路共同决定效果</div>
+          <div id="chips">
+            <span class="chip">解析质量</span><span class="chip">切片策略</span><span class="chip">模型选择</span>
+            <span class="chip">检索策略</span><span class="chip">权限</span><span class="chip">评测</span>
+          </div>
+        </div>
+
+        <div id="foot" class="abs">企业级数据向量化与 AI Ready 数据底座建设方案 · 05 / 18</div>
+        <div id="prog"></div>
+      </div>
+    </div>
+
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+
+      const BLUE = "#0f62fe", RED = "#da1e28", GREEN = "#198038";
+      const WORDS = ["采集", "解析", "治理", "切片", "嵌入", "存储", "检索", "应用", "评测"];
+      const CHARS = ["采", "解", "治", "切", "嵌", "存", "检", "用", "评"];
+      const gcol = (i) => (i < 5 ? BLUE : i === 5 ? RED : GREEN);
+      const CY = 500, X0 = 210, DX = 187.5;
+      const px = (i) => X0 + DX * i;
+
+      // ---------- build DOM (synchronous, static geometry) ----------
+      const chain = document.getElementById("chain");
+      let html = "";
+      for (let i = 0; i < 9; i++) {
+        const c = gcol(i);
+        html += `<div id="n${i}" class="node" style="left:${px(i) - 52}px;top:${CY - 52}px">
+          <div class="idx">0${i + 1}</div>
+          <div id="b${i}" class="body" style="border-color:${c}">
+            <div id="f${i}" class="fill" style="background:${c}"></div>
+            <div id="r${i}" class="ring" style="border-color:${c}"></div>
+            <div id="c${i}" class="ch">${CHARS[i]}</div>
+          </div>
+          <div class="wl" id="w${i}">${WORDS[i]}</div>
+        </div>`;
+        if (i < 8) {
+          html += `<div id="k${i}" class="conn" style="left:${px(i) + 52 + 10}px;top:${CY - 3}px"><span id="kl${i}" class="cl" style="background:${gcol(i)}"></span></div>`;
+        }
+      }
+      chain.innerHTML = html;
+      for (const [id, n] of [["meter1", 9], ["meter2", 9]]) {
+        let s = "";
+        for (let i = 0; i < n; i++) s += `<span class="sq"><i id="${id}q${i}" style="background:${id === "meter1" ? RED : gcol(i)}"></i></span>`;
+        document.getElementById(id).innerHTML = s;
+      }
+      const $ = (id) => document.getElementById(id);
+      const N = (i) => $("n" + i), B = (i) => $("b" + i), F = (i) => $("f" + i), C = (i) => $("c" + i), R = (i) => $("r" + i);
+
+      // ---------- background / ambient (whole duration) ----------
+      tl.fromTo("#topbar", { scaleX: 0 }, { scaleX: 1, duration: 0.9, ease: "power3.out" }, 0);
+      tl.fromTo("#prog", { scaleX: 0 }, { scaleX: 1, duration: 37.6, ease: "none" }, 0);
+      tl.to("#blob1", { x: 360, y: -140, duration: 37.6, ease: "sine.inOut" }, 0);
+      tl.to("#blob2", { x: -300, y: 220, duration: 37.6, ease: "sine.inOut" }, 0);
+      tl.fromTo("#ghost", { x: 90, opacity: 0 }, { x: -40, opacity: 0.09, duration: 37.6, ease: "none" }, 0);
+      tl.fromTo("#foot", { opacity: 0 }, { opacity: 1, duration: 0.8 }, 0.8);
+
+      // ---------- header ----------
+      tl.fromTo("#kbar", { scaleX: 0 }, { scaleX: 1, duration: 0.5, ease: "power3.out" }, 0.1);
+      tl.fromTo("#kicker span:not(#kbar)", { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.5, stagger: 0.12, ease: "power2.out" }, 0.25);
+      tl.fromTo("#h1 .w", { y: 90, opacity: 0, rotation: 3 }, { y: 0, opacity: 1, rotation: 0, duration: 0.8, stagger: 0.16, ease: "back.out(1.6)" }, 2.1);
+      tl.fromTo("#h2 .w", { y: 90, opacity: 0, rotation: -3 }, { y: 0, opacity: 1, rotation: 0, duration: 0.8, stagger: 0.18, ease: "expo.out" }, 3.5);
+      // strike-through lands on "就完事"
+      tl.fromTo("#stk", { scaleX: 0 }, { scaleX: 1, duration: 0.5, ease: "power4.inOut" }, 5.6);
+      tl.to("#hd", { opacity: 0.55, duration: 0.4 }, 6.1);
+      tl.to("#h1, #h2", { opacity: 0.22, duration: 0.6, ease: "power2.inOut" }, 14.6);
+
+      // ---------- chain build (cues from narration) ----------
+      const TP = [7.45, 8.0, 8.6, 9.15, 9.7, 10.25, 10.8, 11.45, 12.0];
+      tl.fromTo("#zoneA", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.6, ease: "power3.out" }, 7.2);
+      for (let i = 0; i < 9; i++) {
+        const t = TP[i];
+        tl.fromTo(N(i), { opacity: 0 }, { opacity: 1, duration: 0.2 }, t);
+        tl.fromTo(B(i), { scale: 0.25 }, { scale: 1, duration: 0.6, ease: "back.out(2.4)" }, t);
+        tl.fromTo(`#w${i}`, { y: 16 }, { y: 0, duration: 0.45, ease: "power2.out" }, t + 0.1);
+        tl.fromTo(R(i), { scale: 1, opacity: 0.9 }, { scale: 2.1, opacity: 0, duration: 0.65, ease: "power2.out" }, t + 0.05);
+        tl.fromTo(F(i), { opacity: 0 }, { opacity: 1, duration: 0.12 }, t + 0.08);
+        tl.to(F(i), { opacity: 0, duration: 0.35 }, t + 0.35);
+        tl.fromTo(C(i), { color: "#161616" }, { color: "#ffffff", duration: 0.12 }, t + 0.08);
+        tl.to(C(i), { color: "#161616", duration: 0.35 }, t + 0.35);
+        if (i < 8) {
+          tl.set(`#k${i}`, { opacity: 1 }, t + 0.2);
+          tl.fromTo(`#kl${i}`, { scaleX: 0 }, { scaleX: 1, duration: 0.3, ease: "power2.inOut" }, t + 0.2);
+        }
+        // counter digit
+        tl.set(`#d${i}`, { opacity: 0 }, t + 0.05);
+        tl.set(`#d${i + 1}`, { opacity: 1 }, t + 0.05);
+        tl.fromTo(`#d${i + 1}`, { scale: 1.25, transformOrigin: "left center" }, { scale: 1, duration: 0.45, ease: "back.out(2)" }, t + 0.05);
+      }
+      tl.set("#d0", { opacity: 1 }, 0);
+      tl.fromTo("#cnt", { x: -30 }, { x: 0, duration: 0.6, ease: "power3.out" }, 7.2);
+
+      // light-trail sweep over the finished chain ("九个环节的全链路")
+      const sweep = (dot, t0) => {
+        tl.set(dot, { opacity: 1 }, t0);
+        tl.fromTo(dot, { x: px(0) - 13, y: CY - 13 }, { x: px(8) - 13, y: CY - 13, duration: 1.36, ease: "none" }, t0);
+        tl.to(dot, { opacity: 0, duration: 0.25 }, t0 + 1.36);
+      };
+      sweep("#dot1", 12.75);
+      for (let i = 0; i < 9; i++) {
+        const t = 12.75 + i * 0.17;
+        tl.to(B(i), { scale: 1.16, duration: 0.14, ease: "power2.out" }, t);
+        tl.to(B(i), { scale: 1, duration: 0.3, ease: "power2.inOut" }, t + 0.14);
+      }
+
+      // ---------- state phases (spotlight) ----------
+      function phase(t, op, fill, sc, stagger = 0) {
+        for (let i = 0; i < 9; i++) {
+          const d = t + i * stagger;
+          tl.to(N(i), { opacity: op[i], duration: 0.4, ease: "power2.out" }, d);
+          tl.to(B(i), { scale: sc[i], duration: 0.5, ease: "back.out(2)" }, d);
+          tl.to(F(i), { opacity: fill[i], duration: 0.35 }, d);
+          tl.to(C(i), { color: fill[i] ? "#ffffff" : "#161616", duration: 0.35 }, d);
+          if (i < 8) {
+            const both = op[i] === 1 && op[i + 1] === 1;
+            tl.to(`#k${i}`, { opacity: both ? 1 : 0.18, duration: 0.4 }, d);
+          }
+        }
+      }
+      const DIM = 0.26;
+      const arr = (v, idxs, other) => Array.from({ length: 9 }, (_, i) => (idxs.includes(i) ? v : other));
+      const ones = Array(9).fill(1);
+      const zeros = Array(9).fill(0);
+      const showBracket = (id, t) => {
+        tl.set(id, { opacity: 1 }, t);
+        tl.fromTo(`${id} .bline`, { scaleX: 0 }, { scaleX: 1, duration: 0.55, ease: "power3.inOut" }, t);
+        tl.fromTo(`${id} .btick`, { scaleY: 0 }, { scaleY: 1, duration: 0.35, ease: "back.out(2)" }, t + 0.35);
+        tl.fromTo(`${id} .blabel:not(.blabel2)`, { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, ease: "power3.out" }, t + 0.3);
+      };
+      const hideBracket = (id, t) => tl.to(id, { opacity: 0, duration: 0.3 }, t);
+
+      // A. 前五个环节 (14.6)
+      phase(14.6, arr(1, [0, 1, 2, 3, 4], DIM), arr(1, [0, 1, 2, 3, 4], 0), ones);
+      showBracket("#brF", 14.7);
+      tl.fromTo("#seg1 .sf", { scaleX: 0 }, { scaleX: 1, duration: 0.8, ease: "power3.out" }, 14.7);
+      tl.to("#seg1 .st", { opacity: 1, duration: 0.4 }, 15.2);
+      tl.fromTo("#sharecap", { opacity: 0, x: -20 }, { opacity: 1, x: 0, duration: 0.5 }, 14.7);
+      // B. 存储层 (17.1)
+      hideBracket("#brF", 16.95);
+      phase(17.1, arr(1, [5], DIM), arr(1, [5], 0), arr(1.16, [5], 1));
+      showBracket("#brS", 17.2);
+      tl.fromTo("#seg2 .sf", { scaleX: 0 }, { scaleX: 1, duration: 0.5, ease: "power3.out" }, 17.2);
+      tl.to("#seg2 .st", { opacity: 1, duration: 0.4 }, 17.6);
+      tl.fromTo(R(5), { scale: 1, opacity: 0.9 }, { scale: 2.4, opacity: 0, duration: 0.9, ease: "power2.out" }, 17.2);
+      // C. 后三个环节 (19.9)
+      hideBracket("#brS", 19.75);
+      phase(19.9, arr(1, [6, 7, 8], DIM), arr(1, [6, 7, 8], 0), ones);
+      showBracket("#brB", 20.0);
+      tl.fromTo("#seg3 .sf", { scaleX: 0 }, { scaleX: 1, duration: 0.7, ease: "power3.out" }, 20.0);
+      tl.to("#seg3 .st", { opacity: 1, duration: 0.4 }, 20.5);
+
+      // D. 常见做法 (22.6): only the vector store is lit
+      hideBracket("#brB", 22.3);
+      tl.to("#zoneA", { opacity: 0, y: 30, duration: 0.45, ease: "power2.in" }, 22.2);
+      phase(22.7, arr(1, [5], DIM), arr(1, [5], 0), arr(1.16, [5], 1));
+      tl.fromTo("#card1", { opacity: 0, x: -90 }, { opacity: 1, x: 0, duration: 0.7, ease: "power3.out" }, 22.7);
+      tl.fromTo("#c1a", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5, ease: "power2.out" }, 23.2);
+      tl.fromTo("#c1b", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5, ease: "power2.out" }, 24.7);
+      tl.fromTo("#meter1q0", { opacity: 0, scale: 0.3 }, { opacity: 1, scale: 1, duration: 0.4, ease: "back.out(3)" }, 24.9);
+      tl.fromTo("#mnote1", { opacity: 0, x: -14 }, { opacity: 1, x: 0, duration: 0.4 }, 25.3);
+
+      // E. 实际情况 (26.9): light the whole chain in a wave
+      tl.to("#card1", { opacity: 0.5, duration: 0.5 }, 26.9);
+      phase(26.9, ones, ones, ones, 0.17);
+      sweep("#dot2", 26.9);
+      tl.fromTo("#card2", { opacity: 0, x: 90 }, { opacity: 1, x: 0, duration: 0.7, ease: "power3.out" }, 26.9);
+      tl.fromTo("#c2t", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.55, ease: "expo.out" }, 27.3);
+      for (let i = 0; i < 9; i++) {
+        tl.fromTo(`#meter2q${i}`, { opacity: 0, scale: 0.3 }, { opacity: 1, scale: 1, duration: 0.35, ease: "back.out(3)" }, 27.0 + i * 0.17);
+      }
+      // chips on the narration: 解析质量、切片策略 / 模型选择、检索策略 / 权限与评测
+      const chipT = [27.5, 28.5, 30.0, 30.9, 32.1, 33.0];
+      const chipNode = [1, 3, 4, 6, 2, 8];
+      const chips = document.querySelectorAll("#chips .chip");
+      chips.forEach((el, k) => {
+        tl.fromTo(el, { opacity: 0, y: 26, scale: 0.8 }, { opacity: 1, y: 0, scale: 1, duration: 0.5, ease: "back.out(2.2)" }, chipT[k]);
+        const n = chipNode[k];
+        tl.fromTo(R(n), { scale: 1, opacity: 0.95 }, { scale: 2.2, opacity: 0, duration: 0.7, ease: "power2.out" }, chipT[k] + 0.1);
+        tl.to(el, { backgroundColor: "#0f62fe", color: "#ffffff", duration: 0.25 }, chipT[k] + 0.55);
+      });
+      // F. 向量库只是其中一环 (34.4)
+      tl.set("#brS", { opacity: 1 }, 34.4);
+      tl.set("#bls1", { opacity: 0 }, 34.4);
+      tl.set("#bls2", { opacity: 1 }, 34.4);
+      tl.fromTo("#brS .bline", { scaleX: 0 }, { scaleX: 1, duration: 0.55, ease: "power3.inOut" }, 34.4);
+      tl.fromTo("#brS .btick", { scaleY: 0 }, { scaleY: 1, duration: 0.35, ease: "back.out(2)" }, 34.75);
+      tl.fromTo("#bls2", { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, ease: "power3.out" }, 34.7);
+      tl.to(B(5), { scale: 1.34, duration: 0.3, ease: "power2.out" }, 34.45);
+      tl.to(B(5), { scale: 1.16, duration: 0.6, ease: "elastic.out(1,0.5)" }, 34.75);
+      tl.fromTo(R(5), { scale: 1, opacity: 0.95 }, { scale: 2.6, opacity: 0, duration: 1.0, ease: "power2.out" }, 34.45);
+
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>

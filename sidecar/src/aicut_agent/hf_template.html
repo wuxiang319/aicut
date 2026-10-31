@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <title>AICut PPT motion page</title>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <script>/*HF_DATA*/</script>
+    <style>
+      :root {
+        --bg: #f4f7fb; --ink: #161616; --gray: #525252; --line: #c6cfdd; --dots: #c3cfe4; --card: #ffffff;
+        --a: #0f62fe; --warn: #da1e28; --ok: #198038;
+        --cn: "Microsoft YaHei", "PingFang SC", sans-serif; --mono: "IBM Plex Mono", "Consolas", monospace;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--bg); }
+      #root { position: relative; width: 1920px; height: 1080px; overflow: hidden; font-family: var(--cn); color: var(--ink); }
+      .abs { position: absolute; }
+      #bg { position: absolute; inset: 0; background-color: var(--bg);
+        background-image: radial-gradient(circle, var(--dots) 2.5px, transparent 3px); background-size: 64px 64px; }
+      .blob { position: absolute; border-radius: 50%; }
+      #ghost { position: absolute; right: 110px; top: 150px; font-family: var(--mono); font-weight: 700; font-size: 520px;
+        line-height: 1; letter-spacing: -0.06em; color: var(--a); opacity: 0; }
+      #topbar { position: absolute; left: 0; top: 0; width: 1920px; height: 12px; background: var(--a); transform-origin: left center; }
+      #prog { position: absolute; left: 0; top: 1072px; width: 1920px; height: 8px; background: var(--a); transform-origin: left center; transform: scaleX(0); }
+      #foot { left: 120px; top: 1030px; font-family: var(--mono); font-size: 20px; color: var(--gray); letter-spacing: 0.06em; white-space: nowrap; opacity: 0; }
+      #kicker { left: 120px; top: 62px; display: flex; align-items: center; gap: 18px; font-family: var(--mono); font-size: 28px;
+        font-weight: 700; color: var(--a); letter-spacing: 0.04em; }
+      #kbar { display: block; width: 72px; height: 6px; background: var(--a); transform-origin: left center; }
+      #kt { color: var(--gray); font-family: var(--cn); font-weight: 400; letter-spacing: 0.08em; }
+      #head { left: 120px; top: 118px; width: 1680px; font-size: 80px; line-height: 1.15; font-weight: 700; letter-spacing: -0.01em; }
+      #head .w { display: inline-block; }
+      /* flow */
+      .node { position: absolute; opacity: 0; }
+      .body { position: absolute; inset: 0; border-radius: 50%; background: var(--card); border: 5px solid var(--a); display: flex;
+        align-items: center; justify-content: center; box-shadow: 0 10px 24px rgba(22, 40, 80, 0.14); }
+      .fill, .ring { position: absolute; inset: -5px; border-radius: 50%; opacity: 0; }
+      .ring { border: 5px solid var(--a); }
+      .ch { position: relative; font-weight: 700; color: var(--ink); line-height: 1; }
+      .idx { position: absolute; left: -40px; right: -40px; text-align: center; font-family: var(--mono); font-size: 24px; font-weight: 700; color: var(--gray); }
+      .wl { position: absolute; left: -50px; right: -50px; text-align: center; font-weight: 700; color: var(--ink); line-height: 1.25; }
+      .conn { position: absolute; height: 6px; }
+      .cl { display: block; width: 100%; height: 100%; transform-origin: left center; transform: scaleX(0); }
+      .dot { position: absolute; width: 26px; height: 26px; border-radius: 50%; background: #fff; border: 6px solid var(--a);
+        box-shadow: 0 0 36px 12px rgba(15, 98, 254, 0.5); opacity: 0; }
+      .bracket { position: absolute; opacity: 0; }
+      .bline { display: block; width: 100%; height: 7px; transform-origin: left center; transform: scaleX(0); }
+      .btick { position: absolute; top: -28px; width: 7px; height: 35px; transform-origin: bottom center; transform: scaleY(0); }
+      .blabel { position: absolute; left: -120px; right: -120px; top: 22px; text-align: center; font-size: 32px; font-weight: 700; white-space: nowrap; }
+      #counter { left: 120px; top: 830px; opacity: 0; }
+      #cnum { font-family: var(--mono); font-size: 150px; font-weight: 700; line-height: 1; color: var(--a); font-variant-numeric: tabular-nums; }
+      #cden { font-family: var(--mono); font-size: 64px; font-weight: 700; color: var(--gray); margin-left: 12px; }
+      #ccap { font-size: 28px; color: var(--gray); letter-spacing: 0.1em; margin-top: 6px; }
+      /* compare */
+      .card { position: absolute; background: var(--card); border: 3px solid var(--line); border-radius: 24px;
+        box-shadow: 0 14px 34px rgba(22, 40, 80, 0.12); opacity: 0; overflow: hidden; }
+      .tag { position: absolute; left: 36px; top: 30px; font-size: 30px; font-weight: 700; letter-spacing: 0.12em; padding: 6px 22px; border-radius: 10px; }
+      .pt { position: absolute; left: 36px; right: 36px; display: flex; gap: 20px; align-items: flex-start; font-size: 36px; font-weight: 700; line-height: 1.3; opacity: 0; }
+      .ic { flex: 0 0 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 30px; margin-top: 2px; }
+      #vs { left: 900px; top: 600px; width: 120px; height: 120px; border-radius: 50%; background: var(--a); color: #fff; font-family: var(--mono);
+        font-size: 44px; font-weight: 700; display: flex; align-items: center; justify-content: center; opacity: 0;
+        box-shadow: 0 0 40px 10px rgba(15, 98, 254, 0.35); }
+      /* metrics */
+      .mcard { position: absolute; background: var(--card); border: 3px solid var(--line); border-radius: 24px; box-shadow: 0 14px 34px rgba(22, 40, 80, 0.12); opacity: 0; }
+      .mval { position: absolute; left: 40px; font-family: var(--mono); font-weight: 700; line-height: 1; color: var(--a); font-variant-numeric: tabular-nums; white-space: nowrap; }
+      .msuf { font-size: 0.45em; margin-left: 6px; }
+      .mlab { position: absolute; left: 40px; right: 40px; font-size: 32px; font-weight: 700; color: var(--ink); line-height: 1.3; }
+      .mbar { position: absolute; left: 40px; right: 40px; height: 14px; border-radius: 7px; background: rgba(120, 140, 170, 0.18); overflow: hidden; }
+      .mbar i { display: block; height: 100%; border-radius: 7px; transform-origin: left center; transform: scaleX(0); }
+      .mring { position: absolute; }
+      /* opener */
+      #otitle { left: 120px; right: 120px; text-align: center; font-weight: 800; letter-spacing: 0.02em; line-height: 1.15; }
+      #otitle .c { display: inline-block; }
+      #osub { left: 160px; right: 160px; text-align: center; font-size: 44px; color: var(--gray); opacity: 0; }
+      #oline { left: 760px; width: 400px; height: 8px; background: var(--a); transform-origin: center; transform: scaleX(0); border-radius: 4px; }
+      .ray { position: absolute; width: 2200px; height: 2px; left: -140px; opacity: 0; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-width="1920" data-height="1080">
+      <div id="bg"></div>
+      <div id="blob1" class="blob"></div>
+      <div id="blob2" class="blob"></div>
+      <div id="ghost"></div>
+      <div id="topbar"></div>
+      <div id="stage"></div>
+      <div id="foot" class="abs"></div>
+      <div id="prog"></div>
+    </div>
+    <script>
+      const D = window.HF;
+      const root = document.getElementById("root");
+      root.setAttribute("data-duration", String(D.duration));
+      const P = D.palette || {};
+      for (const k of ["bg", "ink", "gray", "line", "dots", "card", "a", "warn", "ok"]) if (P[k]) root.style.setProperty("--" + k, P[k]);
+      document.documentElement.style.background = P.bg || "#f4f7fb";
+      const GC = D.group_colors || [P.a || "#0f62fe", P.ok || "#198038", "#8a3ffc", "#ff832b", P.warn || "#da1e28"];
+      const $ = (id) => document.getElementById(id);
+      const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+      const T = D.duration, O = D.offset || 0;
+      const tl = gsap.timeline({ paused: true });
+      window.__timelines = window.__timelines || {};
+      const stage = $("stage");
+      const rgba = (hex, a) => {
+        const h = (hex || "#0f62fe").replace("#", "");
+        const n = parseInt(h.length === 3 ? h.split("").map((c) => c + c).join("") : h, 16);
+        return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+      };
+
+      // ---------- ambient (whole duration) ----------
+      $("blob1").style.cssText += `width:1100px;height:1100px;left:-300px;top:380px;background:radial-gradient(circle, ${rgba(P.a, 0.22)} 0%, ${rgba(P.a, 0)} 65%)`;
+      $("blob2").style.cssText += `width:900px;height:900px;left:1200px;top:-260px;background:radial-gradient(circle, ${rgba(GC[2] || P.a, 0.16)} 0%, ${rgba(P.a, 0)} 65%)`;
+      $("ghost").textContent = D.page || "";
+      $("foot").textContent = D.footer || "";
+      tl.fromTo("#topbar", { scaleX: 0 }, { scaleX: 1, duration: 0.9, ease: "power3.out" }, O);
+      tl.fromTo("#prog", { scaleX: 0 }, { scaleX: 1, duration: T, ease: "none" }, 0);
+      tl.to("#blob1", { x: 360, y: -140, duration: T, ease: "sine.inOut" }, 0);
+      tl.to("#blob2", { x: -300, y: 220, duration: T, ease: "sine.inOut" }, 0);
+      tl.fromTo("#ghost", { x: 90, opacity: 0 }, { x: -40, opacity: D.type === "opener" ? 0.06 : 0.09, duration: T, ease: "none" }, 0);
+      tl.fromTo("#foot", { opacity: 0 }, { opacity: 1, duration: 0.8 }, O + 0.6);
+
+      function header(top) {
+        if (!D.headline && !D.kicker) return;
+        const k = document.createElement("div");
+        k.id = "kicker"; k.className = "abs";
+        k.innerHTML = `<span id="kbar"></span><span>${esc(D.page)}</span><span id="kt">${esc(D.kicker || "")}</span>`;
+        stage.appendChild(k);
+        const h = document.createElement("div");
+        h.id = "head"; h.className = "abs";
+        if (top) h.style.top = top + "px";
+        const words = D.headline_words && D.headline_words.length ? D.headline_words : [D.headline || ""];
+        const size = (D.headline || "").length > 22 ? 64 : 80;
+        h.style.fontSize = size + "px";
+        h.innerHTML = words.map((w, i) => `<span class="w" style="${i % 2 ? "color:var(--a)" : ""}">${esc(w)}</span>`).join("");
+        stage.appendChild(h);
+        tl.fromTo("#kbar", { scaleX: 0 }, { scaleX: 1, duration: 0.5, ease: "power3.out" }, O + 0.1);
+        tl.fromTo("#kicker span:not(#kbar)", { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.5, stagger: 0.12, ease: "power2.out" }, O + 0.25);
+        tl.fromTo("#head .w", { y: 80, opacity: 0, rotation: 2 }, { y: 0, opacity: 1, rotation: 0, duration: 0.8, stagger: 0.14, ease: "back.out(1.5)" }, D.headline_t != null ? D.headline_t : O + 0.4);
+      }
+
+      // ---------- flow: nodes light up as the narration reaches them ----------
+      function flow() {
+        header();
+        const nodes = D.nodes || [];
+        const n = nodes.length;
+        const size = n <= 6 ? 128 : n <= 8 ? 112 : 100;
+        const CY = 520;
+        const X0 = 120 + 1680 / (2 * n), DX = 1680 / n;
+        const px = (i) => X0 + DX * i;
+        const gidx = (i) => { const gs = D.groups || []; for (let g = 0; g < gs.length; g++) if (i >= gs[g].from && i <= gs[g].to) return g; return 0; };
+        const col = (i) => (D.groups && D.groups.length ? GC[gidx(i) % GC.length] : GC[0]);
+        const lab = Math.max(...nodes.map((x) => (x.label || "").length), 1);
+        const lsize = lab <= 4 ? 34 : lab <= 6 ? 30 : 26;
+        let html = "";
+        nodes.forEach((x, i) => {
+          html += `<div id="n${i}" class="node" style="left:${px(i) - size / 2}px;top:${CY - size / 2}px;width:${size}px;height:${size}px">
+            <div class="idx" style="top:${-size * 0.42}px">${String(i + 1).padStart(2, "0")}</div>
+            <div id="b${i}" class="body" style="border-color:${col(i)}">
+              <div id="f${i}" class="fill" style="background:${col(i)}"></div>
+              <div id="r${i}" class="ring" style="border-color:${col(i)}"></div>
+              <div id="c${i}" class="ch" style="font-size:${size * 0.48}px">${esc(x.short || (x.label || "?").slice(0, 1))}</div>
+            </div>
+            <div class="wl" style="top:${size + 18}px;font-size:${lsize}px">${esc(x.label)}</div></div>`;
+          if (i < n - 1) {
+            const w = DX - size - 20;
+            html += `<div id="k${i}" class="conn" style="left:${px(i) + size / 2 + 10}px;top:${CY - 3}px;width:${w}px;opacity:0"><span id="kl${i}" class="cl" style="background:${col(i)}"></span></div>`;
+          }
+        });
+        (D.groups || []).forEach((g, k) => {
+          const c = GC[k % GC.length];
+          const l = px(g.from) - size / 2 - 6, r = px(g.to) + size / 2 + 6;
+          html += `<div id="br${k}" class="bracket" style="left:${l}px;width:${r - l}px;top:${CY + size / 2 + 120}px">
+            <span class="bline" style="background:${c}"></span><span class="btick" style="left:0;background:${c}"></span>
+            <span class="btick" style="right:0;background:${c}"></span><div class="blabel" style="color:${c}">${esc(g.label)}</div></div>`;
+        });
+        html += `<div id="counter" class="abs"><span id="cnum">0</span><span id="cden">/ ${n}</span><div id="ccap">${esc(D.counter_label || "已讲到的环节")}</div></div>`;
+        html += `<div id="dot1" class="dot"></div>`;
+        stage.insertAdjacentHTML("beforeend", html);
+        const cnt = { v: 0 };
+        tl.fromTo("#counter", { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.6, ease: "power3.out" }, Math.max(O, (nodes[0] || {}).t - 0.3 || O));
+        nodes.forEach((x, i) => {
+          const t = x.t;
+          tl.fromTo(`#n${i}`, { opacity: 0 }, { opacity: 1, duration: 0.2 }, t);
+          tl.fromTo(`#b${i}`, { scale: 0.25 }, { scale: 1, duration: 0.6, ease: "back.out(2.4)" }, t);
+          tl.fromTo(`#r${i}`, { scale: 1, opacity: 0.9 }, { scale: 2.1, opacity: 0, duration: 0.65, ease: "power2.out" }, t + 0.05);
+          tl.fromTo(`#f${i}`, { opacity: 0 }, { opacity: 1, duration: 0.12 }, t + 0.08);
+          tl.to(`#f${i}`, { opacity: 0, duration: 0.35 }, t + 0.45);
+          tl.fromTo(`#c${i}`, { color: P.ink || "#161616" }, { color: "#ffffff", duration: 0.12 }, t + 0.08);
+          tl.to(`#c${i}`, { color: P.ink || "#161616", duration: 0.35 }, t + 0.45);
+          if (i < n - 1) {
+            tl.set(`#k${i}`, { opacity: 1 }, t + 0.2);
+            tl.fromTo(`#kl${i}`, { scaleX: 0 }, { scaleX: 1, duration: 0.35, ease: "power2.inOut" }, t + 0.2);
+          }
+          tl.to(cnt, { v: i + 1, duration: 0.3, ease: "power1.out", onUpdate: () => { $("cnum").textContent = Math.round(cnt.v); } }, t + 0.05);
+        });
+        (D.groups || []).forEach((g, k) => {
+          const t = g.t;
+          tl.set(`#br${k}`, { opacity: 1 }, t);
+          tl.fromTo(`#br${k} .bline`, { scaleX: 0 }, { scaleX: 1, duration: 0.55, ease: "power3.inOut" }, t);
+          tl.fromTo(`#br${k} .btick`, { scaleY: 0 }, { scaleY: 1, duration: 0.35, ease: "back.out(2)" }, t + 0.35);
+          tl.fromTo(`#br${k} .blabel`, { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, ease: "power3.out" }, t + 0.3);
+          for (let i = 0; i < n; i++) {   // spotlight this group, dim the rest, then restore
+            const on = i >= g.from && i <= g.to;
+            tl.to(`#n${i}`, { opacity: on ? 1 : 0.3, duration: 0.4 }, t);
+            if (on) tl.to(`#b${i}`, { scale: 1.1, duration: 0.4, ease: "back.out(2)" }, t);
+            tl.to(`#n${i}`, { opacity: 1, duration: 0.4 }, t + 2.2);
+            if (on) tl.to(`#b${i}`, { scale: 1, duration: 0.4 }, t + 2.2);
+          }
+        });
+        if (D.sweep_t && n > 1) {   // light trail over the whole chain, every node pulses
+          const s = D.sweep_t, dur = Math.min(2.0, 0.17 * n + 0.4);
+          tl.set("#dot1", { opacity: 1 }, s);
+          tl.fromTo("#dot1", { x: px(0) - 13, y: CY - 13 }, { x: px(n - 1) - 13, y: CY - 13, duration: dur, ease: "none" }, s);
+          tl.to("#dot1", { opacity: 0, duration: 0.25 }, s + dur);
+          for (let i = 0; i < n; i++) {
+            const t = s + (dur * i) / (n - 1);
+            tl.to(`#b${i}`, { scale: 1.16, duration: 0.14, ease: "power2.out" }, t);
+            tl.to(`#b${i}`, { scale: 1, duration: 0.3, ease: "power2.inOut" }, t + 0.14);
+            tl.fromTo(`#r${i}`, { scale: 1, opacity: 0.8 }, { scale: 1.9, opacity: 0, duration: 0.6 }, t);
+          }
+        }
+      }
+
+      // ---------- compare: the usual way vs. the right way ----------
+      function compare() {
+        header();
+        const L = D.left || {}, R = D.right || {};
+        const top = 360, h = 620;
+        const card = (id, side, x, c, tagBg, tagFg, icon, icBg) => {
+          const pts = (side.points || []).slice(0, 5);
+          const gap = Math.min(110, (h - 150) / Math.max(1, pts.length));
+          let s = `<div id="${id}" class="card" style="left:${x}px;top:${top}px;width:800px;height:${h}px;border-color:${c}">
+            <div class="tag" style="background:${tagBg};color:${tagFg}">${esc(side.tag)}</div>`;
+          pts.forEach((p, i) => {
+            s += `<div id="${id}p${i}" class="pt" style="top:${120 + i * gap}px;font-size:${(p.text || "").length > 18 ? 30 : 36}px">
+              <span class="ic" style="background:${icBg}">${icon}</span><span>${esc(p.text)}</span></div>`;
+          });
+          return s + "</div>";
+        };
+        stage.insertAdjacentHTML("beforeend",
+          card("cl", L, 120, P.line || "#c6cfdd", "#e8e8e8", P.gray || "#525252", "✕", P.warn || "#da1e28") +
+          card("cr", R, 1000, P.a || "#0f62fe", P.a || "#0f62fe", "#ffffff", "✓", P.ok || "#198038") +
+          `<div id="vs" class="abs">VS</div>`);
+        tl.fromTo("#cl", { opacity: 0, x: -90 }, { opacity: 1, x: 0, duration: 0.7, ease: "power3.out" }, L.t);
+        (L.points || []).slice(0, 5).forEach((p, i) => tl.fromTo(`#clp${i}`, { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5, ease: "power2.out" }, p.t));
+        tl.fromTo("#vs", { opacity: 0, scale: 0.2, rotation: -90 }, { opacity: 1, scale: 1, rotation: 0, duration: 0.6, ease: "back.out(2.2)" }, R.t - 0.3);
+        tl.to("#cl", { opacity: 0.5, scale: 0.97, duration: 0.6, ease: "power2.out" }, R.t);
+        tl.fromTo("#cr", { opacity: 0, x: 120, boxShadow: `0 0 0 0 ${rgba(P.a, 0)}` },
+          { opacity: 1, x: 0, boxShadow: `0 0 60px 14px ${rgba(P.a, 0.28)}`, duration: 0.8, ease: "power3.out" }, R.t);
+        (R.points || []).slice(0, 5).forEach((p, i) => {
+          tl.fromTo(`#crp${i}`, { opacity: 0, x: 40 }, { opacity: 1, x: 0, duration: 0.5, ease: "back.out(1.8)" }, p.t);
+          tl.fromTo(`#crp${i} .ic`, { scale: 0.2 }, { scale: 1, duration: 0.45, ease: "back.out(3)" }, p.t + 0.1);
+        });
+      }
+
+      // ---------- metrics: numbers count up, bars / rings fill ----------
+      function metrics() {
+        header();
+        const items = (D.items || []).slice(0, 6);
+        const n = items.length;
+        const cols = n <= 3 ? n : n === 4 ? 2 : 3, rows = Math.ceil(n / cols);
+        const gx = 40, W = (1680 - gx * (cols - 1)) / cols, top = 360, H = rows === 1 ? 560 : 290;
+        let html = "";
+        items.forEach((m, i) => {
+          const c = GC[i % GC.length];
+          const x = 120 + (i % cols) * (W + gx), y = top + Math.floor(i / cols) * (H + 30);
+          const big = rows === 1 ? (cols <= 2 ? 170 : 140) : 104;
+          const ring = m.ratio != null && rows === 1 && cols <= 3;
+          html += `<div id="m${i}" class="mcard" style="left:${x}px;top:${y}px;width:${W}px;height:${H}px">
+            <div class="mval" style="top:${rows === 1 ? 70 : 40}px;font-size:${big}px;color:${c}"><span>${esc(m.prefix || "")}</span><span id="mv${i}">0</span><span class="msuf">${esc(m.suffix || "")}</span></div>
+            <div class="mlab" style="top:${rows === 1 ? 110 + big : 60 + big}px">${esc(m.label)}</div>`;
+          if (ring) {
+            const R0 = 90, C0 = 2 * Math.PI * R0;
+            html += `<svg class="mring" style="right:40px;top:${H - 250}px" width="220" height="220" viewBox="0 0 220 220">
+              <circle cx="110" cy="110" r="${R0}" fill="none" stroke="${rgba(c, 0.15)}" stroke-width="22"/>
+              <circle id="mr${i}" cx="110" cy="110" r="${R0}" fill="none" stroke="${c}" stroke-width="22" stroke-linecap="round"
+                transform="rotate(-90 110 110)" stroke-dasharray="${C0}" stroke-dashoffset="${C0}"/></svg>`;
+          } else {
+            html += `<div class="mbar" style="bottom:36px"><i id="mb${i}" style="background:${c}"></i></div>`;
+          }
+          html += "</div>";
+        });
+        stage.insertAdjacentHTML("beforeend", html);
+        items.forEach((m, i) => {
+          const t = m.t, dec = m.decimals || 0, v = { x: 0 };
+          tl.fromTo(`#m${i}`, { opacity: 0, y: 60, scale: 0.94 }, { opacity: 1, y: 0, scale: 1, duration: 0.7, ease: "back.out(1.6)" }, t);
+          tl.to(v, { x: Number(m.value) || 0, duration: 1.6, ease: "power2.out", onUpdate: () => { $("mv" + i).textContent = v.x.toFixed(dec); } }, t + 0.15);
+          const frac = Math.max(0.04, Math.min(1, m.ratio != null ? m.ratio : m.rel || 0.8));
+          const ring = document.getElementById("mr" + i);
+          if (ring) {
+            const C0 = 2 * Math.PI * 90;
+            tl.fromTo(ring, { attr: { "stroke-dashoffset": C0 } }, { attr: { "stroke-dashoffset": C0 * (1 - frac) }, duration: 1.6, ease: "power2.out" }, t + 0.15);
+          } else {
+            tl.to(`#mb${i}`, { scaleX: frac, duration: 1.4, ease: "power3.out" }, t + 0.2);
+          }
+          tl.to(`#m${i}`, { boxShadow: `0 0 50px 10px ${rgba(GC[i % GC.length], 0.3)}`, duration: 0.3 }, t + 1.6);
+          tl.to(`#m${i}`, { boxShadow: "0 14px 34px rgba(22, 40, 80, 0.12)", duration: 0.8 }, t + 1.9);
+        });
+      }
+
+      // ---------- opener: cover / chapter / ending ----------
+      function opener() {
+        const title = D.title || "";
+        const big = title.length <= 8 ? 150 : title.length <= 14 ? 112 : 84;
+        const y = D.subtitle ? 330 : 400;
+        let html = "";
+        for (let k = 0; k < 6; k++) html += `<div id="ray${k}" class="ray" style="top:${180 + k * 140}px;background:linear-gradient(90deg, ${rgba(P.a, 0)}, ${rgba(GC[k % GC.length], 0.5)}, ${rgba(P.a, 0)})"></div>`;
+        if (D.kicker) html += `<div id="okick" class="abs" style="left:0;right:0;top:${y - 90}px;text-align:center;font-family:var(--mono);font-size:30px;font-weight:700;color:var(--a);letter-spacing:0.3em;opacity:0">${esc(D.kicker)}</div>`;
+        html += `<div id="otitle" class="abs" style="top:${y}px;font-size:${big}px">${[...title].map((c) => `<span class="c">${c === " " ? "&nbsp;" : esc(c)}</span>`).join("")}</div>`;
+        html += `<div id="oline" class="abs" style="top:${y + big * 1.2 + 40}px"></div>`;
+        if (D.subtitle) html += `<div id="osub" class="abs" style="top:${y + big * 1.2 + 80}px">${esc(D.subtitle)}</div>`;
+        stage.insertAdjacentHTML("beforeend", html);
+        const t0 = D.title_t != null ? D.title_t : O + 0.3;
+        for (let k = 0; k < 6; k++) {
+          tl.fromTo(`#ray${k}`, { x: k % 2 ? 900 : -900, opacity: 0 }, { x: 0, opacity: 0.9, duration: 1.2, ease: "power3.out" }, t0 + 0.08 * k);
+          tl.to(`#ray${k}`, { x: k % 2 ? -260 : 260, opacity: 0.35, duration: Math.max(1, T - t0 - 1.5), ease: "sine.inOut" }, t0 + 1.3);
+        }
+        if (D.kicker) tl.fromTo("#okick", { opacity: 0, letterSpacing: "0.8em" }, { opacity: 1, letterSpacing: "0.3em", duration: 0.9, ease: "power3.out" }, t0);
+        tl.fromTo("#otitle .c", { y: 120, opacity: 0, rotationX: -80, filter: "blur(12px)" },
+          { y: 0, opacity: 1, rotationX: 0, filter: "blur(0px)", duration: 0.9, stagger: Math.min(0.08, 1.4 / Math.max(1, title.length)), ease: "back.out(1.7)" }, t0 + 0.3);
+        tl.fromTo("#oline", { scaleX: 0 }, { scaleX: 1, duration: 0.8, ease: "expo.out" }, t0 + 0.9);
+        if (D.subtitle) tl.fromTo("#osub", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.8, ease: "power3.out" }, t0 + 1.2);
+        tl.to("#otitle", { scale: 1.05, duration: Math.max(1, T - t0 - 2.5), ease: "sine.inOut" }, t0 + 2);
+      }
+
+      ({ flow, compare, metrics, opener }[D.type] || opener)();
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>

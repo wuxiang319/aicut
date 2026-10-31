@@ -85,6 +85,8 @@ def _settings(p: dict[str, Any], cfg: Config) -> dict[str, Any]:
         "extra": p.get("extra", ""),
         "finale": bool(p.get("finale", kind == "film")),
         "visual_review": bool(p.get("visual_review", cfg.get("commentary", "visual_review"))),
+        # describe the dialogue-free stretches with the vision model, so picture-only plot is not lost
+        "visual_gaps": bool(p.get("visual_gaps", True)),
         "hardsub": p.get("hardsub") or cfg.get("commentary", "hardsub") or "auto",
         "hardsub_band": p.get("hardsub_band"),  # optional manual [y0, y1] as fractions of the height
         "prev_source": (p.get("prev_source") or "").strip() if kind == "recap" else "",
@@ -157,7 +159,8 @@ async def _transcript(ctx: TaskContext, cfg: Config, src: Path, work: Path, lang
     return data
 
 
-def _plan_acts(outline: dict[str, Any], scene_ids: list[str], total_lines: int) -> list[dict[str, Any]]:
+def _plan_acts(outline: dict[str, Any], scene_ids: list[str], total_lines: int,
+               durations: dict[str, float] | None = None) -> list[dict[str, Any]]:
     acts = [a for a in outline.get("acts", []) if a.get("first_scene") in scene_ids and a.get("last_scene") in scene_ids]
     acts.sort(key=lambda a: scene_ids.index(a["first_scene"]))
     if len(acts) < 2:  # fallback: equal split
@@ -176,10 +179,54 @@ def _plan_acts(outline: dict[str, Any], scene_ids: list[str], total_lines: int) 
             a["last_scene"] = scene_ids[max(scene_ids.index(a["first_scene"]), nxt - 1)]
     acts[-1]["last_scene"] = scene_ids[-1]
     acts[0]["first_scene"] = scene_ids[0]
+    shares = _density_shares(outline, scene_ids, acts, durations)
+    if shares:  # by how much story happens in each act (weighted plot points), a little by running time
+        for a, sh in zip(acts, shares):
+            a["lines"] = max(8, round(total_lines * sh))
+        return acts
     planned = sum(int(a.get("lines") or 0) for a in acts) or 1
     for a in acts:
         a["lines"] = max(8, round(int(a.get("lines") or total_lines / len(acts)) * total_lines / planned))
     return acts
+
+
+def _density_shares(outline: dict[str, Any], scene_ids: list[str], acts: list[dict[str, Any]],
+                    durations: dict[str, float] | None) -> list[float] | None:
+    """Share of the narration per act: 75% by the importance-weighted plot points in it, 25% by its
+    running time. None when the outline has (almost) no plot points to go by."""
+    pos = {sid: k for k, sid in enumerate(scene_ids)}
+    ranges = [(pos[a["first_scene"]], pos[a["last_scene"]]) for a in acts]
+    weight = [0.0] * len(acts)
+    n = 0
+    for e in outline.get("events") or []:
+        if not isinstance(e, dict):
+            continue
+        idx = [pos[x] for x in e.get("scenes") or [] if x in pos]
+        if not idx:
+            continue
+        try:
+            imp = max(1.0, min(3.0, float(e.get("importance") or 2)))
+        except (TypeError, ValueError):
+            imp = 2.0
+        first = min(idx)
+        for k, (a, b) in enumerate(ranges):
+            if a <= first <= b:
+                weight[k] += imp
+                n += 1
+                break
+    if n < 4 or sum(weight) <= 0:
+        return None
+    if durations:
+        secs = [sum(durations.get(scene_ids[i], 0.0) for i in range(a, b + 1)) for a, b in ranges]
+    else:
+        secs = [float(b - a + 1) for a, b in ranges]
+    ev = [w / sum(weight) for w in weight]
+    tm = [x / (sum(secs) or 1) for x in secs]
+    mix = [0.75 * e + 0.25 * t for e, t in zip(ev, tm)]
+    floor = 0.08  # no act is skipped entirely
+    mix = [max(floor, m) for m in mix]
+    total = sum(mix)
+    return [m / total for m in mix]
 
 
 JUMP_AHEAD = 30.0   # seconds: a line this far ahead of the lines after it is out of order
@@ -546,16 +593,42 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
     if len(scenes) < 4:
         raise RuntimeError(f"台词太少（{len(scenes)} 个场景），不适合做解说")
     scene_ids = [x.id for x in scenes]
-    (work / "scenes.txt").write_text(scene_text(scenes, segments), encoding="utf-8")
+
+    # 1b. What happens where nobody talks (the writer only reads dialogue) -------------
+    visuals: list[dict[str, Any]] = []
+    if s["visual_gaps"]:
+        from . import visuals as visuals_lib
+
+        gaps = visuals_lib.find_gaps(segments, s["start_sec"], cutoff, s["excluded"])
+
+        async def look() -> list[dict[str, Any]]:
+            def prog(done: float, n: int) -> None:
+                ctx.progress(30.5, f"看没有台词的 {n} 段画面（打斗、发现、离开……只靠画面交代的剧情）… {done * 100:.0f}%")
+            got = await visuals_lib.describe(cfg, Writer(cfg), src, gaps, s.get("series_cast", ""), prog)
+            return got or None  # nothing described (vision model failed): not cached, retried next time
+        if gaps:
+            ctx.progress(30.5, f"看没有台词的 {len(gaps)} 段画面…")
+            try:
+                visuals = await _cached(work / "visual_gaps.json",
+                                        {**key, "v": 1, "gaps": [list(g) for g in gaps]}, look) or []
+            except Exception as e:  # noqa: BLE001 - dialogue only, as before
+                report["visual_gaps_error"] = str(e)[:200]
+        report["visual_gaps"] = {"stretches": len(gaps), "described": len(visuals),
+                                 "important": sum(1 for v in visuals if v.get("important"))}
+    from . import visuals as _vl
+
+    vis_by = _vl.for_scenes(visuals, scenes) if visuals else {}
+    vis_map = {v["id"]: v for v in visuals}
+    (work / "scenes.txt").write_text(scene_text(scenes, segments, visuals=vis_by), encoding="utf-8")
 
     # 2. Dossier + outline -----------------------------------------------------
     writer = Writer(cfg)
     total_lines = max(20, round(s["target_sec"] * _cps(s["rate"]) * 0.85 / 19))
     ctx.progress(31, f"大模型通读全片 {len(scenes)} 个场景，整理人物、情节和四幕结构…")
-    outline = await writer.outline(scene_text(scenes, segments), s, total_lines, scene_ids)
+    outline = await writer.outline(scene_text(scenes, segments, visuals=vis_by), s, total_lines, scene_ids)
     if s["title"]:
         outline["title"] = s["title"]
-    acts = _plan_acts(outline, scene_ids, total_lines)
+    acts = _plan_acts(outline, scene_ids, total_lines, {x.id: x.end - x.start for x in scenes})
     outline["acts"] = acts
     (work / "dossier.json").write_text(json.dumps(outline, ensure_ascii=False, indent=1), encoding="utf-8")
 
@@ -565,7 +638,7 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
         n_recap = 2 if s["target_sec"] <= 240 else 3 if s["target_sec"] <= 720 else 5
         ctx.progress(33, f"撰写前情承接（上一集结尾 {n_recap} 句 + 桥句）…")
         lines = await writer.recap_lines(scene_text(prev.scenes, prev.segments),
-                                         scene_text(scenes, segments, set(scene_ids[:3])), outline, n_recap, s)
+                                         scene_text(scenes, segments, set(scene_ids[:3]), visuals=vis_by), outline, n_recap, s)
         for ln in lines:
             from_prev = ln.get("source") != "current"
             m = (find_anchor(ln["anchor"], prev.tokens, prev.segments, prev.scenes, ln.get("scene")) if from_prev
@@ -592,8 +665,9 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
         ids = set(scene_ids[scene_ids.index(act["first_scene"]):scene_ids.index(act["last_scene"]) + 1])
         if i == 0 and not recap_units and (outline.get("hook") or {}).get("scene") in scene_ids:
             ids.add(outline["hook"]["scene"])
-        lines = await writer.act_lines(act, scene_text(scenes, segments, ids), outline, s,
-                                       i == 0, i == len(acts) - 1, prev_tail, has_recap=bool(recap_units))
+        lines = await writer.act_lines(act, scene_text(scenes, segments, ids, visuals=vis_by), outline, s,
+                                       i == 0, i == len(acts) - 1, prev_tail, has_recap=bool(recap_units),
+                                       act_scenes=ids)
         for ln in lines:
             ln["act"] = act["act"]
         raw.extend(lines)
@@ -603,6 +677,15 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
     ctx.progress(49, f"把 {len(raw)} 句解说对齐到原片台词…")
 
     def resolve(ln: dict[str, Any]):
+        v = vis_map.get(str(ln.get("anchor", "")).strip().strip("[]").replace("画面", "").strip())
+        if v is not None:  # a line about a dialogue-free stretch: it plays over that picture
+            if ln.get("type") == "quote":
+                return None  # a quote needs spoken words
+            from .resolve import Match
+
+            a = float(v["start"]) + 0.4
+            return Match(start=a, end=min(float(v["end"]), a + 4.0), tok_from=-1, tok_to=-1, score=1.0,
+                         seg_end=float(v["end"]))
         m = find_anchor(ln.get("anchor", ""), tokens, segments, scenes, ln.get("scene"))
         return m
 
@@ -616,7 +699,7 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
                 k = scene_ids.index(sid)
                 near.update(scene_ids[max(0, k - 1):k + 2])
         try:
-            fixes = await writer.repair_anchors(bad, scene_text(scenes, segments, near or None))
+            fixes = await writer.repair_anchors(bad, scene_text(scenes, segments, near or None, visuals=vis_by))
         except Exception:
             fixes = {}
         for k, f in fixes.items():

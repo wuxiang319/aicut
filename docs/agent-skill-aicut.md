@@ -20,6 +20,7 @@ description: 通过 aicut MCP 工具控制正在运行的 AICut 视频剪辑器�
 ## 必须先问用户的操作
 - `new_project`、`open_project`（`discard_unsaved=true`）、`make_photo_video`、`make_short_video`、`youtube_dub`（open_project=true）等会**替换当前工程**：时间线有未保存修改时先问，同意后才传 `discard_unsaved=true`。
 - `start_recording`：录的是用户的麦克风、电脑声音和屏幕，**每次开始前都要用户明确同意**，并提醒录别人要先征得同意。
+- `muse_generate_clip`、`muse_story_make`、`make_short_video(visual=muse)`：每段消耗用户的 Muse 额度，先 `dry_run` 并说明次数。
 - `publish_video`：公开发布到抖音 / 微信视频号，调用前确认平台、文件、标题和话题。
 - `remove_clip`（连带后面内容前移的 ripple）、`remove_ranges`、`delete_template` 等删除类操作，范围不明确时先问。
 - 在 MCP 客户端里不要把上面这些工具设成“自动批准”。
@@ -41,6 +42,15 @@ description: 通过 aicut MCP 工具控制正在运行的 AICut 视频剪辑器�
 - **YouTube 中文配音**：`youtube_dub(url=…)`，成片在 `视频\AICut中文配音\<标题>\`，很耗时（下载、识别、改写、配音、压制）。
 - **录音 / 录屏 / 会议纪要**：`list_record_devices` → `start_recording(mode=audio|screen, system_sound=true 会一起录对方的声音)`（先问用户）→ `recording_status` / `pause_recording` → `stop_recording`（等成片生成）→ `transcribe_recording(source=录制文件夹或任意音视频文件, summarize=true, templates=[minutes|summary|todo|interview|lecture], context=会议主题/参会人/术语)`，用本机 GPU 转写再写纪要（只要文字不要纪要就 `summarize=false`）。
 - **发布**：`publish_status` 看登录状态，`publish_video`（先确认），没登录会弹浏览器让用户扫码，`publish_login` 换账号。
+- **PPT 转解说视频**：`make_ppt_video(pptx=…)`（需装 PowerPoint）。想先看解说词：`script_only=true` 拿到文本给用户改，改完用 `script_text` 传回；
+  页标题后的 `[动效：流程|对比|数字|开场]` 决定哪页用 HyperFrames 重画成动态图形（`hyperframes=auto|opener|off`，`hyperframes_max` 默认 6，
+  `hyperframes_mode=ai` 每页由 AI 自由创作、`template` 用固定模板；需 Node.js）。`engine=powerpoint`（原生元素动画，默认）或 `aicut`（逐块浮现，快）；
+  配乐曲库目录 `bgm_library`。会新建工程，有未保存修改先问用户。
+- **Muse AI 视频生成**（muse.ai，10 秒带声音片段，每段消耗用户的 Muse 额度）：先 `dry_run=true` 看要发送几次并告诉用户。
+  `muse_generate_clip(mode=text|refs|animate)` 补镜头 / 照片动起来 / 按人物或产品图生成，默认放在播放头处的新轨道；
+  短剧 / 广告：`muse_story_plan`（写分镜，不消耗额度）→ 给用户看 → `muse_story_make(folder, test_first=true)` 先做第 1 段 → 全部成片；
+  小视频背景也可以 `make_short_video(visual=muse)`。没登录用 `muse_status(login=true)`。失败或超时用同样参数再调一次会取回结果，不重复消耗。
+- **剧集解说漏剧情**：默认 `visual_gaps=true`，没有台词的段落会先由视觉模型看图写成剧情描述再交给编剧；解说句数按每幕情节点的分量分配。
 
 ## 排错
 - “cannot connect to AICut”：AICut 没启动，或刚重启（等几秒再试）。

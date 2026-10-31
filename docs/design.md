@@ -100,6 +100,29 @@
 - 后处理：去掉 Whisper 复述的提示语（无声时常见）、`dedupe_echo` 去掉麦克风里和对方重复的句子、同一说话人相邻句合并。
 - 总结：5 个模板；转写超过一段（约 7000 字）时先逐段整理要点（map），再按模板汇总（reduce）。输出 `转写.txt/.srt/.json` 和 `<模板>.md`。
 
+## 4.3 Muse 视频生成（muse）
+
+- 代码放在 `sidecar/src/aicut_agent/muse/`（从 muse-video-orchestrator skill 移植），不通过子进程调用 skill 脚本。无头浏览器登录 muse.ai，登录目录 `~/.muse_ai_profile` 和 Kiro skill 共用，用文件锁避免两边同时操作。
+- 任务：`muse_status`（登录状态）、`muse_generate_clip`（单个 10 秒片段）、`muse_story_plan`（把故事拆成 10 秒分镜提示词）、`muse_story_make`（逐段生成、断点续传下载、FFmpeg 拼接、烧录字幕）。短视频的 `visual=muse` 用 Muse 生成画面。
+- 每次生成都先做一次 dry run，列出要生成的片段和消耗，用户确认后才真正提交（Muse 消耗 token）。
+- 音色统一（voice_unify）是生成前的一个选项，默认不勾选。
+
+## 4.4 PPT 转解说视频（pptvideo + HyperFrames）
+
+- 流程：读 PPT → LLM 写逐页解说（可只出稿 `script_only`，改完再用 `script_text` 生成）→ TTS → 合成视频 → 混 BGM（解说时压低）→ 烧录字幕。
+- PPT 通过 PowerPoint COM 操作，由 `pptvideo_worker.ps1`（UTF-8 BOM）执行。两种引擎：`powerpoint`（默认，保留原生动画，用 CreateVideo 导出）和 `aicut`（导出逐元素累积状态 PNG，在时间线上按解说时刻出现，镜头跟随用 affineSizePosition 关键帧）。
+- HyperFrames 动态图形：默认最多 6 页，封面 / 章节 / 结尾页默认使用。哪些页做动态图形由 AI 看图判断，不再按字数过滤；解说稿里的 `[动效：X]` 标记优先。
+  - `hf_mode="ai"`（默认）：LLM 参照 `hf_example.html` 自由写整页 HTML，经 `hyperframes lint / validate / inspect` 检查，最多修 2 轮。
+  - 失败时回退：固定模板 `hf_template.html` → PowerPoint 原页面。
+  - 渲染用 `node npx-cli.js` 直接调用，避免 `cmd /c` 遇到带空格的路径出错。
+- BGM：选“曲库”时可以指定曲库目录（`bgm_library`）。
+
+## 4.5 剧集解说：无台词画面 + 按情节密度分配
+
+- 无台词画面（`commentary/visuals.py`，`visual_gaps`）：找出 8 秒以上没有台词的段落（最多 60 段），抽帧给视觉模型描述，作为 `[画面 Vxxx]` 行插入转写，写解说时可以当锚点引用。避免动作戏、蒙太奇等没台词的情节被漏掉。
+- 按情节密度分配解说句数：每幕句数 75% 按事件数（乘重要度权重）、25% 按时长分配，每幕至少 8%。替代原来固定的 20/30/30/20 比例。
+- 拼接时片段超出素材结尾：保留转场，把出点往前收（`_place_v1`）。
+
 ## 5. 编译方案（Windows）
 
 官方脚本 `scripts/build-shotcut-msys2.sh` 会从源码编译 MLT、FFmpeg 等全部依赖，占用空间和耗时都太大。改用 **MSYS2 UCRT64 现成的包**：

@@ -181,6 +181,17 @@ SCHEMA: tuple[Section, ...] = (
               "以下是普通话的会议录音，中间夹杂少量英文单词和术语，英文保持原文，使用简体中文。", type="string",
               help="给 Whisper 的提示：写上常出现的人名、项目名、英文术语能提高识别率"),
     )),
+    Section("muse", "Muse 视频生成", help="AI > Muse 视频生成：通过 muse.ai 网页（Meta Muse）生成 10 秒带声音的视频片段。"
+            "每发一条提示词消耗一次生成额度；Muse 只对美国和加拿大开放，需要先用“登录 Muse”登录。", fields=(
+        Field("profile_dir", "浏览器登录资料", "", type="path", placeholder="留空 = %USERPROFILE%\\.muse_ai_profile",
+              help="和 Kiro 的 muse-video-orchestrator skill 共用；同一时间只能有一个程序在用"),
+        Field("timeout", "每段最长等待（秒）", 900, type="number", help="Muse 一般 1 到 3 分钟出一段"),
+        Field("output_dir", "短剧 / 广告保存位置", "", type="path", placeholder="留空 = 视频\\AICut短剧"),
+        Field("max_clips", "一次最多生成几段", 12, type="number", help="防止一次用掉太多额度"),
+        Field("voicevc_python", "音色统一的 Python", "", type="path",
+              placeholder="留空 = %USERPROFILE%\\miniconda3\\envs\\voicevc\\python.exe",
+              help="可选：Seed-VC 换声用的环境（torch + seed-vc，约 2 GB）；没有就不能用“统一角色音色”"),
+    )),
     Section("tools", "工具", fields=(
         Field("ffmpeg", "ffmpeg 路径", "", type="path", placeholder="留空 = 自动查找"),
         Field("work_dir", "临时文件目录", "", type="path",

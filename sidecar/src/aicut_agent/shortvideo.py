@@ -163,7 +163,8 @@ async def make_short_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *,
                            engine: str | None = None, rate: float | None = None, bgm: dict[str, Any] | None = None,
                            subtitle_template: str = "", look: str = "auto", title: str = "",
                            title_mode: str = "auto", output_dir: str | None = None,
-                           force: bool = False, export: bool = True) -> dict[str, Any]:
+                           force: bool = False, export: bool = True, visual: str = "footage",
+                           muse_style: str = "写实电影") -> dict[str, Any]:
     from .ai.audio import wav_duration
     from .commentary.media import probe
 
@@ -177,10 +178,16 @@ async def make_short_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *,
     notes: list[str] = []
     lines = max(2, min(20, int(lines or 6)))
 
+    if visual not in ("footage", "muse"):
+        raise ValueError("visual 只能是 footage（素材 / 在线素材）或 muse（Muse AI 生成画面）")
+    use_muse = visual == "muse"
+
     # 1. footage ------------------------------------------------------------------------
-    files = collect_videos(videos or [])
+    files = [] if use_muse else collect_videos(videos or [])
     credits: list[str] = []
-    if not files:
+    if use_muse:
+        pass
+    elif not files:
         if not stock_query.strip():
             raise ValueError("请给出背景视频（文件或文件夹），或者在线素材的搜索词（stock_query）")
         from . import stock
@@ -197,9 +204,9 @@ async def make_short_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *,
             credits.append(got["credit"])
     from .stock import library_dir
 
-    in_library = str(files[0].resolve()).lower().startswith(str(library_dir(cfg).resolve()).lower())
+    in_library = bool(files) and str(files[0].resolve()).lower().startswith(str(library_dir(cfg).resolve()).lower())
     out = Path(output_dir) if output_dir else (
-        Path.home() / "Videos" / "AICut小视频" / f"{_stamp()}" if credits or in_library
+        Path.home() / "Videos" / "AICut小视频" / f"{_stamp()}" if use_muse or credits or in_library
         else files[0].parent / f"aicut小视频-{_stamp()}")
     out.mkdir(parents=True, exist_ok=True)
     info = []
@@ -217,7 +224,7 @@ async def make_short_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *,
         from .commentary.writer import Writer
 
         writer = Writer(cfg)
-        frame = await _frame(cfg, files[0], out / "frame.jpg", min(2.0, info[0][1] / 3))
+        frame = await _frame(cfg, files[0], out / "frame.jpg", min(2.0, info[0][1] / 3)) if files else None
         plan = await _plan(writer, cfg, frame, theme=theme, topic=topic, lines=lines, own=own, want_title=want_title)
     except Exception as e:  # noqa: BLE001 - own text still works without the AI
         if not own:
@@ -263,6 +270,13 @@ async def make_short_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *,
             narr[k] = {"path": str(wav), "dur": wav_duration(wav)}
     durations = [max(1.2, x["dur"]) if x else read_seconds(t) for x, t in zip(narr, texts)]
     spans, total = timings(durations)
+
+    if use_muse:  # one 10-second Muse clip per 10 seconds of the video, matching those lines
+        files = await _muse_footage(ctx, cfg, writer, texts, spans, total, theme=theme, topic=topic,
+                                    orientation=orientation, style=muse_style, notes=notes)
+        for f in files:
+            p = await probe(cfg, f)
+            info.append((str(f), float(p.get("duration") or 0), int(p.get("width") or 0), int(p.get("height") or 0)))
 
     # 4. timeline: footage ------------------------------------------------------------------
     ctx.progress(48, "在 AICut 里搭建时间线…")
@@ -386,6 +400,50 @@ async def make_short_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *,
             "videos": [str(f) for f in files], "notes": notes, "llm_calls": writer.calls if writer else 0}
 
 
+def muse_chunks(texts: list[str], spans: list[tuple[float, float]], total: float, limit: int) -> list[str]:
+    """The lines shown in each 10-second window (one Muse clip each, at most 'limit' clips; the
+    clips repeat when the video is longer)."""
+    import math
+
+    n = max(1, min(limit, math.ceil(total / 10.0)))
+    chunks = []
+    for k in range(n):
+        a, b = k * 10.0, (k + 1) * 10.0
+        got = [t for t, (s, e) in zip(texts, spans) if s < b and e > a]
+        chunks.append("".join(got) if got else (chunks[-1] if chunks else texts[0]))
+    return chunks
+
+
+async def _muse_footage(ctx: TaskContext, cfg: Config, writer, texts: list[str], spans, total: float, *,
+                        theme: str, topic: str, orientation: str, style: str, notes: list[str]) -> list[Path]:
+    import json
+
+    from .muse import plan as mplan
+    from .muse.run import generate, max_clips, short_hash
+
+    orient = "landscape" if orientation == "landscape" else "portrait"  # Muse has no square: crop a portrait clip
+    chunks = muse_chunks(texts, spans, total, max_clips(cfg))
+    work = Path.home() / "Videos" / "AICut小视频" / "muse" / short_hash(texts, theme, topic, orient, style)
+    cache = work / "prompts.json"
+    if cache.exists():
+        scenes = json.loads(cache.read_text(encoding="utf-8"))
+    else:
+        ctx.progress(46, f"AI 写 {len(chunks)} 段背景画面的提示词…")
+        if writer is None:
+            from .commentary.writer import Writer
+
+            writer = Writer(cfg)
+        visuals = await mplan.short_video_visuals(writer, chunks, theme=theme, topic=topic, orientation=orient)
+        scenes = [{"prompt": mplan.compose(v, orientation=orient, style=style), "name": f"bg_{k + 1:02d}"}
+                  for k, v in enumerate(visuals)]
+        work.mkdir(parents=True, exist_ok=True)
+        cache.write_text(json.dumps(scenes, ensure_ascii=False, indent=1), encoding="utf-8")
+    res = await generate(ctx, cfg, scenes, work, lo=47, hi=48, label="Muse 生成背景画面")
+    if total > 10.0 * len(scenes) + 0.5:
+        notes.append(f"视频 {total:.0f} 秒，Muse 背景只生成了 {len(scenes)} 段（上限），后面的画面是重复使用的")
+    return [Path(c) for c in res["clips"]]
+
+
 async def _subtitle_style(cfg: Config, template: str, orientation: str, notes: list[str]) -> dict[str, Any]:
     from . import templates
     from .pipelines import subtitle_style
@@ -420,7 +478,15 @@ async def _music(ctx: TaskContext, cfg: Config, bgm: dict[str, Any], mood: str, 
     if mode in ("auto", "library"):
         from .commentary import bgm as bgm_lib
 
-        tracks = bgm_lib.library_tracks(cfg)
+        folder = str(bgm.get("library") or "").strip().strip('"')
+        if folder:  # a library folder chosen for this video (instead of AI 设置 > 解说 > 配乐曲库)
+            if not Path(folder).is_dir():
+                raise FileNotFoundError(f"找不到曲库目录：{folder}")
+            tracks = bgm_lib.scan_library(Path(folder))
+            if not tracks:
+                notes.append(f"曲库目录里没有找到音乐文件：{folder}")
+        else:
+            tracks = bgm_lib.library_tracks(cfg)
         pick = bgm_lib.pick_for_acts(tracks, [mood], [], seed=int(time.time()))[0] if tracks else None
         if pick:
             return Path(pick["path"]), f"{pick['title']}（曲库）"

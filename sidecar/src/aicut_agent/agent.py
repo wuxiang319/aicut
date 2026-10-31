@@ -45,7 +45,7 @@ KEEP_RESULTS = 20
 RESULT_STUB = 500
 # Tools that replace the open project (with discard_unsaved the unsaved edits would be lost).
 REPLACES_PROJECT = {"new_project", "open_project", "make_photo_video", "make_photo_effect",
-                    "make_short_video", "youtube_dub"}
+                    "make_short_video", "youtube_dub", "muse_story_make", "make_ppt_video"}
 # Tools hidden from the chat model.
 HIDDEN = {"call_method"}
 # Long-running AI tools: wait for completion inside the turn.
@@ -54,7 +54,8 @@ LONG = {"auto_subtitle": 900, "voiceover": 600, "export_video": 1800, "task_stat
         "revoice_commentary": 600, "rough_cut": 1800, "make_short_video": 1800,
         "publish_video": 3600, "publish_login": 360, "youtube_dub": 7200, "transcribe_recording": 7200,
         "stop_recording": 180, "make_commentary": 3600, "make_commentary_series": 3600,
-        "merge_commentary_series": 7200}
+        "merge_commentary_series": 7200, "muse_status": 660, "muse_generate_clip": 3600,
+        "muse_story_plan": 300, "muse_story_make": 7200, "make_ppt_video": 7200}
 
 SYSTEM_PROMPT = """你是 AICut 视频剪辑器（基于 Shotcut）里的剪辑助手，用中文和用户交流，通过工具直接修改用户正在编辑的工程。
 
@@ -117,6 +118,24 @@ SYSTEM_PROMPT = """你是 AICut 视频剪辑器（基于 Shotcut）里的剪辑�
   文件、标题和话题；用户没给标题时可以先留空让它自动写，或者你根据字幕写好给用户看。还没导出时 export_first=true。
   没登录时会弹出浏览器窗口让用户扫码，告诉用户去扫；publish_status 查登录状态，publish_login 换账号。
   自主声明默认 declaration=内容为个人观点或见解（用户的设定），用户另有要求再改。
+- PPT / 幻灯片做成讲解视频：make_ppt_video(pptx=文件)。默认 AI 看每页写解说（有演讲者备注就用备注）、
+  内容块随解说逐个出现（PowerPoint 原生动画，导出时间约等于视频时长；要快用 engine=aicut）、镜头跟着讲到的内容推近、
+  多样转场、片头片尾、字幕、配乐。用户想先看解说词时 script_only=true 拿到文本，改完用 script_text 传回去。
+  流程 / 链路 / 架构、对比、数字指标页和封面、章节、结尾页默认用 HyperFrames 重做成动态图形（最多 6 页，hyperframes=off 关掉）；
+  解说词里页标题的“[动效：流程]”标记决定哪页做，删掉标记就不做。
+  会新建工程，有未保存修改先问用户。
+- Muse AI 视频生成（Meta 的 muse.ai：每段 10 秒、自带声音和口型）：每生成一段 / 一张都消耗用户的 Muse 额度，
+  所以先 dry_run=true 看要发送几次，告诉用户数量再正式生成（用户已经明确说了要几段时可以直接做）。
+  · 补一个镜头、空镜、片头片尾、过渡画面：muse_generate_clip(mode=text, prompt=画面描述)，默认盖在播放头处的新轨道上
+    （place=overlay；要插进去让后面后移用 insert）。
+  · 照片动起来 / 会说话的照片：mode=animate，images=照片（每张一段），dialogue=照片里的人说的话。
+  · 按人物照片或产品图生成：mode=refs，ref_kind=character / product。
+  · 剧情短剧、产品广告（多段、有角色和台词）：先 muse_story_plan 写分镜（不消耗额度），把每段画面和台词简单列给用户确认，
+    再 muse_story_make(folder)（会新建工程；新角色或新比例时建议先 test_first=true 只做第 1 段让用户看）。
+    用户要改某段：用 story 参数传改好的分镜，只有改过的段会重新生成。统一角色音色 voice_unify 默认不开。
+  · 小视频的背景也可以由 Muse 生成：make_short_video(visual=muse)。
+  · 没登录时 muse_status(login=true) 打开窗口让用户登录。生成失败或超时，用同样的参数再调用一次就会取回结果，不会重复消耗；
+    force_resend 才会重新生成（再消耗一次，先问用户）。
 - 用户没指定的细节（时长、位置、样式）自己选合理的值，并在回复里说明。
 - 回复简洁：说明做了什么、结果如何，有问题时给出下一步建议。不要编造工具没有返回的信息。
 """
@@ -159,8 +178,17 @@ def needs_confirmation(name: str, args: dict[str, Any]) -> str | None:
         return "删除一个片段" + ("，后面的片段会前移" if args.get("ripple", True) else "")
     if name == "new_project" and args.get("discard_unsaved"):
         return "关闭当前工程并丢弃未保存的修改"
-    if name in ("make_photo_video", "make_photo_effect", "make_short_video", "youtube_dub") and args.get("discard_unsaved"):
+    if name in ("make_photo_video", "make_photo_effect", "make_short_video", "youtube_dub",
+                "muse_story_make", "make_ppt_video") and args.get("discard_unsaved"):
         return "新建工程，当前工程未保存的修改会丢弃"
+    if name == "muse_generate_clip" and not args.get("dry_run"):
+        n = len(args.get("images") or []) if args.get("mode") == "animate" else 1
+        return f"用 Muse 生成 {n} 段视频（每段消耗一次 Muse 额度）"
+    if name == "muse_story_make" and not args.get("dry_run"):
+        return "用 Muse 生成短剧的定妆照和全部片段（每张、每段各消耗一次 Muse 额度）" + \
+            ("，先只做第 1 段" if args.get("test_first") else "")
+    if name == "make_short_video" and args.get("visual") == "muse":
+        return "用 Muse 生成小视频的背景画面（每 10 秒一段，每段消耗一次 Muse 额度）"
     if name == "open_project":
         return f"打开工程 {args.get('path')}（当前工程会被关闭" + \
             ("，未保存的修改会丢弃）" if args.get("discard_unsaved") else "）")

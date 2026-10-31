@@ -105,15 +105,20 @@ def hms(sec: float) -> str:
 
 
 def scene_text(scenes: list[Scene], segments: list[dict[str, Any]],
-               only: set[str] | None = None) -> str:
-    """One block per scene: header line, then '  mm:ss text' per dialogue line."""
+               only: set[str] | None = None, visuals: dict[str, list[dict[str, Any]]] | None = None) -> str:
+    """One block per scene: header line, then '  mm:ss text' per dialogue line, with the descriptions
+    of dialogue-free stretches ('  mm:ss [画面 V003 · 18 秒] …', ★ = moves the story) in time order."""
     out = []
     for sc in scenes:
         if only is not None and sc.id not in only:
             continue
         out.append(f"{sc.id} [{hms(sc.start)}-{hms(sc.end)}]")
-        for si in sc.segs:
-            out.append(f"  {hms(segments[si]['start'])} {segments[si]['text'].strip()}")
+        rows = [(segments[si]["start"], f"  {hms(segments[si]['start'])} {segments[si]['text'].strip()}")
+                for si in sc.segs]
+        for v in (visuals or {}).get(sc.id, []):
+            star = "★" if v.get("important") else ""
+            rows.append((v["start"], f"  {hms(v['start'])} [画面 {v['id']} · {v['end'] - v['start']:.0f} 秒]{star} {v['text']}"))
+        out += [r for _t, r in sorted(rows, key=lambda x: x[0])]
     return "\n".join(out)
 
 

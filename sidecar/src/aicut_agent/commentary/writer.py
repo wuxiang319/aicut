@@ -38,8 +38,10 @@ COMMON_RULES = """写作硬规则（来自电影深度解说 / 剧集解说 SOP�
 5. 对话多的场景：一句概括 + 至多一两句关键原话，不要逐轮转述。
 6. 时间只往前走：后一句的 anchor 不早于前一句（钩子前 2 句除外）；相邻两句尽量用不同台词。
 7. 每句 12~28 个汉字，一句讲一件事，口语化，不堆形容词，不用“其实”“可以说”凑字。数字和外文人名写成中文读法。
-8. 每一段至少落到一层：关键细节（凭什么看出来）、动机与反差、核心戏剧问题。每 60~90 秒要有一个小钩子（反转、新疑问、原声）。
-9. 原声插句（type=quote）：在反转、摊牌、告白、怒斥、金句处，挑一句清晰的完整台词（2~5 秒，有头有尾），anchor 写整句原文，subtitle 写忠实的中文译文（≤16 字；原片是中文就照抄）。quote 前一句解说做铺垫（不预告台词内容），后一句说后果/反应；前后解说不能依赖原声一定播出（不写“他说道：”）。两条 quote 之间至少隔 3 句解说。
+8. 场景里“[画面 V012 · 18 秒]”是没有台词、只靠画面交代的情节（★ = 推动剧情）。★ 的画面段要写进解说：这时 anchor 直接写它的编号
+   （例如 "V012"），scene 写它所在的场景，解说描述画面里发生的事；画面段不能当原声 quote。
+9. 每一段至少落到一层：关键细节（凭什么看出来）、动机与反差、核心戏剧问题。每 60~90 秒要有一个小钩子（反转、新疑问、原声）。
+10. 原声插句（type=quote）：在反转、摊牌、告白、怒斥、金句处，挑一句清晰的完整台词（2~5 秒，有头有尾），anchor 写整句原文，subtitle 写忠实的中文译文（≤16 字；原片是中文就照抄）。quote 前一句解说做铺垫（不预告台词内容），后一句说后果/反应；前后解说不能依赖原声一定播出（不写“他说道：”）。两条 quote 之间至少隔 3 句解说。
 """
 
 
@@ -111,12 +113,15 @@ class Writer:
         kind = "电影深度解说" if s["kind"] == "film" else "剧集解说"
         system = f"你是资深的中文影视解说编剧，正在为一部影片做{kind}的取证和结构规划。只输出 JSON。"
         user = f"""下面是原片按场景整理的台词转写（场景编号 [起止时间]，每行“时间 台词”）。
+“[画面 V012 · 18 秒]”开头的行是没有台词的段落里画面上发生的事（审片员看图写的），★ 表示推动剧情；它们和台词一样是剧情证据，
+很多关键情节（打斗、发现、离开、生死、反转）只在画面里交代，不要漏掉。
 
 {scenes_text}
 
 任务：
-{("本剧前几集已经出现的人物（这一集里再出现时沿用同样的中文译名）：" + s["series_cast"] + chr(10)) if s.get("series_cast") else ""}1. 通读全部场景，整理 dossier：人物（中文译名，统一全片用名）、按时间顺序的关键情节点（每条写清发生在哪些场景、证据是谁说了什么/做了什么）、主题。
-2. 规划四幕结构（{"一幕建置、二幕对抗、三幕高潮与反转、四幕收束" if s["kind"] == "film" else "开场钩子与铺垫、发展、高潮反转、结尾悬念或收束"}），每幕对应一段连续的场景区间，四幕覆盖全片且不重叠；按剧情分量分配解说句数，合计约 {total_lines} 句（四幕一般各占 20%/30%/30%/20%）。
+{("本剧前几集已经出现的人物（这一集里再出现时沿用同样的中文译名）：" + s["series_cast"] + chr(10)) if s.get("series_cast") else ""}1. 通读全部场景，整理 dossier：人物（中文译名，统一全片用名）、按时间顺序的**全部**关键情节点（每条写清发生在哪些场景、证据是谁说了什么/做了什么/画面里发生了什么，
+   importance 标重要程度：3 = 主线关键（反转、真相、生死、决定性的冲突或选择），2 = 推进剧情，1 = 铺垫或支线）、主题。宁可多列，不要漏掉主线情节。
+2. 规划四幕结构（{"一幕建置、二幕对抗、三幕高潮与反转、四幕收束" if s["kind"] == "film" else "开场钩子与铺垫、发展、高潮反转、结尾悬念或收束"}），每幕对应一段连续的场景区间，四幕覆盖全片且不重叠；按剧情分量分配解说句数，合计约 {total_lines} 句（情节点密集、重要的幕多分，交代少的幕少分）。
 3. 选钩子：全片最强的一拍（冲突爆发、反转、崩溃、摊牌），给出它所在场景和一句逐字复制的台词 anchor。开场白基调：{HOOK_STYLES.get(s["hook_style"], HOOK_STYLES["auto"])}。{("用户对开场白的要求：" + s["hook_note"]) if s.get("hook_note") else ""}
 4. 给每一幕一个配乐情绪（如 紧张、悬疑、温情、激昂、忧伤、史诗、轻快），以及全片题材标签。
 
@@ -128,20 +133,29 @@ class Writer:
   "genre": ["悬疑", "剧情"],
   "theme": "这部片真正在问什么",
   "characters": [{{"name": "中文名", "orig": "原文名", "note": "身份/关系"}}],
-  "events": [{{"event": "…", "scenes": ["S010", "S012"], "evidence": "…"}}],
+  "events": [{{"event": "…", "scenes": ["S010", "S012"], "evidence": "…", "importance": 3}}],
   "acts": [{{"act": 1, "title": "…", "first_scene": "S001", "last_scene": "S030", "lines": 60, "bgm_mood": "悬疑"}}],
   "hook": {{"scene": "S120", "anchor": "逐字台词", "text": "≤14 字的钩子解说", "style": "所用钩子类型"}}}}"""
         return await self.ask_json(system, user)
 
     async def act_lines(self, act: dict[str, Any], scenes_text: str, dossier: dict[str, Any],
                         s: dict[str, Any], is_first: bool, is_last: bool,
-                        prev_tail: list[str], has_recap: bool = False) -> list[dict[str, Any]]:
+                        prev_tail: list[str], has_recap: bool = False,
+                        act_scenes: set[str] | None = None) -> list[dict[str, Any]]:
         kind = "电影深度解说" if s["kind"] == "film" else "剧集解说"
         n = int(act.get("lines") or 40)
         cast = "；".join(f"{c.get('name')}（{c.get('orig', '')}）{c.get('note', '')}"
-                        for c in dossier.get("characters", [])[:20])
-        events = "\n".join(f"- {e.get('event')}（{','.join(e.get('scenes', []))}）：{e.get('evidence', '')}"
-                           for e in dossier.get("events", [])[:60])
+                        for c in dossier.get("characters", [])[:30])
+        all_events = [e for e in dossier.get("events", []) if isinstance(e, dict)]
+
+        def ev(e: dict[str, Any]) -> str:
+            imp = int(e.get("importance") or 2) if str(e.get("importance") or "2").isdigit() else 2
+            return f"- {'★' * min(3, max(1, imp))} {e.get('event')}（{','.join(e.get('scenes', []))}）：{e.get('evidence', '')}"
+        mine = [e for e in all_events if act_scenes and set(e.get("scenes") or []) & act_scenes]
+        others = [e for e in all_events if e not in mine]
+        events = ("本幕必须讲到的情节点（★★★ 一个都不能漏，★★ 尽量都讲到，★ 篇幅不够时可以一句带过）：\n"
+                  + "\n".join(ev(e) for e in mine) + "\n其它幕的情节点（只作上下文，不要在本幕讲）：\n"
+                  + "\n".join(ev(e) for e in others[:40])) if mine else "\n".join(ev(e) for e in all_events[:80])
         mode = ("视听拉片（essay）：叙事之外，每幕至少 2 句点评画面里字面可见/可闻的视听证据（构图、色彩、道具、声音、镜头运动、母题）。"
                 if s.get("mode") == "essay" else "剧情解说（story）：叙事密度高，围绕冲突、博弈、反转推进。")
         hook_part = ""

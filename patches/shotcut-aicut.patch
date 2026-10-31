@@ -1,7 +1,7 @@
 From cf4586a3ddb0cfeb3747d271322851074d6d1bd6 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 17:45:47 +0800
-Subject: [PATCH 01/16] AICut: remote control API, AI service integration and
+Subject: [PATCH 01/17] AICut: remote control API, AI service integration and
  AI menu
 
 - src/remote/: JSON-RPC over WebSocket (127.0.0.1 + token) exposing timeline, subtitles, export, preview and undo through the existing QUndoCommand layer
@@ -2897,7 +2897,7 @@ index 0000000..2f46ea7
 From b5ff8f591f2df81fa27b1df235c9654e3603a9fe Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 18:02:32 +0800
-Subject: [PATCH 02/16] AICut: AI assistant chat panel, voice/style dropdowns
+Subject: [PATCH 02/17] AICut: AI assistant chat panel, voice/style dropdowns
 
 - AiChatDock: chat with the configured LLM, which edits the timeline via the sidecar agent; confirmation dialogs for destructive operations; inline snapshots
 
@@ -3458,7 +3458,7 @@ index bf00eba..283be88 100644
 From 1de84e96b3ac0391e682582c9a1081eb2dcdd1a0 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 20:09:03 +0800
-Subject: [PATCH 03/16] AICut: one-click commentary dialog, bulk timeline API,
+Subject: [PATCH 03/17] AICut: one-click commentary dialog, bulk timeline API,
  safe remote request queue
 
 - AI menu: one-click film/TV commentary dialog (BGM files or library, opening/ending tone)
@@ -4130,7 +4130,7 @@ index 2f46ea7..d996f53 100644
 From 1a1fd6333e7847cc7365ea956bf0ead82df631c0 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 21:56:41 +0800
-Subject: [PATCH 04/16] AICut: track/clip filter API, hard-subtitle option, fix
+Subject: [PATCH 04/17] AICut: track/clip filter API, hard-subtitle option, fix
  bulk-edit crash
 
 - timeline.add_filter / remove_filter (track or clip), track filters in timeline.state
@@ -4395,7 +4395,7 @@ index 3a7f4d3..693b4af 100644
 From b0f2d4a369073b034f499838b6dfa6168479de25 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 00:11:48 +0800
-Subject: [PATCH 05/16] remote: markers.list/add/remove; pause consumer and
+Subject: [PATCH 05/17] remote: markers.list/add/remove; pause consumer and
  raise cache for filter edits; commentary dialog: previous episode and
  excluded ranges
 
@@ -4622,7 +4622,7 @@ index 693b4af..71ef51c 100644
 From 0cb3ca4770eadd9d17719901c2f61778e38f9144 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 00:35:00 +0800
-Subject: [PATCH 06/16] commentary dialog: name the cover filter as shown in
+Subject: [PATCH 06/17] commentary dialog: name the cover filter as shown in
  the Chinese UI
 
 ---
@@ -4649,7 +4649,7 @@ index 5c30b16..f47b885 100644
 From 51a827010f6aa53f611c2f3c12dbd0131ebf28ad Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 08:50:17 +0800
-Subject: [PATCH 07/16] remote: undoable filter.* API, timeline transitions,
+Subject: [PATCH 07/17] remote: undoable filter.* API, timeline transitions,
  JPG/black-background snapshots; chat panel: white text in user bubbles
 
 ---
@@ -5479,7 +5479,7 @@ index 71ef51c..16bd312 100644
 From 77b131aa6b504de32c82c02d3b094d96652e8714 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 10:18:06 +0800
-Subject: [PATCH 08/16] AICut P1: photo video, photo effect, quality check,
+Subject: [PATCH 08/17] AICut P1: photo video, photo effect, quality check,
  re-voice dialogs; project.new profile; subtitles.set_item/replace_range;
  flush subtitle edits before save; project.open refuses unsaved changes
 
@@ -6398,7 +6398,7 @@ index 16bd312..dc910fd 100644
 From 1501178a7bc19f36482c84e014236cdd7476cdd9 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 11:10:18 +0800
-Subject: [PATCH 09/16] remote: project.new profile survives the first clip;
+Subject: [PATCH 09/17] remote: project.new profile survives the first clip;
  project.open only guards project loads; chat labels for stock tools
 
 ---
@@ -6523,7 +6523,7 @@ index 25e277e..1ad7531 100644
 From 8d7f931e521400ba6bdbdb20259da8892e07fded Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 11:57:52 +0800
-Subject: [PATCH 10/16] =?UTF-8?q?AI=20>=20=E5=9C=A8=E7=BA=BF=E7=B4=A0?=
+Subject: [PATCH 10/17] =?UTF-8?q?AI=20>=20=E5=9C=A8=E7=BA=BF=E7=B4=A0?=
  =?UTF-8?q?=E6=9D=90=20panel:=20search,=20preview=20in=20the=20Source=20pl?=
  =?UTF-8?q?ayer,=20add=20to=20timeline,=20drag=20downloaded=20stock=20medi?=
  =?UTF-8?q?a?=
@@ -7142,7 +7142,7 @@ index 0000000..8dade97
 From 1ae1282cdf6fea34a420c62d324737c3ec6d41f9 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 13:05:35 +0800
-Subject: [PATCH 11/16] AICut P2/P3: timeline.remove_ranges, rough-cut and
+Subject: [PATCH 11/17] AICut P2/P3: timeline.remove_ranges, rough-cut and
  templates dialogs, streaming chat with mid-turn corrections, zh translation
  fixes, portable sidecar launch
 
@@ -7956,7 +7956,7 @@ index c9ecc2a..c8bbf95 100644
 From 3a5acab1012510c04dd483808d6cc18426f706c4 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 17:45:54 +0800
-Subject: [PATCH 12/16] AICut: UI scale setting, larger AI chat panel with font
+Subject: [PATCH 12/17] AICut: UI scale setting, larger AI chat panel with font
  size and history, short video dialog
 
 ---
@@ -8567,7 +8567,7 @@ index 52b548a..027d412 100644
 From 0f146dd02fbf7fd82e1f39ca476dc1a4ff439702 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 20:37:44 +0800
-Subject: [PATCH 13/16] AICut: one-click publish dialog (Douyin / WeChat
+Subject: [PATCH 13/17] AICut: one-click publish dialog (Douyin / WeChat
  Channels) and YouTube Chinese dub dialog
 
 ---
@@ -9074,7 +9074,7 @@ index 027d412..dc8a5f4 100644
 From af9be9ab10d51b38dbfbd58505a647fbffbe0409 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 23:28:59 +0800
-Subject: [PATCH 14/16] AICut: dialogs fit the screen, photo effect preview
+Subject: [PATCH 14/17] AICut: dialogs fit the screen, photo effect preview
  works in the modal dialog, resizable splitter, YouTube login option
 
 ---
@@ -9434,7 +9434,7 @@ index 87a8397..e4fe06e 100644
 From aafefa8eddbd1c0148202ebd704b818979755241 Mon Sep 17 00:00:00 2001
 From: aicut <aicut@example.com>
 Date: Mon, 26 Oct 2026 10:47:44 +0800
-Subject: [PATCH 15/16] AI: record audio/screen, record bar, transcribe and
+Subject: [PATCH 15/17] AI: record audio/screen, record bar, transcribe and
  summarize dialogs
 
 ---
@@ -10352,7 +10352,7 @@ index 0000000..84f662a
 From f13a78be44cc7f71b65742c3dd963dec34576a95 Mon Sep 17 00:00:00 2001
 From: aicut <aicut@example.com>
 Date: Fri, 30 Oct 2026 08:56:06 +0800
-Subject: [PATCH 16/16] AI menu: Alt+A mnemonic, one-key record (Ctrl+F9 audio,
+Subject: [PATCH 16/17] AI menu: Alt+A mnemonic, one-key record (Ctrl+F9 audio,
  Ctrl+F10 screen, Ctrl+F11 pause), all AI menu items in Keyboard Shortcuts,
  series merge dialog
 
@@ -11194,6 +11194,1468 @@ index 84f662a..ce4bbdd 100644
      bool m_busy = false;
      bool m_placed = false;
      int m_failures = 0;
+-- 
+2.34.0.windows.1
+
+
+From 676c23d9591041bc9f48b423669f1100ad38e73c Mon Sep 17 00:00:00 2001
+From: aicut <aicut@example.com>
+Date: Sat, 31 Oct 2026 15:23:07 +0800
+Subject: [PATCH 17/17] AI menu: Muse video generation dialogs, PPT narrated
+ video dialog (HyperFrames options, BGM library dir), commentary visual-gaps
+ option
+
+---
+ src/CMakeLists.txt            |   2 +
+ src/remote/aichatdock.cpp     |   2 +
+ src/remote/aiservice.cpp      |  56 ++-
+ src/remote/aiservice.h        |   8 +
+ src/remote/aiservice_muse.cpp | 814 ++++++++++++++++++++++++++++++++++
+ src/remote/aiservice_ppt.cpp  | 449 +++++++++++++++++++
+ 6 files changed, 1325 insertions(+), 6 deletions(-)
+ create mode 100644 src/remote/aiservice_muse.cpp
+ create mode 100644 src/remote/aiservice_ppt.cpp
+
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index acd1058..8ea2f3a 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -326,6 +326,8 @@ target_sources(shotcut PRIVATE
+   remote/remoteapi.cpp remote/remoteapi.h
+   remote/remoteserver.cpp remote/remoteserver.h
+   remote/aiservice.cpp remote/aiservice.h
++  remote/aiservice_muse.cpp
++  remote/aiservice_ppt.cpp
+   remote/aichatdock.cpp remote/aichatdock.h
+   remote/stockdock.cpp remote/stockdock.h
+   remote/recordbar.cpp remote/recordbar.h
+diff --git a/src/remote/aichatdock.cpp b/src/remote/aichatdock.cpp
+index e0f4e51..4486be0 100644
+--- a/src/remote/aichatdock.cpp
++++ b/src/remote/aichatdock.cpp
+@@ -74,6 +74,8 @@ QString toolLabel(const QString &name)
+         {"make_photo_effect", "图片特效"}, {"check_video", "成片质检"}, {"detect_intro", "检测片头和前情提要"},
+         {"revoice_commentary", "重配解说句"}, {"search_stock", "搜索在线素材"},
+         {"rough_cut", "智能粗剪"}, {"remove_ranges", "剪掉时间段"}, {"make_short_video", "一键生成小视频"},
++        {"make_ppt_video", "PPT 转解说视频"}, {"muse_status", "Muse 登录"}, {"muse_generate_clip", "Muse 生成视频片段"},
++        {"muse_story_plan", "Muse 写分镜"}, {"muse_story_make", "Muse 生成短剧"},
+         {"list_record_devices", "查看录音设备"}, {"start_recording", "开始录制"}, {"recording_status", "查看录制状态"},
+         {"pause_recording", "暂停录制"}, {"stop_recording", "停止录制"}, {"transcribe_recording", "转写并总结"},
+         {"youtube_dub", "YouTube 中文配音"}, {"publish_video", "发布到抖音 / 视频号"}, {"publish_status", "查看发布登录状态"}, {"publish_login", "扫码登录"},
+diff --git a/src/remote/aiservice.cpp b/src/remote/aiservice.cpp
+index 00edf8e..63ffaf9 100644
+--- a/src/remote/aiservice.cpp
++++ b/src/remote/aiservice.cpp
+@@ -502,6 +502,30 @@ void AiService::installMenu()
+               [this]() { whenReady([this]() { showPhotoVideoDialog(); }); });
+     addAction(m_menu, QStringLiteral("aiPhotoEffectAction"), tr("图片特效…"),
+               [this]() { whenReady([this]() { showPhotoEffectDialog(); }); });
++    addAction(m_menu, QStringLiteral("aiPptVideoAction"), tr("PPT 转解说视频（AI 解说 + 动画 + 镜头）…"),
++              [this]() { whenReady([this]() { showPptVideoDialog(); }); });
++    auto *museMenu = m_menu->addMenu(tr("Muse 视频生成（实验）"));
++    const QString museGroup = tr("AI") + QStringLiteral(" > ") + tr("Muse");
++    addAction(museMenu, QStringLiteral("aiMuseClipAction"), tr("生成视频片段（补镜头 / 空镜 / 片头）…"),
++              [this]() { whenReady([this]() { showMuseClipDialog(QStringLiteral("text")); }); }, QKeySequence(),
++              museGroup);
++    addAction(museMenu, QStringLiteral("aiMuseAnimateAction"), tr("照片动起来 / 会说话的照片…"),
++              [this]() { whenReady([this]() { showMuseClipDialog(QStringLiteral("animate")); }); }, QKeySequence(),
++              museGroup);
++    addAction(museMenu, QStringLiteral("aiMuseRefsAction"), tr("按人物照片 / 产品图生成…"),
++              [this]() { whenReady([this]() { showMuseClipDialog(QStringLiteral("refs")); }); }, QKeySequence(),
++              museGroup);
++    addAction(museMenu, QStringLiteral("aiMuseStoryAction"), tr("AI 短剧 / 产品广告片…"),
++              [this]() { whenReady([this]() { showMuseStoryDialog(); }); }, QKeySequence(), museGroup);
++    museMenu->addSeparator();
++    addAction(museMenu, QStringLiteral("aiMuseLoginAction"), tr("登录 Muse"), [this]() {
++        whenReady([this]() { runTask(QStringLiteral("muse_login"), QJsonObject(), tr("登录 Muse")); });
++    }, QKeySequence(), museGroup);
++    addAction(museMenu, QStringLiteral("aiMuseCheckAction"), tr("检查 Muse 登录状态"), [this]() {
++        whenReady([this]() { runTask(QStringLiteral("muse_check"), QJsonObject(), tr("Muse 登录状态")); });
++    }, QKeySequence(), museGroup);
++    addAction(museMenu, QStringLiteral("aiMuseFolderAction"), tr("打开 Muse 文件夹"),
++              [this]() { openMuseFolder(); }, QKeySequence(), museGroup);
+     addAction(m_menu, QStringLiteral("aiExportAction"), tr("快速导出 MP4…"),
+               [this]() { whenReady([this]() { showExportDialog(); }); });
+     addAction(m_menu, QStringLiteral("aiPublishAction"), tr("一键发布（抖音 / 微信视频号）…"),
+@@ -1347,6 +1371,12 @@ void AiService::showCommentaryDialog()
+         auto *review = new QCheckBox(tr("AI 看图审查：逐镜核对画面与解说，对不上的自动改写（多花一些时间和调用）"));
+         review->setChecked(conf.value("commentary.visual_review", "1") == QLatin1String("1"));
+         form->addRow(QString(), review);
++        auto *gaps = new QCheckBox(tr("看没有台词的段落：打斗、发现、离开这类只靠画面交代的剧情也写进解说（推荐）"));
++        gaps->setToolTip(tr("转写只有台词，没人说话时发生的事大模型看不到。勾上后每段 8 秒以上没有台词的画面"
++                            "抽 3 帧给视觉模型看，写成文字交给编剧；一集约多 5~10 次视觉模型调用，结果会缓存"));
++        gaps->setChecked(QSettings(QStringLiteral("Meltytech"), QStringLiteral("Shotcut"))
++                             .value(QStringLiteral("aicut/commentaryVisualGaps"), true).toBool());
++        form->addRow(QString(), gaps);
+         auto *note = new QLabel(tr("流程：本地 GPU 转写全片 → 大模型取证与四幕规划 → 每句解说绑定一句真实台词 → "
+                                    "1.22 倍配音 → 原声插句 → 分幕配乐 → 看图审查 → 生成可编辑的新工程 → 导出 MP4。"
+                                    "一部电影首次转写约 10~30 分钟，之后会缓存。会新建工程，替换当前时间线。\n"
+@@ -1411,6 +1441,7 @@ void AiService::showCommentaryDialog()
+             {"extra", extra->toPlainText().trimmed()},
+             {"finale", finale->isChecked()},
+             {"visual_review", review->isChecked()},
++                           {"visual_gaps", gaps->isChecked()},
+             {"hardsub", hardsub->currentData().toString()},
+             {"prev_source", kind->currentData().toString() != QLatin1String("film") ? prev->text().trimmed() : QString()},
+             {"excluded", excluded->text().trimmed()},
+@@ -1426,9 +1457,13 @@ void AiService::showCommentaryDialog()
+             params.insert("episodes", episodes);
+             params.insert("finale_last", finale->isChecked());
+             params.insert("skip_done", skipDone->isChecked());
+-            runTask(QStringLiteral("commentary_series"), params, tr("剧集解说（%1 集）").arg(episodes.size()));
++            QSettings(QStringLiteral("Meltytech"), QStringLiteral("Shotcut"))
++            .setValue(QStringLiteral("aicut/commentaryVisualGaps"), gaps->isChecked());
++        runTask(QStringLiteral("commentary_series"), params, tr("剧集解说（%1 集）").arg(episodes.size()));
+             return;
+         }
++        QSettings(QStringLiteral("Meltytech"), QStringLiteral("Shotcut"))
++            .setValue(QStringLiteral("aicut/commentaryVisualGaps"), gaps->isChecked());
+         runTask(QStringLiteral("commentary"), params, tr("一键生成解说"));
+     });
+ }
+@@ -2253,6 +2288,7 @@ void AiService::showShortVideoDialog()
+     auto *source = new QComboBox;
+     source->addItem(tr("我的视频文件"), QStringLiteral("files"));
+     source->addItem(tr("在线找（Pexels / Pixabay 免费素材）"), QStringLiteral("stock"));
++    source->addItem(tr("Muse AI 按文案生成画面（每 10 秒一段，消耗 Muse 额度）"), QStringLiteral("muse"));
+     form->addRow(tr("背景视频"), source);
+     QString start;
+     if (MLT.isClip() && MLT.producer() && !MLT.isImageProducer(MLT.producer()))
+@@ -2279,10 +2315,15 @@ void AiService::showShortVideoDialog()
+     auto *stockQuery = new QLineEdit;
+     stockQuery->setPlaceholderText(tr("搜索词，例如 海边日落 / 城市夜景 / 星空 / 雨天窗户"));
+     form->addRow(QString(), stockQuery);
+-    auto updateSource = [source, fileRow, stockQuery]() {
+-        const bool files = source->currentData().toString() == QLatin1String("files");
+-        fileRow->setVisible(files);
+-        stockQuery->setVisible(!files);
++    auto *museNote = new QLabel(tr("先写文案和配音，再按每 10 秒的文案让 Muse 生成背景画面（一般 1~3 分钟一段）。"
++                                   "例如 40 秒的视频生成 4 段，消耗 4 次 Muse 生成。需要先登录 Muse（AI > Muse 视频生成）。"));
++    museNote->setWordWrap(true);
++    form->addRow(QString(), museNote);
++    auto updateSource = [source, fileRow, stockQuery, museNote]() {
++        const QString s = source->currentData().toString();
++        fileRow->setVisible(s == QLatin1String("files"));
++        stockQuery->setVisible(s == QLatin1String("stock"));
++        museNote->setVisible(s == QLatin1String("muse"));
+     };
+     connect(source, &QComboBox::currentIndexChanged, &dialog, updateSource);
+     updateSource();
+@@ -2405,9 +2446,10 @@ void AiService::showShortVideoDialog()
+     buttons->button(QDialogButtonBox::Ok)->setText(tr("开始生成"));
+     connect(buttons, &QDialogButtonBox::accepted, &dialog, [&]() {
+         const bool files = source->currentData().toString() == QLatin1String("files");
++        const bool stock = source->currentData().toString() == QLatin1String("stock");
+         if (files && file->text().trimmed().isEmpty())
+             QMessageBox::information(&dialog, tr("一键生成小视频"), tr("请选择背景视频，或改成“在线找”。"));
+-        else if (!files && stockQuery->text().trimmed().isEmpty())
++        else if (stock && stockQuery->text().trimmed().isEmpty())
+             QMessageBox::information(&dialog, tr("一键生成小视频"), tr("请输入在线素材的搜索词。"));
+         else if (bgmMode->currentData().toString() == QLatin1String("files") && !QFileInfo::exists(bgmFile->text().trimmed()))
+             QMessageBox::information(&dialog, tr("一键生成小视频"), tr("找不到配乐文件。"));
+@@ -2449,6 +2491,8 @@ void AiService::showShortVideoDialog()
+         for (const auto &f : file->text().split(QLatin1Char('|'), Qt::SkipEmptyParts))
+             vids.append(f.trimmed());
+         params.insert("videos", vids);
++    } else if (source->currentData().toString() == QLatin1String("muse")) {
++        params.insert("visual", QStringLiteral("muse"));
+     } else {
+         params.insert("stock_query", stockQuery->text().trimmed());
+     }
+diff --git a/src/remote/aiservice.h b/src/remote/aiservice.h
+index 252e866..93a59cf 100644
+--- a/src/remote/aiservice.h
++++ b/src/remote/aiservice.h
+@@ -99,6 +99,14 @@ private:
+     RecordBar *recordBar();
+     void watchRecording();
+     void onRecordingFinished(const QJsonObject &status);
++    // Muse 视频生成 (aiservice_muse.cpp)
++    void showPptVideoDialog(); // aiservice_ppt.cpp
++    void showMuseClipDialog(const QString &mode = QString());
++    void showMuseStoryDialog();
++    void openMuseFolder();
++    /// Dry run first (nothing is sent), asks "N generations, continue?", then runs the task.
++    void runMuseWithConfirm(const QString &name, const QJsonObject &params, const QString &title,
++                            bool replacesProject = false);
+     /// Runs a sidecar task without the progress dialog; \a done gets the task's final state.
+     void runQuietTask(const QString &name, const QJsonObject &params,
+                       std::function<void(const QJsonObject &task)> done);
+diff --git a/src/remote/aiservice_muse.cpp b/src/remote/aiservice_muse.cpp
+new file mode 100644
+index 0000000..fa4e7f7
+--- /dev/null
++++ b/src/remote/aiservice_muse.cpp
+@@ -0,0 +1,814 @@
++/*
++ * Copyright (c) 2026 AICut contributors
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++// AI > Muse 视频生成: dialogs for the sidecar's muse_* tasks (muse.ai, 10-second clips with sound).
++
++#include "aiservice.h"
++#include "mainwindow.h"
++#include "settings.h"
++
++#include <QCheckBox>
++#include <QComboBox>
++#include <QDesktopServices>
++#include <QDialog>
++#include <QDialogButtonBox>
++#include <QDir>
++#include <QFile>
++#include <QFileDialog>
++#include <QFileInfo>
++#include <QFormLayout>
++#include <QGuiApplication>
++#include <QHBoxLayout>
++#include <QHeaderView>
++#include <QJsonArray>
++#include <QJsonDocument>
++#include <QLabel>
++#include <QLineEdit>
++#include <QListWidget>
++#include <QMessageBox>
++#include <QPlainTextEdit>
++#include <QProgressDialog>
++#include <QPushButton>
++#include <QRegularExpression>
++#include <QScreen>
++#include <QSpinBox>
++#include <QSplitter>
++#include <QTableWidget>
++#include <QUrl>
++#include <QVBoxLayout>
++#include <algorithm>
++#include <memory>
++
++namespace {
++
++const QStringList kStyles{QStringLiteral("写实电影"), QStringLiteral("吉卜力手绘"), QStringLiteral("皮克斯3D"),
++                          QStringLiteral("科幻IMAX"), QStringLiteral("国风水墨"), QStringLiteral("广告大片")};
++
++void fitMuse(QWidget &dialog, int width, int height)
++{
++    const QScreen *screen = MAIN.screen() ? MAIN.screen() : QGuiApplication::primaryScreen();
++    const QRect area = screen ? screen->availableGeometry() : QRect(0, 0, 1280, 720);
++    dialog.resize(qMin(width, int(area.width() * 0.92)), qMin(height, int(area.height() * 0.88)));
++}
++
++QString museRoot()
++{
++    return QDir::home().filePath(QStringLiteral("Videos/AICut短剧"));
++}
++
++QComboBox *styleCombo()
++{
++    auto *c = new QComboBox;
++    c->setEditable(true);
++    c->addItems(kStyles);
++    c->setToolTip(QObject::tr("也可以直接写自己的风格，例如“王家卫式霓虹夜景，抽帧感”"));
++    return c;
++}
++
++QJsonArray toArray(const QStringList &list)
++{
++    QJsonArray a;
++    for (const auto &s : list)
++        a.append(s);
++    return a;
++}
++
++/// "2, 5" -> [2, 5]
++QJsonArray parseNumbers(const QString &text)
++{
++    QJsonArray a;
++    for (const auto &m : text.split(QRegularExpression(QStringLiteral("[^\\d]+")), Qt::SkipEmptyParts))
++        if (m.toInt() > 0)
++            a.append(m.toInt());
++    return a;
++}
++
++/// A dialog that cannot be closed while one of its background steps is running (their callbacks
++/// use its widgets).
++class BusyDialog : public QDialog
++{
++public:
++    explicit BusyDialog(QWidget *parent)
++        : QDialog(parent)
++    {}
++    bool busy = false;
++
++protected:
++    void reject() override
++    {
++        if (!busy)
++            QDialog::reject();
++    }
++};
++
++/// List of image files with 添加 / 移除 buttons.
++struct ImageList
++{
++    QWidget *widget;
++    QListWidget *list;
++
++    explicit ImageList(int maxCount)
++    {
++        widget = new QWidget;
++        auto *h = new QHBoxLayout(widget);
++        h->setContentsMargins(0, 0, 0, 0);
++        list = new QListWidget;
++        list->setMaximumHeight(110);
++        list->setSelectionMode(QAbstractItemView::ExtendedSelection);
++        auto *v = new QVBoxLayout;
++        auto *add = new QPushButton(QObject::tr("添加图片…"));
++        auto *remove = new QPushButton(QObject::tr("移除"));
++        v->addWidget(add);
++        v->addWidget(remove);
++        v->addStretch(1);
++        h->addWidget(list, 1);
++        h->addLayout(v);
++        QListWidget *l = list;
++        QObject::connect(add, &QPushButton::clicked, list, [l, maxCount]() {
++            const QStringList fs = QFileDialog::getOpenFileNames(l, QObject::tr("选择图片"), Settings.openPath(),
++                                                                 QObject::tr("图片 (*.png *.jpg *.jpeg *.webp *.bmp)"));
++            for (const auto &f : fs)
++                if (l->count() < maxCount)
++                    l->addItem(QDir::toNativeSeparators(f));
++        });
++        QObject::connect(remove, &QPushButton::clicked, list, [l]() { qDeleteAll(l->selectedItems()); });
++    }
++    QStringList files() const
++    {
++        QStringList out;
++        for (int i = 0; i < list->count(); ++i)
++            out << list->item(i)->text();
++        return out;
++    }
++};
++
++} // namespace
++
++void AiService::openMuseFolder()
++{
++    QDir().mkpath(museRoot());
++    QDesktopServices::openUrl(QUrl::fromLocalFile(museRoot()));
++}
++
++void AiService::runMuseWithConfirm(const QString &name, const QJsonObject &params, const QString &title,
++                                   bool replacesProject)
++{
++    if (!m_taskId.isEmpty()) {
++        QMessageBox::information(&MAIN, title, tr("已经有一个 AI 任务在运行：%1").arg(m_taskTitle));
++        return;
++    }
++    auto *wait = new QProgressDialog(tr("正在检查要发送几次 Muse 生成（不会发送任何内容）…"), tr("取消"), 0, 0, &MAIN);
++    wait->setWindowTitle(title);
++    wait->setWindowModality(Qt::NonModal);
++    wait->setMinimumDuration(0);
++    wait->setMinimumWidth(420);
++    wait->show();
++    QJsonObject dry = params;
++    dry.insert(QStringLiteral("dry_run"), true);
++    auto cancelled = std::make_shared<bool>(false);
++    connect(wait, &QProgressDialog::canceled, wait, [cancelled]() { *cancelled = true; });
++    runQuietTask(name, dry, [=](const QJsonObject &task) {
++        wait->hide();
++        wait->deleteLater();
++        if (*cancelled)
++            return;
++        if (task.value(QLatin1String("state")).toString() != QLatin1String("done")) {
++            QMessageBox::warning(&MAIN, title, task.value(QLatin1String("error")).toString(tr("检查失败")));
++            return;
++        }
++        const QJsonObject r = task.value(QLatin1String("result")).toObject();
++        const int n = r.value(QLatin1String("generations")).toInt();
++        QStringList lines;
++        for (const auto &l : r.value(QLatin1String("plan")).toArray())
++            lines << l.toString();
++        for (const auto &l : r.value(QLatin1String("notes")).toArray())
++            lines << tr("注意：%1").arg(l.toString());
++        const QString text = (n > 0 ? tr("这次要发送 %1 次 Muse 生成（每次消耗一次额度，一段大约 1~3 分钟）。").arg(n)
++                                    : tr("不需要发送新的生成：都已经生成过，会直接取回。"))
++                             + QStringLiteral("\n\n") + lines.join(QLatin1Char('\n')) + tr("\n\n继续吗？");
++        if (QMessageBox::question(&MAIN, title, text) != QMessageBox::Yes)
++            return;
++        QJsonObject run = params;
++        if (replacesProject) {
++            bool force = false;
++            if (!confirmNewProject(title, force))
++                return;
++            run.insert(QStringLiteral("discard_unsaved"), force);
++        }
++        runTask(name, run, title);
++    });
++}
++
++// ---------------------------------------------------------------------------
++// 生成视频片段 / 照片动起来 / 按参考图生成
++
++void AiService::showMuseClipDialog(const QString &initialMode)
++{
++    QDialog dialog(&MAIN);
++    dialog.setWindowTitle(tr("Muse 生成视频片段"));
++    fitMuse(dialog, 720, 540);
++    auto *form = new QFormLayout(&dialog);
++    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
++
++    auto *mode = new QComboBox;
++    mode->addItem(tr("按文字描述生成（补镜头 / 空镜 / 片头片尾）"), QStringLiteral("text"));
++    mode->addItem(tr("按人物照片 / 产品图生成"), QStringLiteral("refs"));
++    mode->addItem(tr("照片动起来（每张照片生成一段）"), QStringLiteral("animate"));
++    mode->setCurrentIndex(qMax(0, mode->findData(initialMode)));
++    form->addRow(tr("类型"), mode);
++
++    ImageList images(12);
++    form->addRow(tr("图片"), images.widget);
++    auto *refKind = new QComboBox;
++    refKind->addItem(tr("人物（保持这个人的长相和衣服）"), QStringLiteral("character"));
++    refKind->addItem(tr("产品（拍成广告镜头，外观和图片一致）"), QStringLiteral("product"));
++    form->addRow(tr("图片是"), refKind);
++
++    auto *prompt = new QPlainTextEdit;
++    prompt->setMaximumHeight(120);
++    form->addRow(tr("画面描述"), prompt);
++    auto *dialogue = new QLineEdit;
++    dialogue->setPlaceholderText(tr("可选：片中人物说的话（Muse 会配上声音和口型），不超过 40 字"));
++    form->addRow(tr("台词"), dialogue);
++    auto *style = styleCombo();
++    form->addRow(tr("风格"), style);
++    auto *orientation = new QComboBox;
++    orientation->addItem(tr("跟随工程"), QStringLiteral("auto"));
++    orientation->addItem(tr("横屏 16:9"), QStringLiteral("landscape"));
++    orientation->addItem(tr("竖屏 9:16"), QStringLiteral("portrait"));
++    form->addRow(tr("画面比例"), orientation);
++    auto *polish = new QCheckBox(tr("AI 按电影五要素改写提示词（主体、动作、场景、景别、运镜）"));
++    polish->setChecked(true);
++    form->addRow(QString(), polish);
++    auto *place = new QComboBox;
++    place->addItem(tr("播放头处，放在上面一条新轨道（原来的内容不动）"), QStringLiteral("overlay"));
++    place->addItem(tr("播放头处插入（后面的内容往后移）"), QStringLiteral("insert"));
++    place->addItem(tr("接在时间线末尾"), QStringLiteral("end"));
++    place->addItem(tr("只生成文件，不放上时间线"), QStringLiteral("none"));
++    form->addRow(tr("放到"), place);
++    auto *keepAudio = new QCheckBox(tr("保留 Muse 生成的声音（环境声、台词）"));
++    keepAudio->setChecked(true);
++    form->addRow(QString(), keepAudio);
++    auto *redo = new QCheckBox(tr("重新生成（同样的设置以前生成过时，默认直接用上次的结果）"));
++    form->addRow(QString(), redo);
++    auto *note = new QLabel(tr("每段 10 秒、自带声音。每生成一段消耗一次 Muse 额度，一段大约 1~3 分钟；"
++                               "开始前会先告诉你要发送几次。需要先登录 Muse。"));
++    note->setWordWrap(true);
++    form->addRow(note);
++
++    auto update = [=, &images]() {
++        const QString m = mode->currentData().toString();
++        form->setRowVisible(images.widget, m != QLatin1String("text"));
++        form->setRowVisible(refKind, m == QLatin1String("refs"));
++        prompt->setPlaceholderText(
++            m == QLatin1String("animate")
++                ? tr("可选：想怎么动，例如“她转头看向镜头微笑，头发被风吹起，镜头缓慢推近”；留空由 AI 看照片决定")
++                : m == QLatin1String("refs")
++                      ? tr("例如“这款保温杯放在清晨的木桌上，热气升起，一只手拿起它，镜头环绕”")
++                      : tr("例如“清晨的江南古镇，小河上薄雾，一条乌篷船缓缓划过，镜头低角度跟随”"));
++    };
++    connect(mode, &QComboBox::currentIndexChanged, &dialog, update);
++    update();
++
++    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
++    buttons->button(QDialogButtonBox::Ok)->setText(tr("生成"));
++    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&]() {
++        const QString m = mode->currentData().toString();
++        if (m != QLatin1String("text") && images.files().isEmpty())
++            QMessageBox::information(&dialog, dialog.windowTitle(), tr("请添加图片。"));
++        else if (m == QLatin1String("refs") && images.files().size() > 3)
++            QMessageBox::information(&dialog, dialog.windowTitle(), tr("参考图最多 3 张。"));
++        else if (m != QLatin1String("animate") && prompt->toPlainText().trimmed().isEmpty())
++            QMessageBox::information(&dialog, dialog.windowTitle(), tr("请写上想要的画面。"));
++        else
++            dialog.accept();
++    });
++    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
++    form->addRow(buttons);
++    if (dialog.exec() != QDialog::Accepted)
++        return;
++
++    const QString m = mode->currentData().toString();
++    QJsonObject params{{"mode", m},
++                       {"prompt", prompt->toPlainText().trimmed()},
++                       {"images", toArray(images.files())},
++                       {"ref_kind", refKind->currentData().toString()},
++                       {"dialogue", dialogue->text().trimmed()},
++                       {"style", style->currentText().trimmed()},
++                       {"orientation", orientation->currentData().toString()},
++                       {"polish", polish->isChecked()},
++                       {"place", place->currentData().toString()},
++                       {"keep_audio", keepAudio->isChecked()}};
++    if (redo->isChecked()) {
++        QJsonArray all;
++        const int n = m == QLatin1String("animate") ? images.files().size() : 1;
++        for (int i = 1; i <= n; ++i)
++            all.append(i);
++        params.insert(QStringLiteral("force_resend"), all);
++    }
++    runMuseWithConfirm(QStringLiteral("muse_clip"), params,
++                       m == QLatin1String("animate") ? tr("Muse 照片动起来") : tr("Muse 生成视频片段"));
++}
++
++// ---------------------------------------------------------------------------
++// AI 短剧 / 产品广告片
++
++void AiService::showMuseStoryDialog()
++{
++    BusyDialog dialog(&MAIN);
++    dialog.setWindowTitle(tr("AI 短剧 / 产品广告片（Muse）"));
++    fitMuse(dialog, 1100, 860);
++    auto *outer = new QVBoxLayout(&dialog);
++    auto folder = std::make_shared<QString>();
++    auto newIds = std::make_shared<int>(0);
++    BusyDialog *dlg = &dialog;
++
++    // --- brief ---------------------------------------------------------------
++    auto *form = new QFormLayout;
++    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
++    outer->addLayout(form);
++    auto *genre = new QComboBox;
++    genre->addItem(tr("剧情短剧（有角色、有台词）"), QStringLiteral("story"));
++    genre->addItem(tr("产品广告片"), QStringLiteral("ad"));
++    auto *scenes = new QSpinBox;
++    scenes->setRange(1, 12);
++    scenes->setValue(6);
++    scenes->setSuffix(tr(" 段 × 10 秒"));
++    auto *orientation = new QComboBox;
++    orientation->addItem(tr("横屏 16:9"), QStringLiteral("landscape"));
++    orientation->addItem(tr("竖屏 9:16（抖音）"), QStringLiteral("portrait"));
++    auto *style = styleCombo();
++    auto *topRow = new QWidget;
++    auto *topH = new QHBoxLayout(topRow);
++    topH->setContentsMargins(0, 0, 0, 0);
++    topH->addWidget(genre, 2);
++    topH->addWidget(scenes, 1);
++    topH->addWidget(orientation, 1);
++    topH->addWidget(style, 1);
++    form->addRow(tr("类型"), topRow);
++    auto *brief = new QPlainTextEdit;
++    brief->setMaximumHeight(90);
++    brief->setPlaceholderText(tr("故事梗概，例如“一个在大厂干了十年的程序员被裁员，回老家开面馆，第一天只来了一位客人……”；"
++                                 "广告写产品和卖点，例如“国产手冲咖啡壶，304 不锈钢，一键恒温，适合上班族”"));
++    form->addRow(tr("内容"), brief);
++    ImageList products(3);
++    form->addRow(tr("产品图片"), products.widget);
++    auto *title = new QLineEdit;
++    title->setPlaceholderText(tr("可选，留空由 AI 起"));
++    auto *planBtn = new QPushButton(tr("AI 写分镜（不消耗 Muse 额度）"));
++    auto *openBtn = new QPushButton(tr("打开以前的短剧…"));
++    auto *titleRow = new QWidget;
++    auto *titleH = new QHBoxLayout(titleRow);
++    titleH->setContentsMargins(0, 0, 0, 0);
++    titleH->addWidget(title, 1);
++    titleH->addWidget(planBtn);
++    titleH->addWidget(openBtn);
++    form->addRow(tr("片名"), titleRow);
++    auto updateGenre = [=, &products]() {
++        form->setRowVisible(products.widget, genre->currentData().toString() == QLatin1String("ad"));
++    };
++    connect(genre, &QComboBox::currentIndexChanged, &dialog, updateGenre);
++    updateGenre();
++
++    // --- storyboard ------------------------------------------------------------
++    auto *split = new QSplitter(Qt::Vertical);
++    outer->addWidget(split, 1);
++    auto *chars = new QTableWidget(0, 4);
++    chars->setHorizontalHeaderLabels({tr("角色"), tr("造型卡（每段都原样使用）"), tr("声音"), tr("定妆照")});
++    chars->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
++    chars->setColumnWidth(0, 110);
++    chars->setColumnWidth(2, 180);
++    chars->setColumnWidth(3, 110);
++    chars->setIconSize(QSize(72, 72));
++    chars->setWordWrap(true);
++    auto *shots = new QTableWidget(0, 4);
++    shots->setHorizontalHeaderLabels({tr("这段讲什么"), tr("画面（五要素）"), tr("出场角色"), tr("台词（一行一句：角色：台词）")});
++    shots->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
++    shots->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
++    shots->setColumnWidth(0, 150);
++    shots->setColumnWidth(2, 110);
++    shots->setWordWrap(true);
++    shots->setIconSize(QSize(120, 68));
++    auto tableBox = [](const QString &label, QTableWidget *t, QPushButton *&add, QPushButton *&del) {
++        auto *w = new QWidget;
++        auto *v = new QVBoxLayout(w);
++        v->setContentsMargins(0, 0, 0, 0);
++        auto *h = new QHBoxLayout;
++        h->addWidget(new QLabel(label), 1);
++        add = new QPushButton(QObject::tr("加一行"));
++        del = new QPushButton(QObject::tr("删掉选中行"));
++        h->addWidget(add);
++        h->addWidget(del);
++        v->addLayout(h);
++        v->addWidget(t, 1);
++        return w;
++    };
++    QPushButton *charAdd, *charDel, *shotAdd, *shotDel;
++    split->addWidget(tableBox(tr("角色（同一个角色在每段里长相、衣服一致）"), chars, charAdd, charDel));
++    split->addWidget(tableBox(tr("分镜（每段 10 秒，按顺序拼成整片；改过的段才会重新生成）"), shots, shotAdd, shotDel));
++    split->setSizes({260, 420});
++    split->setStretchFactor(0, 1);
++    split->setStretchFactor(1, 2);
++    connect(charAdd, &QPushButton::clicked, chars, [chars, newIds]() {
++        const int r = chars->rowCount();
++        chars->insertRow(r);
++        auto *name = new QTableWidgetItem(QObject::tr("新角色"));
++        name->setData(Qt::UserRole, QStringLiteral("new%1").arg(++*newIds));
++        chars->setItem(r, 0, name);
++        for (int c = 1; c < 4; ++c)
++            chars->setItem(r, c, new QTableWidgetItem);
++    });
++    connect(charDel, &QPushButton::clicked, chars, [chars]() {
++        QList<int> rows;
++        for (const auto &s : chars->selectionModel()->selectedRows())
++            rows << s.row();
++        std::sort(rows.rbegin(), rows.rend());
++        for (int r : rows)
++            chars->removeRow(r);
++    });
++    connect(shotAdd, &QPushButton::clicked, shots, [shots]() {
++        const int r = shots->rowCount();
++        shots->insertRow(r);
++        for (int c = 0; c < 4; ++c)
++            shots->setItem(r, c, new QTableWidgetItem);
++    });
++    connect(shotDel, &QPushButton::clicked, shots, [shots]() {
++        QList<int> rows;
++        for (const auto &s : shots->selectionModel()->selectedRows())
++            rows << s.row();
++        std::sort(rows.rbegin(), rows.rend());
++        for (int r : rows)
++            shots->removeRow(r);
++    });
++
++    // --- options + actions -----------------------------------------------------------
++    auto *opts = new QHBoxLayout;
++    auto *voice = new QCheckBox(tr("统一角色音色（Seed-VC，慢，默认不开）"));
++    voice->setToolTip(tr("Muse 每段会随机换一个声音。勾上后用本机显卡把同一个角色的声音统一成他第一次出场的声音，"
++                         "保留语气和口型；需要单独装的 voicevc 环境"));
++    auto *subs = new QCheckBox(tr("台词字幕"));
++    subs->setChecked(true);
++    auto *exportBox = new QCheckBox(tr("完成后导出 MP4"));
++    exportBox->setChecked(true);
++    auto *redo = new QLineEdit;
++    redo->setPlaceholderText(tr("重新生成第几段，例如 2,5（再消耗额度）"));
++    redo->setMaximumWidth(260);
++    opts->addWidget(voice);
++    opts->addWidget(subs);
++    opts->addWidget(exportBox);
++    opts->addStretch(1);
++    opts->addWidget(redo);
++    outer->addLayout(opts);
++    auto *status = new QLabel(tr("第一步：写好内容，点“AI 写分镜”。分镜可以直接在表格里改。"));
++    status->setWordWrap(true);
++    outer->addWidget(status);
++    auto *actions = new QHBoxLayout;
++    auto *portraitBtn = new QPushButton(tr("① 生成定妆照"));
++    auto *testBtn = new QPushButton(tr("② 试生成第 1 段"));
++    auto *makeBtn = new QPushButton(tr("③ 生成全部并成片"));
++    auto *folderBtn = new QPushButton(tr("打开文件夹"));
++    auto *closeBtn = new QPushButton(tr("关闭"));
++    actions->addWidget(portraitBtn);
++    actions->addWidget(testBtn);
++    actions->addWidget(makeBtn);
++    actions->addStretch(1);
++    actions->addWidget(folderBtn);
++    actions->addWidget(closeBtn);
++    outer->addLayout(actions);
++    connect(closeBtn, &QPushButton::clicked, &dialog, &QDialog::reject);
++    connect(folderBtn, &QPushButton::clicked, &dialog, [folder]() {
++        const QString d = folder->isEmpty() ? museRoot() : *folder;
++        QDir().mkpath(d);
++        QDesktopServices::openUrl(QUrl::fromLocalFile(d));
++    });
++
++    auto setBusy = [=](bool on, const QString &text) {
++        dlg->busy = on;
++        for (auto *b : {planBtn, openBtn, portraitBtn, testBtn, makeBtn, closeBtn})
++            b->setEnabled(!on);
++        portraitBtn->setEnabled(!on && !folder->isEmpty());
++        testBtn->setEnabled(!on && !folder->isEmpty());
++        makeBtn->setEnabled(!on && !folder->isEmpty());
++        status->setText(text);
++    };
++    setBusy(false, status->text());
++
++    // tables <-> story JSON
++    auto fill = [=](const QJsonObject &story) {
++        title->setText(story.value(QLatin1String("title")).toString());
++        const int si = style->findText(story.value(QLatin1String("style")).toString());
++        if (si >= 0)
++            style->setCurrentIndex(si);
++        else if (!story.value(QLatin1String("style")).toString().isEmpty())
++            style->setEditText(story.value(QLatin1String("style")).toString());
++        orientation->setCurrentIndex(qMax(0, orientation->findData(story.value(QLatin1String("orientation")).toString())));
++        genre->setCurrentIndex(qMax(0, genre->findData(story.value(QLatin1String("genre")).toString())));
++        if (brief->toPlainText().trimmed().isEmpty())
++            brief->setPlainText(story.value(QLatin1String("brief")).toString());
++        QHash<QString, QString> names;
++        chars->setRowCount(0);
++        for (const auto &v : story.value(QLatin1String("characters")).toArray()) {
++            const QJsonObject c = v.toObject();
++            const int r = chars->rowCount();
++            chars->insertRow(r);
++            auto *name = new QTableWidgetItem(c.value(QLatin1String("name")).toString());
++            name->setData(Qt::UserRole, c.value(QLatin1String("id")).toString());
++            names.insert(c.value(QLatin1String("id")).toString(), name->text());
++            chars->setItem(r, 0, name);
++            chars->setItem(r, 1, new QTableWidgetItem(c.value(QLatin1String("card")).toString()));
++            chars->setItem(r, 2, new QTableWidgetItem(c.value(QLatin1String("voice")).toString()));
++            auto *pic = new QTableWidgetItem;
++            pic->setFlags(pic->flags() & ~Qt::ItemIsEditable);
++            const QString rel = c.value(QLatin1String("portrait")).toString();
++            const QString path = rel.isEmpty() ? QString() : QDir(*folder).filePath(rel);
++            if (!path.isEmpty() && QFileInfo::exists(path)) {
++                pic->setIcon(QIcon(QPixmap(path).scaled(72, 72, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
++                pic->setToolTip(QDir::toNativeSeparators(path));
++            } else {
++                pic->setText(tr("（还没有）"));
++            }
++            chars->setItem(r, 3, pic);
++            chars->setRowHeight(r, 78);
++        }
++        shots->setRowCount(0);
++        for (const auto &v : story.value(QLatin1String("scenes")).toArray()) {
++            const QJsonObject s = v.toObject();
++            const int r = shots->rowCount();
++            shots->insertRow(r);
++            shots->setItem(r, 0, new QTableWidgetItem(QStringLiteral("%1. %2").arg(r + 1).arg(s.value(QLatin1String("title")).toString())));
++            shots->setItem(r, 1, new QTableWidgetItem(s.value(QLatin1String("visual")).toString()));
++            QStringList who;
++            for (const auto &id : s.value(QLatin1String("characters")).toArray())
++                who << names.value(id.toString(), id.toString());
++            shots->setItem(r, 2, new QTableWidgetItem(who.join(QStringLiteral("、"))));
++            QStringList lines;
++            for (const auto &l : s.value(QLatin1String("lines")).toArray())
++                lines << QStringLiteral("%1：%2").arg(l.toObject().value(QLatin1String("speaker")).toString(),
++                                                     l.toObject().value(QLatin1String("text")).toString());
++            shots->setItem(r, 3, new QTableWidgetItem(lines.join(QLatin1Char('\n'))));
++            shots->setRowHeight(r, 96);
++        }
++    };
++    auto cell = [](QTableWidget *t, int r, int c) { return t->item(r, c) ? t->item(r, c)->text().trimmed() : QString(); };
++    auto collect = [=]() {
++        QJsonArray cs;
++        QHash<QString, QString> idByName;
++        for (int r = 0; r < chars->rowCount(); ++r) {
++            const QString name = cell(chars, r, 0);
++            if (name.isEmpty())
++                continue;
++            QString id = chars->item(r, 0)->data(Qt::UserRole).toString();
++            if (id.isEmpty())
++                id = QStringLiteral("c%1").arg(r + 1);
++            idByName.insert(name, id);
++            cs.append(QJsonObject{{"id", id}, {"name", name}, {"card", cell(chars, r, 1)}, {"voice", cell(chars, r, 2)}});
++        }
++        QJsonArray ss;
++        for (int r = 0; r < shots->rowCount(); ++r) {
++            const QString visual = cell(shots, r, 1);
++            if (visual.isEmpty())
++                continue;
++            QJsonArray ids;
++            for (const auto &n : cell(shots, r, 2).split(QRegularExpression(QStringLiteral("[、,，\\s]+")), Qt::SkipEmptyParts))
++                ids.append(idByName.value(n, n));
++            QJsonArray lines;
++            for (const auto &l : cell(shots, r, 3).split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
++                const int k = l.indexOf(QRegularExpression(QStringLiteral("[：:]")));
++                const QString who = k > 0 ? l.left(k).trimmed() : QString();
++                const QString text = (k > 0 ? l.mid(k + 1) : l).trimmed();
++                if (!text.isEmpty())
++                    lines.append(QJsonObject{{"speaker", who.isEmpty() ? tr("旁白") : who}, {"text", text}});
++            }
++            ss.append(QJsonObject{{"title", cell(shots, r, 0).remove(QRegularExpression(QStringLiteral("^\\d+\\.\\s*")))},
++                                  {"visual", visual}, {"characters", ids}, {"lines", lines}});
++        }
++        return QJsonObject{{"title", title->text().trimmed()}, {"characters", cs}, {"scenes", ss},
++                           {"style", style->currentText().trimmed()},
++                           {"orientation", orientation->currentData().toString()}};
++    };
++    auto reload = [=]() {
++        QFile f(QDir(*folder).filePath(QStringLiteral("story.json")));
++        if (f.open(QIODevice::ReadOnly))
++            fill(QJsonDocument::fromJson(f.readAll()).object());
++    };
++    auto taskError = [](const QJsonObject &task) {
++        return task.value(QLatin1String("state")).toString() == QLatin1String("done")
++                   ? QString()
++                   : task.value(QLatin1String("error")).toString(QObject::tr("任务失败"));
++    };
++
++    // ① storyboard
++    connect(planBtn, &QPushButton::clicked, &dialog, [=, &dialog, &products]() {
++        if (brief->toPlainText().trimmed().isEmpty()) {
++            QMessageBox::information(&dialog, dialog.windowTitle(), tr("请先写上故事梗概或产品卖点。"));
++            return;
++        }
++        if (shots->rowCount() && QMessageBox::question(&dialog, dialog.windowTitle(),
++                                                       tr("重新写分镜会换一个新文件夹，表格里的内容会被替换。继续吗？"))
++                                     != QMessageBox::Yes)
++            return;
++        setBusy(true, tr("AI 正在写分镜、角色造型和台词（大约半分钟到一分钟）…"));
++        QJsonObject p{{"brief", brief->toPlainText().trimmed()}, {"genre", genre->currentData().toString()},
++                      {"scenes", scenes->value()}, {"orientation", orientation->currentData().toString()},
++                      {"style", style->currentText().trimmed()}, {"title", title->text().trimmed()},
++                      {"product_images", toArray(products.files())}};
++        runQuietTask(QStringLiteral("muse_story_plan"), p, [=, &dialog](const QJsonObject &task) {
++            const QString err = taskError(task);
++            if (!err.isEmpty()) {
++                setBusy(false, tr("写分镜失败。"));
++                QMessageBox::warning(&dialog, dialog.windowTitle(), err);
++                return;
++            }
++            const QJsonObject r = task.value(QLatin1String("result")).toObject();
++            *folder = r.value(QLatin1String("folder")).toString();
++            fill(r.value(QLatin1String("story")).toObject());
++            const bool vOk = r.value(QLatin1String("voice_unify_available")).toBool();
++            voice->setEnabled(vOk);
++            if (!vOk) {
++                voice->setChecked(false);
++                voice->setToolTip(r.value(QLatin1String("voice_unify_note")).toString());
++            }
++            setBusy(false, tr("分镜写好了：可以直接在表格里改画面、台词、角色造型。下一步：① 生成定妆照（有角色时），"
++                              "再 ② 试生成第 1 段看看效果。保存在 %1").arg(QDir::toNativeSeparators(*folder)));
++        });
++    });
++
++    connect(openBtn, &QPushButton::clicked, &dialog, [=, &dialog]() {
++        const QString d = QFileDialog::getExistingDirectory(&dialog, tr("选择短剧文件夹（里面有 story.json）"), museRoot());
++        if (d.isEmpty())
++            return;
++        if (!QFileInfo::exists(QDir(d).filePath(QStringLiteral("story.json")))) {
++            QMessageBox::information(&dialog, dialog.windowTitle(), tr("这个文件夹里没有 story.json。"));
++            return;
++        }
++        *folder = QDir::toNativeSeparators(d);
++        brief->clear();
++        reload();
++        setBusy(false, tr("已打开 %1").arg(*folder));
++    });
++
++    // ① portraits
++    connect(portraitBtn, &QPushButton::clicked, &dialog, [=, &dialog]() {
++        const QJsonObject story = collect();
++        const int n = story.value(QLatin1String("characters")).toArray().size();
++        if (!n) {
++            QMessageBox::information(&dialog, dialog.windowTitle(), tr("没有角色，不需要定妆照，直接试生成第 1 段。"));
++            return;
++        }
++        QStringList missing;
++        QJsonArray regen;
++        for (int r = 0; r < chars->rowCount(); ++r) {
++            const bool has = chars->item(r, 3) && !chars->item(r, 3)->icon().isNull();
++            if (!has)
++                missing << cell(chars, r, 0);
++            else if (chars->item(r, 3)->isSelected() || chars->item(r, 0)->isSelected())
++                regen.append(chars->item(r, 0)->data(Qt::UserRole).toString());
++        }
++        if (missing.isEmpty() && regen.isEmpty()) {
++            QMessageBox::information(&dialog, dialog.windowTitle(),
++                                     tr("定妆照都有了。要重做某个角色的定妆照：先选中那一行，再点“① 生成定妆照”。"));
++            return;
++        }
++        QStringList who = missing;
++        for (int r = 0; r < chars->rowCount(); ++r)
++            if (regen.contains(chars->item(r, 0)->data(Qt::UserRole).toString()))
++                who << tr("重做 %1").arg(cell(chars, r, 0));
++        if (QMessageBox::question(&dialog, dialog.windowTitle(),
++                                  tr("生成 %1 张定妆照（%2），每张消耗一次 Muse 生成。已经发过的会直接取回，不会重复消耗。继续吗？")
++                                      .arg(who.size()).arg(who.join(QStringLiteral("、"))))
++            != QMessageBox::Yes)
++            return;
++        setBusy(true, tr("Muse 正在生成定妆照（每张大约半分钟到一分钟）…"));
++        runQuietTask(QStringLiteral("muse_portraits"), QJsonObject{{"folder", *folder}, {"story", story}, {"regenerate", regen}},
++                     [=, &dialog](const QJsonObject &task) {
++                         const QString err = taskError(task);
++                         reload();
++                         if (!err.isEmpty()) {
++                             setBusy(false, tr("定妆照没有全部生成。"));
++                             QMessageBox::warning(&dialog, dialog.windowTitle(), err);
++                             return;
++                         }
++                         setBusy(false, tr("定妆照在表格的最后一列（鼠标停在上面能看到文件）。不满意：改造型卡，"
++                                           "或选中那一行再点 ①。满意了：② 试生成第 1 段。"));
++                     });
++    });
++
++    // ② first clip
++    connect(testBtn, &QPushButton::clicked, &dialog, [=, &dialog]() {
++        const QJsonObject story = collect();
++        if (story.value(QLatin1String("scenes")).toArray().isEmpty()) {
++            QMessageBox::information(&dialog, dialog.windowTitle(), tr("分镜是空的。"));
++            return;
++        }
++        if (QMessageBox::question(&dialog, dialog.windowTitle(),
++                                  tr("先只生成第 1 段（消耗一次 Muse 生成，以前生成过就直接用），看看人物、画面比例和声音对不对。继续吗？"))
++            != QMessageBox::Yes)
++            return;
++        setBusy(true, tr("Muse 正在生成第 1 段（大约 1~3 分钟）…"));
++        QJsonObject p{{"folder", *folder}, {"story", story}, {"count", 1}};
++        const QJsonArray force = parseNumbers(redo->text());
++        if (force.contains(1))
++            p.insert(QStringLiteral("force_resend"), QJsonArray{1});
++        runQuietTask(QStringLiteral("muse_story_clips"), p, [=, &dialog](const QJsonObject &task) {
++            const QString err = taskError(task);
++            if (!err.isEmpty()) {
++                setBusy(false, tr("第 1 段没有生成出来。"));
++                QMessageBox::warning(&dialog, dialog.windowTitle(), err);
++                return;
++            }
++            const QJsonObject r = task.value(QLatin1String("result")).toObject();
++            const QString clip = r.value(QLatin1String("clips")).toArray().first().toString();
++            const QString frame = r.value(QLatin1String("frames")).toArray().first().toString();
++            if (!frame.isEmpty() && shots->rowCount())
++                shots->item(0, 0)->setIcon(QIcon(QPixmap(frame)));
++            setBusy(false, tr("第 1 段好了。满意就点 ③；不满意就改第 1 段的画面 / 台词再点 ②，或者在右下角填 1 重新生成。"));
++            QMessageBox box(QMessageBox::Information, dialog.windowTitle(), r.value(QLatin1String("summary")).toString(),
++                            QMessageBox::NoButton, &dialog);
++            if (!frame.isEmpty())
++                box.setIconPixmap(QPixmap(frame).scaledToWidth(360, Qt::SmoothTransformation));
++            auto *play = box.addButton(tr("播放第 1 段"), QMessageBox::ActionRole);
++            box.addButton(tr("关闭"), QMessageBox::RejectRole);
++            box.exec();
++            if (box.clickedButton() == play)
++                QDesktopServices::openUrl(QUrl::fromLocalFile(clip));
++        });
++    });
++
++    // ③ everything -> new project (runs after this dialog closes, with the progress dialog)
++    QJsonObject finalParams;
++    connect(makeBtn, &QPushButton::clicked, &dialog, [=, &dialog, &finalParams]() {
++        const QJsonObject story = collect();
++        if (story.value(QLatin1String("scenes")).toArray().isEmpty()) {
++            QMessageBox::information(&dialog, dialog.windowTitle(), tr("分镜是空的。"));
++            return;
++        }
++        setBusy(true, tr("正在检查要发送几次 Muse 生成（不会发送任何内容）…"));
++        const QJsonArray force = parseNumbers(redo->text());
++        // two NO_EDITOR dry runs (this dialog is modal: tasks that use the editor would wait for it)
++        runQuietTask(QStringLiteral("muse_portraits"), QJsonObject{{"folder", *folder}, {"story", story}, {"dry_run", true}},
++                     [=, &dialog, &finalParams](const QJsonObject &t1) {
++            const QString e1 = taskError(t1);
++            if (!e1.isEmpty()) {
++                setBusy(false, tr("检查失败。"));
++                QMessageBox::warning(&dialog, dialog.windowTitle(), e1);
++                return;
++            }
++            QJsonObject p2{{"folder", *folder}, {"story", story}, {"dry_run", true}};
++            if (!force.isEmpty())
++                p2.insert(QStringLiteral("force_resend"), force);
++            runQuietTask(QStringLiteral("muse_story_clips"), p2, [=, &dialog, &finalParams](const QJsonObject &t2) {
++                const QString e2 = taskError(t2);
++                setBusy(false, tr("分镜可以接着改。"));
++                if (!e2.isEmpty()) {
++                    QMessageBox::warning(&dialog, dialog.windowTitle(), e2);
++                    return;
++                }
++                const QJsonObject a = t1.value(QLatin1String("result")).toObject();
++                const QJsonObject b = t2.value(QLatin1String("result")).toObject();
++                const int n = a.value(QLatin1String("generations")).toInt() + b.value(QLatin1String("generations")).toInt();
++                QStringList lines;
++                for (const auto &l : a.value(QLatin1String("plan")).toArray())
++                    lines << tr("定妆照 %1").arg(l.toString());
++                for (const auto &l : b.value(QLatin1String("plan")).toArray())
++                    lines << l.toString();
++                for (const auto &l : b.value(QLatin1String("notes")).toArray())
++                    lines << tr("注意：%1").arg(l.toString());
++                const QString text = tr("要发送 %1 次 Muse 生成（每次消耗一次额度，一段大约 1~3 分钟），"
++                                        "然后新建工程：片段按顺序放好%2，%3。\n\n%4\n\n继续吗？")
++                                         .arg(n)
++                                         .arg(subs->isChecked() ? tr("、加上台词字幕") : QString())
++                                         .arg(exportBox->isChecked() ? tr("最后导出 MP4") : tr("不导出"))
++                                         .arg(lines.join(QLatin1Char('\n')));
++                if (QMessageBox::question(&dialog, dialog.windowTitle(), text) != QMessageBox::Yes)
++                    return;
++                finalParams = QJsonObject{{"folder", *folder}, {"story", story}, {"voice_unify", voice->isChecked()},
++                                          {"subtitles", subs->isChecked()}, {"export", exportBox->isChecked()}};
++                if (!force.isEmpty())
++                    finalParams.insert(QStringLiteral("force_resend"), force);
++                dialog.accept();
++            });
++        });
++    });
++    dialog.exec();
++    if (finalParams.isEmpty())
++        return;
++    bool force = false;
++    if (!confirmNewProject(tr("AI 短剧"), force))
++        return;
++    finalParams.insert(QStringLiteral("discard_unsaved"), force);
++    runTask(QStringLiteral("muse_story_make"), finalParams, tr("AI 短剧（Muse）"));
++}
+diff --git a/src/remote/aiservice_ppt.cpp b/src/remote/aiservice_ppt.cpp
+new file mode 100644
+index 0000000..b3d3028
+--- /dev/null
++++ b/src/remote/aiservice_ppt.cpp
+@@ -0,0 +1,449 @@
++/*
++ * Copyright (c) 2026 AICut contributors
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++// AI > PPT 转解说视频: dialog for the sidecar's ppt_script / ppt_video tasks.
++
++#include "aiservice.h"
++#include "mainwindow.h"
++#include "settings.h"
++
++#include <QCheckBox>
++#include <QComboBox>
++#include <QDialog>
++#include <QDialogButtonBox>
++#include <QDir>
++#include <QDoubleSpinBox>
++#include <QFileDialog>
++#include <QFileInfo>
++#include <QFormLayout>
++#include <QGuiApplication>
++#include <QHBoxLayout>
++#include <QJsonArray>
++#include <QLabel>
++#include <QLineEdit>
++#include <QMessageBox>
++#include <QPlainTextEdit>
++#include <QProgressDialog>
++#include <QPushButton>
++#include <QScreen>
++#include <QScrollArea>
++#include <QSettings>
++#include <QSpinBox>
++#include <QVBoxLayout>
++#include <memory>
++
++namespace {
++
++void fitPpt(QWidget &dialog, int width, int height)
++{
++    const QScreen *screen = MAIN.screen() ? MAIN.screen() : QGuiApplication::primaryScreen();
++    const QRect area = screen ? screen->availableGeometry() : QRect(0, 0, 1280, 720);
++    dialog.resize(qMin(width, int(area.width() * 0.92)), qMin(height, int(area.height() * 0.88)));
++}
++
++QComboBox *combo(const QList<QPair<QString, QString>> &items, const QString &current = QString())
++{
++    auto *c = new QComboBox;
++    for (const auto &it : items)
++        c->addItem(it.first, it.second);
++    if (!current.isEmpty())
++        c->setCurrentIndex(qMax(0, c->findData(current)));
++    return c;
++}
++
++QWidget *row(std::initializer_list<QWidget *> widgets, int stretchFirst = 1)
++{
++    auto *w = new QWidget;
++    auto *h = new QHBoxLayout(w);
++    h->setContentsMargins(0, 0, 0, 0);
++    bool first = true;
++    for (auto *x : widgets) {
++        h->addWidget(x, first ? stretchFirst : 0);
++        first = false;
++    }
++    return w;
++}
++
++} // namespace
++
++void AiService::showPptVideoDialog()
++{
++    QSettings saved(QStringLiteral("Meltytech"), QStringLiteral("Shotcut"));
++    auto get = [&saved](const char *key, const QVariant &def) { return saved.value(QStringLiteral("aicut/ppt/") + key, def); };
++
++    QDialog dialog(&MAIN);
++    dialog.setWindowTitle(tr("PPT 转解说视频"));
++    fitPpt(dialog, 760, 900);
++    auto *outer = new QVBoxLayout(&dialog);
++    auto *scroll = new QScrollArea;
++    scroll->setWidgetResizable(true);
++    auto *page = new QWidget;
++    auto *pageV = new QVBoxLayout(page);
++    auto *form = new QFormLayout;
++    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
++    pageV->addLayout(form);
++    pageV->addStretch(1);
++    scroll->setWidget(page);
++    outer->addWidget(scroll, 1);
++    auto section = [form](const QString &text) {
++        auto *l = new QLabel(QStringLiteral("<b>%1</b>").arg(text));
++        form->addRow(l);
++    };
++
++    // --- PPT ----------------------------------------------------------------------------
++    section(tr("PPT"));
++    auto *file = new QLineEdit(get("file", QString()).toString());
++    file->setPlaceholderText(tr("选择 .pptx 文件（需要电脑上装了 PowerPoint）"));
++    auto *browse = new QPushButton(tr("浏览…"));
++    connect(browse, &QPushButton::clicked, file, [file]() {
++        const QString f = QFileDialog::getOpenFileName(file, QObject::tr("选择 PPT"),
++                                                       file->text().isEmpty() ? Settings.openPath()
++                                                                              : QFileInfo(file->text()).absolutePath(),
++                                                       QObject::tr("演示文稿 (*.pptx *.ppt *.pptm *.ppsx)"));
++        if (!f.isEmpty())
++            file->setText(QDir::toNativeSeparators(f));
++    });
++    form->addRow(tr("文件"), row({file, browse}));
++    auto *pages = new QLineEdit;
++    pages->setPlaceholderText(tr("留空 = 全部（跳过隐藏页）；例如 1-5,8"));
++    form->addRow(tr("页码"), pages);
++    auto *engine = combo({{tr("PowerPoint 原生元素动画 + AICut 镜头（最炫，导出时间约等于视频时长）"), "powerpoint"},
++                          {tr("AICut 逐块浮现 + 镜头跟随（快，不用 PowerPoint 导出视频）"), "aicut"}},
++                         get("engine", "powerpoint").toString());
++    form->addRow(tr("画面引擎"), engine);
++
++    // --- 解说 ------------------------------------------------------------------------------
++    section(tr("解说"));
++    auto *source = combo({{tr("自动：有演讲者备注就用备注，没有就 AI 看图写"), "auto"},
++                          {tr("AI 看每页内容写（不用备注）"), "ai"},
++                          {tr("只用演讲者备注（没备注的页不说话）"), "notes"},
++                          {tr("不要解说（纯配乐 + 动画）"), "none"}},
++                         get("source", "auto").toString());
++    form->addRow(tr("解说词"), source);
++    auto *style = combo({{tr("正式汇报（领导、客户）"), "formal"}, {tr("轻松讲解"), "casual"},
++                         {tr("发布会激情"), "launch"}, {tr("讲故事"), "story"}, {tr("培训课程"), "training"}},
++                        get("style", "formal").toString());
++    auto *length = combo({{tr("每页短（约 70 字）"), "short"}, {tr("每页中（约 130 字）"), "medium"},
++                          {tr("每页长（约 200 字）"), "long"}},
++                         get("length", "medium").toString());
++    form->addRow(tr("风格 / 篇幅"), row({style, length}));
++    auto *extra = new QLineEdit(get("extra", QString()).toString());
++    extra->setPlaceholderText(tr("可选：听众、重点、术语读法，例如“给客户 CIO 汇报，突出成本和风险，IBM 读 I-B-M”"));
++    form->addRow(tr("补充要求"), extra);
++    auto *voice = combo({{tr("新闻男声（稳重，推荐）"), "news_male"}, {tr("沉稳男声（旁白）"), "calm_male"},
++                         {tr("浑厚男声"), "deep_male"}, {tr("阳光男声"), "sunny_male"},
++                         {tr("温柔女声"), "warm_female"}, {tr("知性女声"), "intellectual_female"},
++                         {tr("活泼女声"), "lively_female"}},
++                        get("voice", "news_male").toString());
++    auto *rate = new QSpinBox;
++    rate->setRange(-30, 50);
++    rate->setValue(get("rate", 5).toInt());
++    rate->setSuffix(tr(" % 语速"));
++    form->addRow(tr("配音"), row({voice, rate}));
++    auto *preview = new QCheckBox(tr("先生成解说词给我看、改好再做视频（推荐）"));
++    preview->setChecked(get("preview", true).toBool());
++    form->addRow(QString(), preview);
++
++    // --- 画面效果 ----------------------------------------------------------------------------
++    section(tr("画面效果（PPT 本身平淡也能做得炫）"));
++    auto *camera = combo({{tr("镜头跟随：中（讲到哪推近到哪）"), "medium"}, {tr("镜头跟随：强"), "strong"},
++                          {tr("镜头跟随：轻"), "gentle"}, {tr("不动镜头"), "off"}},
++                         get("camera", "medium").toString());
++    form->addRow(tr("镜头"), camera);
++    auto *anim = combo({{tr("多样（标题缩放、卡片飞入 / 上浮 / 旋转，按位置选方向）"), "varied"},
++                        {tr("统一淡入"), "fade"}, {tr("飞入"), "fly"}, {tr("缩放"), "zoom"}, {tr("擦除"), "wipe"}},
++                       get("anim", "varied").toString());
++    form->addRow(tr("元素出现"), anim);
++    auto *transition = combo({{tr("多样（章节页用立方体 / 涡流 / 蜂窝等强转场）"), "varied"},
++                              {tr("淡入淡出"), "fade"}, {tr("推移"), "push"}, {tr("擦除"), "wipe"},
++                              {tr("缩放"), "zoom"}, {tr("无转场"), "none"}},
++                             get("transition", "varied").toString());
++    form->addRow(tr("翻页转场"), transition);
++    auto *emphasis = new QCheckBox(tr("关键数字 / 结论出现后放大强调一下"));
++    emphasis->setChecked(get("emphasis", true).toBool());
++    auto *accents = new QCheckBox(tr("章节页闪白点缀"));
++    accents->setChecked(get("accents", true).toBool());
++    form->addRow(QString(), row({emphasis, accents}, 0));
++    auto *look = combo({{tr("鲜艳（推荐，适合大多数 PPT）"), "vibrant"}, {tr("不调色"), "none"},
++                        {tr("电影感"), "cinematic"}, {tr("暖色调"), "warm"}, {tr("冷色调（科技感）"), "cool"},
++                        {tr("梦幻柔光"), "dreamy"}, {tr("赛博朋克"), "cyberpunk"}, {tr("复古胶片"), "vintage"},
++                        {tr("黑白"), "black_white"}},
++                       get("look", "vibrant").toString());
++    auto *lookStrength = new QDoubleSpinBox;
++    lookStrength->setRange(0.1, 1.0);
++    lookStrength->setSingleStep(0.05);
++    lookStrength->setValue(get("look_strength", 0.35).toDouble());
++    lookStrength->setPrefix(tr("强度 "));
++    form->addRow(tr("调色"), row({look, lookStrength}));
++    auto *hf = combo({{tr("自动：流程 / 链路 / 架构、对比、数字指标页和封面 / 章节 / 结尾页"), "auto"},
++                      {tr("只做封面、章节页和结尾页"), "opener"}, {tr("不用"), "off"}},
++                     get("hf", "auto").toString());
++    hf->setToolTip(tr("这些页面用 HyperFrames 重新画成动态图形：节点逐个点亮、连线画出、数字滚动、对比卡片滑入，"
++                      "节奏卡在解说上。文字多的页、长表格、清单仍用 PowerPoint 画面。需要 Node.js；每页渲染约 30~60 秒"));
++    auto *hfMax = new QSpinBox;
++    hfMax->setRange(1, 20);
++    hfMax->setValue(get("hf_max", 6).toInt());
++    hfMax->setPrefix(tr("最多 "));
++    hfMax->setSuffix(tr(" 页"));
++    auto *hfStyle = combo({{tr("跟随 PPT 配色"), "ppt"}, {tr("深色科技风"), "dark"}}, get("hf_style", "ppt").toString());
++    form->addRow(tr("HyperFrames 动态图形"), row({hf, hfMax, hfStyle}));
++    auto *hfMode = combo({{tr("AI 自由创作（每页单独设计，效果最好；每页约 4~6 分钟）"), "ai"},
++                          {tr("固定模板（快、省大模型额度）"), "template"}},
++                         get("hf_mode", "ai").toString());
++    hfMode->setToolTip(tr("AI 自由创作：大模型看这一页的截图、文字和解说时间，自己设计版式和动画，写完会自动检查、修正；"
++                          "不成功的页退回固定模板，再不行用 PowerPoint 画面"));
++    form->addRow(tr("动态图形做法"), hfMode);
++
++    // --- 片头片尾 -----------------------------------------------------------------------------
++    section(tr("片头 / 片尾 / 字幕 / 配乐"));
++    auto *intro = combo({{tr("片头标题卡（AI 起标题）"), "ai"}, {tr("片头标题卡（用下面的标题）"), "custom"},
++                         {tr("不要片头"), "none"}},
++                        get("intro", "ai").toString());
++    form->addRow(tr("片头"), intro);
++    auto *introTitle = new QLineEdit;
++    introTitle->setPlaceholderText(tr("主标题"));
++    auto *introSub = new QLineEdit;
++    introSub->setPlaceholderText(tr("副标题（可选）"));
++    form->addRow(QString(), row({introTitle, introSub}));
++    auto *outro = new QLineEdit(get("outro", tr("谢谢观看")).toString());
++    outro->setPlaceholderText(tr("留空 = 不要片尾"));
++    form->addRow(tr("片尾文字"), outro);
++    auto *subs = new QCheckBox(tr("字幕"));
++    subs->setChecked(get("subtitles", true).toBool());
++    auto *subStyle = new QComboBox;
++    subStyle->setEditable(true);
++    subStyle->addItem(tr("默认（AI 设置 > 字幕样式）"), QString());
++    for (const auto &s : {tr("电影白字"), tr("抖音黄字"), tr("综艺花字")})
++        subStyle->addItem(s, s);
++    form->addRow(tr("字幕"), row({subs, subStyle}, 0));
++    auto *bgmMode = combo({{tr("自动：先从曲库挑，没有就在线找"), "auto"}, {tr("只从曲库挑"), "library"},
++                           {tr("在线找（Jamendo / Freesound）"), "online"}, {tr("指定文件"), "files"},
++                           {tr("不要配乐"), "none"}},
++                          get("bgm", "auto").toString());
++    auto *mood = new QComboBox;
++    for (const auto &m : {tr("科技"), tr("激昂"), tr("温情"), tr("轻快"), tr("史诗"), tr("治愈"), tr("感动")})
++        mood->addItem(m, m);
++    mood->setCurrentIndex(qMax(0, mood->findData(get("mood", tr("科技")).toString())));
++    form->addRow(tr("配乐"), row({bgmMode, mood}));
++    auto *bgmFile = new QLineEdit;
++    bgmFile->setPlaceholderText(tr("音乐文件（选“指定文件”时）"));
++    auto *bgmBrowse = new QPushButton(tr("浏览…"));
++    connect(bgmBrowse, &QPushButton::clicked, bgmFile, [bgmFile, bgmMode]() {
++        const QString f = QFileDialog::getOpenFileName(bgmFile, QObject::tr("选择配乐"), bgmFile->text(),
++                                                       QObject::tr("音频 (*.mp3 *.wav *.m4a *.flac *.ogg *.aac)"));
++        if (!f.isEmpty()) {
++            bgmFile->setText(QDir::toNativeSeparators(f));
++            bgmMode->setCurrentIndex(bgmMode->findData(QStringLiteral("files")));
++        }
++    });
++    auto *bgmRow = row({bgmFile, bgmBrowse});
++    form->addRow(QString(), bgmRow);
++    auto *libDir = new QLineEdit(get("bgm_library", QString()).toString());
++    libDir->setPlaceholderText(tr("曲库目录；留空 = AI 设置里的配乐曲库 + 下载过的在线配乐"));
++    auto *libBrowse = new QPushButton(tr("选择目录…"));
++    connect(libBrowse, &QPushButton::clicked, libDir, [libDir]() {
++        const QString d = QFileDialog::getExistingDirectory(libDir, QObject::tr("选择曲库目录"), libDir->text());
++        if (!d.isEmpty())
++            libDir->setText(QDir::toNativeSeparators(d));
++    });
++    auto *libRow = row({libDir, libBrowse});
++    form->addRow(tr("曲库目录"), libRow);
++    auto *resolution = combo({{tr("1080p（1920×1080）"), "1080"}, {tr("720p（更快、更小）"), "720"}},
++                             get("resolution", "1080").toString());
++    auto *exportBox = new QCheckBox(tr("完成后导出 MP4"));
++    exportBox->setChecked(true);
++    form->addRow(tr("输出"), row({resolution, exportBox}));
++
++    auto update = [=]() {
++        const bool ppt = engine->currentData().toString() == QLatin1String("powerpoint");
++        anim->setEnabled(ppt);
++        emphasis->setEnabled(ppt);
++        const bool narr = source->currentData().toString() != QLatin1String("none");
++        for (QWidget *w : {static_cast<QWidget *>(style), static_cast<QWidget *>(length),
++                           static_cast<QWidget *>(extra), static_cast<QWidget *>(voice), static_cast<QWidget *>(rate),
++                           static_cast<QWidget *>(preview), static_cast<QWidget *>(subs)})
++            w->setEnabled(narr);
++        const bool custom = intro->currentData().toString() == QLatin1String("custom");
++        introTitle->setEnabled(custom);
++        introSub->setEnabled(custom);
++        form->setRowVisible(bgmRow, bgmMode->currentData().toString() == QLatin1String("files"));
++        form->setRowVisible(libRow, bgmMode->currentData().toString() == QLatin1String("library")
++                                        || bgmMode->currentData().toString() == QLatin1String("auto"));
++        mood->setEnabled(bgmMode->currentData().toString() != QLatin1String("files")
++                         && bgmMode->currentData().toString() != QLatin1String("none"));
++    };
++    for (auto *c : {engine, source, intro, bgmMode})
++        connect(c, &QComboBox::currentIndexChanged, &dialog, update);
++    update();
++
++    auto *note = new QLabel(tr("流程：PowerPoint 导出每页画面 → AI 看图写解说（按内容块分段）→ 配音 → 内容块随解说逐个出现、"
++                               "镜头推近正在讲的内容、多样转场、调色、片头片尾、字幕、配乐 → 新建工程并导出 MP4。"
++                               "文件放在 PPT 旁边的“<文件名>-解说视频”文件夹，原 PPT 不会被修改。"));
++    note->setWordWrap(true);
++    outer->addWidget(note);
++    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
++    buttons->button(QDialogButtonBox::Ok)->setText(tr("开始"));
++    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&]() {
++        if (!QFileInfo::exists(file->text().trimmed().remove(QLatin1Char('"'))))
++            QMessageBox::information(&dialog, dialog.windowTitle(), tr("请选择 PPT 文件。"));
++        else if (bgmMode->currentData().toString() == QLatin1String("files") && !QFileInfo::exists(bgmFile->text().trimmed()))
++            QMessageBox::information(&dialog, dialog.windowTitle(), tr("找不到配乐文件。"));
++        else if (libRow->isVisible() && !libDir->text().trimmed().isEmpty()
++                 && !QFileInfo(libDir->text().trimmed().remove(QLatin1Char('"'))).isDir())
++            QMessageBox::information(&dialog, dialog.windowTitle(), tr("找不到曲库目录。"));
++        else if (intro->currentData().toString() == QLatin1String("custom") && introTitle->text().trimmed().isEmpty())
++            QMessageBox::information(&dialog, dialog.windowTitle(), tr("请填片头标题，或者改成“AI 起标题”。"));
++        else
++            dialog.accept();
++    });
++    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
++    outer->addWidget(buttons);
++    if (dialog.exec() != QDialog::Accepted)
++        return;
++
++    // remember the choices
++    const QString pptx = file->text().trimmed().remove(QLatin1Char('"'));
++    const QList<QPair<const char *, QVariant>> keep{
++        {"file", pptx}, {"engine", engine->currentData()}, {"source", source->currentData()},
++        {"style", style->currentData()}, {"length", length->currentData()}, {"extra", extra->text().trimmed()},
++        {"voice", voice->currentData()}, {"rate", rate->value()}, {"preview", preview->isChecked()},
++        {"camera", camera->currentData()}, {"anim", anim->currentData()}, {"transition", transition->currentData()},
++        {"emphasis", emphasis->isChecked()}, {"accents", accents->isChecked()}, {"look", look->currentData()},
++        {"look_strength", lookStrength->value()}, {"intro", intro->currentData()}, {"outro", outro->text()},
++        {"subtitles", subs->isChecked()}, {"bgm", bgmMode->currentData()}, {"mood", mood->currentData()},
++        {"resolution", resolution->currentData()}, {"hf", hf->currentData()}, {"hf_max", hfMax->value()},
++        {"hf_style", hfStyle->currentData()}, {"hf_mode", hfMode->currentData()}};
++    for (const auto &k : keep)
++        saved.setValue(QStringLiteral("aicut/ppt/") + k.first, k.second);
++
++    QJsonObject bgm{{"mode", bgmMode->currentData().toString()}, {"mood", mood->currentData().toString()}};
++    if (bgmMode->currentData().toString() == QLatin1String("files"))
++        bgm.insert("files", QJsonArray{bgmFile->text().trimmed()});
++    const QString lib = libDir->text().trimmed().remove(QLatin1Char('"'));
++    saved.setValue(QStringLiteral("aicut/ppt/bgm_library"), lib);
++    if (!lib.isEmpty() && bgmMode->currentData().toString() != QLatin1String("files")
++        && bgmMode->currentData().toString() != QLatin1String("none"))
++        bgm.insert("library", lib);
++    const QString subTemplate = subStyle->currentIndex() == 0 && subStyle->currentText() == subStyle->itemText(0)
++                                    ? QString() : subStyle->currentText().trimmed();
++    const bool custom = intro->currentData().toString() == QLatin1String("custom");
++    QJsonObject params{{"pptx", pptx},
++                       {"slides", pages->text().trimmed()},
++                       {"engine", engine->currentData().toString()},
++                       {"source", source->currentData().toString()},
++                       {"style", style->currentData().toString()},
++                       {"length", length->currentData().toString()},
++                       {"extra", extra->text().trimmed()},
++                       {"voice", voice->currentData().toString()},
++                       {"rate", rate->value()},
++                       {"camera", camera->currentData().toString()},
++                       {"anim", anim->currentData().toString()},
++                       {"transition", transition->currentData().toString()},
++                       {"emphasis", emphasis->isChecked()},
++                       {"accents", accents->isChecked()},
++                       {"look", look->currentData().toString()},
++                       {"look_strength", lookStrength->value()},
++                       {"intro", custom ? QStringLiteral("ai") : intro->currentData().toString()},
++                       {"intro_title", custom ? introTitle->text().trimmed() : QString()},
++                       {"intro_subtitle", custom ? introSub->text().trimmed() : QString()},
++                       {"outro", outro->text().trimmed()},
++                       {"subtitles", subs->isChecked()},
++                       {"subtitle_template", subTemplate},
++                       {"bgm", bgm},
++                       {"resolution", resolution->currentData().toString().toInt()},
++                       {"export", exportBox->isChecked()},
++                       {"hf", hf->currentData().toString()},
++                       {"hf_max", hfMax->value()},
++                       {"hf_style", hfStyle->currentData().toString()},
++                       {"hf_mode", hfMode->currentData().toString()}};
++
++    auto start = [this, params](const QString &scriptText) {
++        bool force = false;
++        if (!confirmNewProject(tr("PPT 转解说视频"), force))
++            return;
++        QJsonObject p = params;
++        p.insert(QStringLiteral("force"), force);
++        if (!scriptText.isEmpty())
++            p.insert(QStringLiteral("script_text"), scriptText);
++        runTask(QStringLiteral("ppt_video"), p, tr("PPT 转解说视频"));
++    };
++    if (!preview->isChecked() || source->currentData().toString() == QLatin1String("none")) {
++        start(QString());
++        return;
++    }
++
++    // step 1: the narration, shown for editing
++    auto runScript = std::make_shared<std::function<void(bool)>>();
++    *runScript = [this, params, start, runScript](bool rewrite) {
++        auto *wait = new QProgressDialog(tr("PowerPoint 导出画面、AI 看每页写解说词…"), tr("取消"), 0, 0, &MAIN);
++        wait->setWindowTitle(tr("PPT 转解说视频"));
++        wait->setWindowModality(Qt::NonModal);
++        wait->setMinimumDuration(0);
++        wait->setMinimumWidth(460);
++        wait->show();
++        auto cancelled = std::make_shared<bool>(false);
++        connect(wait, &QProgressDialog::canceled, wait, [cancelled]() { *cancelled = true; });
++        QJsonObject p{{"pptx", params.value("pptx")}, {"slides", params.value("slides")},
++                      {"source", params.value("source")}, {"style", params.value("style")},
++                      {"length", params.value("length")}, {"extra", params.value("extra")}, {"rewrite", rewrite}};
++        runQuietTask(QStringLiteral("ppt_script"), p, [=](const QJsonObject &task) {
++            wait->hide();
++            wait->deleteLater();
++            if (*cancelled)
++                return;
++            if (task.value(QLatin1String("state")).toString() != QLatin1String("done")) {
++                QMessageBox::warning(&MAIN, tr("PPT 转解说视频"), task.value(QLatin1String("error")).toString(tr("失败")));
++                return;
++            }
++            const QJsonObject r = task.value(QLatin1String("result")).toObject();
++            QDialog ed(&MAIN);
++            ed.setWindowTitle(tr("解说词（可以直接改）"));
++            fitPpt(ed, 900, 820);
++            auto *v = new QVBoxLayout(&ed);
++            auto *info = new QLabel(r.value(QLatin1String("summary")).toString()
++                                    + tr("\n每页一段“=== 第 N 页”，下面一行对应一组内容块（讲到这一行时这组内容出现、镜头推过去）。"
++                                         "可以改字、删行、合并；写“（不解说）”这一页就只放动画。\n"
++                                         "标题行后面的“[动效：流程 / 对比 / 数字 / 开场]”表示这页用 HyperFrames 做成动态图形，"
++                                         "删掉标记就用 PowerPoint 画面。"));
++            info->setWordWrap(true);
++            v->addWidget(info);
++            auto *text = new QPlainTextEdit(r.value(QLatin1String("text")).toString());
++            v->addWidget(text, 1);
++            auto *bb = new QDialogButtonBox;
++            auto *go = bb->addButton(tr("用这个解说词生成视频"), QDialogButtonBox::AcceptRole);
++            auto *again = bb->addButton(tr("让 AI 重新写"), QDialogButtonBox::ActionRole);
++            bb->addButton(tr("取消"), QDialogButtonBox::RejectRole);
++            bool redo = false;
++            connect(bb, &QDialogButtonBox::accepted, &ed, &QDialog::accept);
++            connect(bb, &QDialogButtonBox::rejected, &ed, &QDialog::reject);
++            connect(again, &QPushButton::clicked, &ed, [&]() {
++                redo = true;
++                ed.reject();
++            });
++            Q_UNUSED(go)
++            v->addWidget(bb);
++            const int rc = ed.exec();
++            if (redo) {
++                (*runScript)(true);
++                return;
++            }
++            if (rc == QDialog::Accepted)
++                start(text->toPlainText());
++        });
++    };
++    (*runScript)(false);
++}
 -- 
 2.34.0.windows.1
 
