@@ -1,7 +1,7 @@
 From cf4586a3ddb0cfeb3747d271322851074d6d1bd6 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 17:45:47 +0800
-Subject: [PATCH 01/17] AICut: remote control API, AI service integration and
+Subject: [PATCH 01/18] AICut: remote control API, AI service integration and
  AI menu
 
 - src/remote/: JSON-RPC over WebSocket (127.0.0.1 + token) exposing timeline, subtitles, export, preview and undo through the existing QUndoCommand layer
@@ -2897,7 +2897,7 @@ index 0000000..2f46ea7
 From b5ff8f591f2df81fa27b1df235c9654e3603a9fe Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 18:02:32 +0800
-Subject: [PATCH 02/17] AICut: AI assistant chat panel, voice/style dropdowns
+Subject: [PATCH 02/18] AICut: AI assistant chat panel, voice/style dropdowns
 
 - AiChatDock: chat with the configured LLM, which edits the timeline via the sidecar agent; confirmation dialogs for destructive operations; inline snapshots
 
@@ -3458,7 +3458,7 @@ index bf00eba..283be88 100644
 From 1de84e96b3ac0391e682582c9a1081eb2dcdd1a0 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 20:09:03 +0800
-Subject: [PATCH 03/17] AICut: one-click commentary dialog, bulk timeline API,
+Subject: [PATCH 03/18] AICut: one-click commentary dialog, bulk timeline API,
  safe remote request queue
 
 - AI menu: one-click film/TV commentary dialog (BGM files or library, opening/ending tone)
@@ -4130,7 +4130,7 @@ index 2f46ea7..d996f53 100644
 From 1a1fd6333e7847cc7365ea956bf0ead82df631c0 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 21:56:41 +0800
-Subject: [PATCH 04/17] AICut: track/clip filter API, hard-subtitle option, fix
+Subject: [PATCH 04/18] AICut: track/clip filter API, hard-subtitle option, fix
  bulk-edit crash
 
 - timeline.add_filter / remove_filter (track or clip), track filters in timeline.state
@@ -4395,7 +4395,7 @@ index 3a7f4d3..693b4af 100644
 From b0f2d4a369073b034f499838b6dfa6168479de25 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 00:11:48 +0800
-Subject: [PATCH 05/17] remote: markers.list/add/remove; pause consumer and
+Subject: [PATCH 05/18] remote: markers.list/add/remove; pause consumer and
  raise cache for filter edits; commentary dialog: previous episode and
  excluded ranges
 
@@ -4622,7 +4622,7 @@ index 693b4af..71ef51c 100644
 From 0cb3ca4770eadd9d17719901c2f61778e38f9144 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 00:35:00 +0800
-Subject: [PATCH 06/17] commentary dialog: name the cover filter as shown in
+Subject: [PATCH 06/18] commentary dialog: name the cover filter as shown in
  the Chinese UI
 
 ---
@@ -4649,7 +4649,7 @@ index 5c30b16..f47b885 100644
 From 51a827010f6aa53f611c2f3c12dbd0131ebf28ad Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 08:50:17 +0800
-Subject: [PATCH 07/17] remote: undoable filter.* API, timeline transitions,
+Subject: [PATCH 07/18] remote: undoable filter.* API, timeline transitions,
  JPG/black-background snapshots; chat panel: white text in user bubbles
 
 ---
@@ -5479,7 +5479,7 @@ index 71ef51c..16bd312 100644
 From 77b131aa6b504de32c82c02d3b094d96652e8714 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 10:18:06 +0800
-Subject: [PATCH 08/17] AICut P1: photo video, photo effect, quality check,
+Subject: [PATCH 08/18] AICut P1: photo video, photo effect, quality check,
  re-voice dialogs; project.new profile; subtitles.set_item/replace_range;
  flush subtitle edits before save; project.open refuses unsaved changes
 
@@ -6398,7 +6398,7 @@ index 16bd312..dc910fd 100644
 From 1501178a7bc19f36482c84e014236cdd7476cdd9 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 11:10:18 +0800
-Subject: [PATCH 09/17] remote: project.new profile survives the first clip;
+Subject: [PATCH 09/18] remote: project.new profile survives the first clip;
  project.open only guards project loads; chat labels for stock tools
 
 ---
@@ -6523,7 +6523,7 @@ index 25e277e..1ad7531 100644
 From 8d7f931e521400ba6bdbdb20259da8892e07fded Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 11:57:52 +0800
-Subject: [PATCH 10/17] =?UTF-8?q?AI=20>=20=E5=9C=A8=E7=BA=BF=E7=B4=A0?=
+Subject: [PATCH 10/18] =?UTF-8?q?AI=20>=20=E5=9C=A8=E7=BA=BF=E7=B4=A0?=
  =?UTF-8?q?=E6=9D=90=20panel:=20search,=20preview=20in=20the=20Source=20pl?=
  =?UTF-8?q?ayer,=20add=20to=20timeline,=20drag=20downloaded=20stock=20medi?=
  =?UTF-8?q?a?=
@@ -7142,7 +7142,7 @@ index 0000000..8dade97
 From 1ae1282cdf6fea34a420c62d324737c3ec6d41f9 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 13:05:35 +0800
-Subject: [PATCH 11/17] AICut P2/P3: timeline.remove_ranges, rough-cut and
+Subject: [PATCH 11/18] AICut P2/P3: timeline.remove_ranges, rough-cut and
  templates dialogs, streaming chat with mid-turn corrections, zh translation
  fixes, portable sidecar launch
 
@@ -7956,7 +7956,7 @@ index c9ecc2a..c8bbf95 100644
 From 3a5acab1012510c04dd483808d6cc18426f706c4 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 17:45:54 +0800
-Subject: [PATCH 12/17] AICut: UI scale setting, larger AI chat panel with font
+Subject: [PATCH 12/18] AICut: UI scale setting, larger AI chat panel with font
  size and history, short video dialog
 
 ---
@@ -8567,7 +8567,7 @@ index 52b548a..027d412 100644
 From 0f146dd02fbf7fd82e1f39ca476dc1a4ff439702 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 20:37:44 +0800
-Subject: [PATCH 13/17] AICut: one-click publish dialog (Douyin / WeChat
+Subject: [PATCH 13/18] AICut: one-click publish dialog (Douyin / WeChat
  Channels) and YouTube Chinese dub dialog
 
 ---
@@ -9074,7 +9074,7 @@ index 027d412..dc8a5f4 100644
 From af9be9ab10d51b38dbfbd58505a647fbffbe0409 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 23:28:59 +0800
-Subject: [PATCH 14/17] AICut: dialogs fit the screen, photo effect preview
+Subject: [PATCH 14/18] AICut: dialogs fit the screen, photo effect preview
  works in the modal dialog, resizable splitter, YouTube login option
 
 ---
@@ -9434,7 +9434,7 @@ index 87a8397..e4fe06e 100644
 From aafefa8eddbd1c0148202ebd704b818979755241 Mon Sep 17 00:00:00 2001
 From: aicut <aicut@example.com>
 Date: Mon, 26 Oct 2026 10:47:44 +0800
-Subject: [PATCH 15/17] AI: record audio/screen, record bar, transcribe and
+Subject: [PATCH 15/18] AI: record audio/screen, record bar, transcribe and
  summarize dialogs
 
 ---
@@ -10352,7 +10352,7 @@ index 0000000..84f662a
 From f13a78be44cc7f71b65742c3dd963dec34576a95 Mon Sep 17 00:00:00 2001
 From: aicut <aicut@example.com>
 Date: Fri, 30 Oct 2026 08:56:06 +0800
-Subject: [PATCH 16/17] AI menu: Alt+A mnemonic, one-key record (Ctrl+F9 audio,
+Subject: [PATCH 16/18] AI menu: Alt+A mnemonic, one-key record (Ctrl+F9 audio,
  Ctrl+F10 screen, Ctrl+F11 pause), all AI menu items in Keyboard Shortcuts,
  series merge dialog
 
@@ -11201,7 +11201,7 @@ index 84f662a..ce4bbdd 100644
 From 676c23d9591041bc9f48b423669f1100ad38e73c Mon Sep 17 00:00:00 2001
 From: aicut <aicut@example.com>
 Date: Sat, 31 Oct 2026 15:23:07 +0800
-Subject: [PATCH 17/17] AI menu: Muse video generation dialogs, PPT narrated
+Subject: [PATCH 17/18] AI menu: Muse video generation dialogs, PPT narrated
  video dialog (HyperFrames options, BGM library dir), commentary visual-gaps
  option
 
@@ -12655,6 +12655,508 @@ index 0000000..b3d3028
 +        });
 +    };
 +    (*runScript)(false);
++}
+-- 
+2.34.0.windows.1
+
+
+From f0af22b070e23a79ffc25a128c2016bcaf0e84af Mon Sep 17 00:00:00 2001
+From: aicut <aicut@example.com>
+Date: Sat, 31 Oct 2026 19:26:19 +0800
+Subject: [PATCH 18/18] =?UTF-8?q?AI=20menu:=20=E5=88=9B=E5=BB=BA=20PPT=20d?=
+ =?UTF-8?q?ialog=20(outline=20confirm,=20background=20run=20with=20status-?=
+ =?UTF-8?q?bar=20progress=20and=20result=20notification,=20open=20in=20PPT?=
+ =?UTF-8?q?=20=E8=BD=AC=E8=A7=A3=E8=AF=B4=E8=A7=86=E9=A2=91)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ src/CMakeLists.txt               |   1 +
+ src/remote/aiservice.cpp         |   2 +
+ src/remote/aiservice.h           |   6 +-
+ src/remote/aiservice_ppt.cpp     |   4 +-
+ src/remote/aiservice_pptmake.cpp | 413 +++++++++++++++++++++++++++++++
+ 5 files changed, 424 insertions(+), 2 deletions(-)
+ create mode 100644 src/remote/aiservice_pptmake.cpp
+
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 8ea2f3a..d3eaee9 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -328,6 +328,7 @@ target_sources(shotcut PRIVATE
+   remote/aiservice.cpp remote/aiservice.h
+   remote/aiservice_muse.cpp
+   remote/aiservice_ppt.cpp
++  remote/aiservice_pptmake.cpp
+   remote/aichatdock.cpp remote/aichatdock.h
+   remote/stockdock.cpp remote/stockdock.h
+   remote/recordbar.cpp remote/recordbar.h
+diff --git a/src/remote/aiservice.cpp b/src/remote/aiservice.cpp
+index 63ffaf9..e04a580 100644
+--- a/src/remote/aiservice.cpp
++++ b/src/remote/aiservice.cpp
+@@ -502,6 +502,8 @@ void AiService::installMenu()
+               [this]() { whenReady([this]() { showPhotoVideoDialog(); }); });
+     addAction(m_menu, QStringLiteral("aiPhotoEffectAction"), tr("图片特效…"),
+               [this]() { whenReady([this]() { showPhotoEffectDialog(); }); });
++    addAction(m_menu, QStringLiteral("aiPptMakeAction"), tr("创建 PPT（调研材料 / 大纲 → IBM 风格 PPT + 讲稿）…"),
++              [this]() { whenReady([this]() { showPptMakeDialog(); }); });
+     addAction(m_menu, QStringLiteral("aiPptVideoAction"), tr("PPT 转解说视频（AI 解说 + 动画 + 镜头）…"),
+               [this]() { whenReady([this]() { showPptVideoDialog(); }); });
+     auto *museMenu = m_menu->addMenu(tr("Muse 视频生成（实验）"));
+diff --git a/src/remote/aiservice.h b/src/remote/aiservice.h
+index 93a59cf..3d96beb 100644
+--- a/src/remote/aiservice.h
++++ b/src/remote/aiservice.h
+@@ -100,7 +100,11 @@ private:
+     void watchRecording();
+     void onRecordingFinished(const QJsonObject &status);
+     // Muse 视频生成 (aiservice_muse.cpp)
+-    void showPptVideoDialog(); // aiservice_ppt.cpp
++    void showPptVideoDialog(const QString &initialPptx = QString()); // aiservice_ppt.cpp
++    // 创建 PPT (aiservice_pptmake.cpp): runs in the background, a notification when it is done
++    void showPptMakeDialog();
++    void runPptMake(const QJsonObject &params, const QString &title);
++    void finishPptMake(const QJsonObject &task, const QString &title);
+     void showMuseClipDialog(const QString &mode = QString());
+     void showMuseStoryDialog();
+     void openMuseFolder();
+diff --git a/src/remote/aiservice_ppt.cpp b/src/remote/aiservice_ppt.cpp
+index b3d3028..7615207 100644
+--- a/src/remote/aiservice_ppt.cpp
++++ b/src/remote/aiservice_ppt.cpp
+@@ -80,9 +80,11 @@ QWidget *row(std::initializer_list<QWidget *> widgets, int stretchFirst = 1)
+ 
+ } // namespace
+ 
+-void AiService::showPptVideoDialog()
++void AiService::showPptVideoDialog(const QString &initialPptx)
+ {
+     QSettings saved(QStringLiteral("Meltytech"), QStringLiteral("Shotcut"));
++    if (!initialPptx.isEmpty()) // 创建 PPT > 转成解说视频
++        saved.setValue(QStringLiteral("aicut/ppt/file"), QDir::toNativeSeparators(initialPptx));
+     auto get = [&saved](const char *key, const QVariant &def) { return saved.value(QStringLiteral("aicut/ppt/") + key, def); };
+ 
+     QDialog dialog(&MAIN);
+diff --git a/src/remote/aiservice_pptmake.cpp b/src/remote/aiservice_pptmake.cpp
+new file mode 100644
+index 0000000..c28b79d
+--- /dev/null
++++ b/src/remote/aiservice_pptmake.cpp
+@@ -0,0 +1,413 @@
++/*
++ * Copyright (c) 2026 AICut contributors
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++// AI > 创建 PPT: dialog for the sidecar's ppt_make task. The deck is made in the background (status bar
++// progress, the editor stays usable); a notification with the result opens when it is done.
++
++#include "aiservice.h"
++#include "mainwindow.h"
++
++#include <QCheckBox>
++#include <QComboBox>
++#include <QDesktopServices>
++#include <QDialog>
++#include <QDialogButtonBox>
++#include <QDir>
++#include <QFileDialog>
++#include <QFileInfo>
++#include <QFormLayout>
++#include <QGuiApplication>
++#include <QHBoxLayout>
++#include <QJsonArray>
++#include <QLabel>
++#include <QLineEdit>
++#include <QMessageBox>
++#include <QPlainTextEdit>
++#include <QProgressDialog>
++#include <QPushButton>
++#include <QScreen>
++#include <QSettings>
++#include <QSpinBox>
++#include <QStandardPaths>
++#include <QTimer>
++#include <QUrl>
++#include <QVBoxLayout>
++#include <memory>
++
++namespace {
++
++void fitMake(QWidget &dialog, int width, int height)
++{
++    const QScreen *screen = MAIN.screen() ? MAIN.screen() : QGuiApplication::primaryScreen();
++    const QRect area = screen ? screen->availableGeometry() : QRect(0, 0, 1280, 720);
++    dialog.resize(qMin(width, int(area.width() * 0.92)), qMin(height, int(area.height() * 0.9)));
++}
++
++QComboBox *pick(const QList<QPair<QString, QString>> &items, const QString &current)
++{
++    auto *c = new QComboBox;
++    for (const auto &it : items)
++        c->addItem(it.first, it.second);
++    c->setCurrentIndex(qMax(0, c->findData(current)));
++    return c;
++}
++
++QWidget *line(std::initializer_list<QWidget *> widgets)
++{
++    auto *w = new QWidget;
++    auto *h = new QHBoxLayout(w);
++    h->setContentsMargins(0, 0, 0, 0);
++    bool first = true;
++    for (auto *x : widgets) {
++        h->addWidget(x, first ? 1 : 0);
++        first = false;
++    }
++    return w;
++}
++
++QString clean(const QString &path)
++{
++    return QDir::toNativeSeparators(path.trimmed().remove(QLatin1Char('"')));
++}
++
++} // namespace
++
++void AiService::showPptMakeDialog()
++{
++    QSettings saved(QStringLiteral("Meltytech"), QStringLiteral("Shotcut"));
++    auto get = [&saved](const char *key, const QVariant &def) {
++        return saved.value(QStringLiteral("aicut/pptmake/") + key, def);
++    };
++    const QString title = tr("创建 PPT");
++
++    QDialog dialog(&MAIN);
++    dialog.setWindowTitle(title);
++    fitMake(dialog, 860, 940);
++    auto *v = new QVBoxLayout(&dialog);
++
++    auto *head = new QLabel(tr("粘贴要调研 / 整理的文字，或者 PPT 大纲（每行一个要点）。AI 会扩写、规划每一页，"
++                               "用 IBM Carbon 风格逐页设计成可编辑的 PPT，每页写好讲稿。"));
++    head->setWordWrap(true);
++    v->addWidget(head);
++    auto *text = new QPlainTextEdit(get("text", QString()).toString());
++    text->setPlaceholderText(tr("例如：\n企业 AI 助手落地方案（给制造业客户 CIO 汇报）\n1. 现状：……\n2. 目标：……\n3. 方案架构：……"));
++    v->addWidget(text, 1);
++
++    auto *form = new QFormLayout;
++    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
++    v->addLayout(form);
++
++    auto *files = new QLineEdit;
++    files->setPlaceholderText(tr("可选：Word / PDF / PPT / Markdown 素材，多个用 ; 分隔"));
++    auto *addFiles = new QPushButton(tr("添加…"));
++    connect(addFiles, &QPushButton::clicked, files, [files]() {
++        const QStringList list = QFileDialog::getOpenFileNames(
++            files, QObject::tr("选择素材"), QString(),
++            QObject::tr("文档 (*.docx *.doc *.pdf *.pptx *.md *.txt *.html *.xlsx *.csv);;所有文件 (*)"));
++        QStringList all = files->text().split(QLatin1Char(';'), Qt::SkipEmptyParts);
++        for (const auto &f : list)
++            all << QDir::toNativeSeparators(f);
++        files->setText(all.join(QStringLiteral("; ")));
++    });
++    form->addRow(tr("附件"), line({files, addFiles}));
++
++    auto *kind = pick({{tr("自动判断"), "auto"}, {tr("PPT 大纲（按大纲的结构组织）"), "outline"},
++                       {tr("调研材料（提炼、归纳）"), "material"}},
++                      get("kind", "auto").toString());
++    auto *expand = pick({{tr("适度扩写（推荐）"), "moderate"}, {tr("严格按大纲，不加新内容"), "strict"},
++                         {tr("充分扩写（补背景、方法、价值分析）"), "full"}},
++                        get("expand", "moderate").toString());
++    form->addRow(tr("输入 / AI 扩写"), line({kind, expand}));
++    auto *pages = new QSpinBox;
++    pages->setRange(0, 40);
++    pages->setValue(get("pages", 0).toInt());
++    pages->setSpecialValueText(tr("自动"));
++    pages->setSuffix(tr(" 页"));
++    auto *scene = pick({{tr("客户高管汇报"), "executive"}, {tr("技术方案交流"), "technical"}, {tr("培训"), "training"},
++                        {tr("产品介绍"), "product"}},
++                       get("scene", "executive").toString());
++    auto *language = pick({{tr("跟随输入"), "auto"}, {tr("中文"), "zh"}, {tr("English"), "en"}},
++                          get("language", "auto").toString());
++    form->addRow(tr("页数 / 场景 / 语言"), line({pages, scene, language}));
++    auto *extra = new QLineEdit(get("extra", QString()).toString());
++    extra->setPlaceholderText(tr("可选：听众、重点、要避开的话题，例如“突出投资回报，少讲技术细节”"));
++    form->addRow(tr("其他要求"), extra);
++    auto *research = pick({{tr("自动：需要时用 Tavily 联网查证（AI 设置里填了 key 才会查）"), "auto"},
++                           {tr("不联网，只用输入的内容和模型知识"), "off"}},
++                          get("research", "auto").toString());
++    form->addRow(tr("联网调研"), research);
++
++    auto *mode = pick({{tr("快速 Quick（推荐）"), "quick"}, {tr("精细（多一轮看图检查和修正，更慢）"), "fine"}},
++                      get("mode", "quick").toString());
++    auto *layout = pick({{tr("布局库（IBM 组件：图标卡、KPI、步骤、架构、时间线…）"), "gallery"},
++                         {tr("AI 自由组合（适合更强的模型）"), "free"}},
++                        get("layout", "gallery").toString());
++    form->addRow(tr("制作模式 / 布局"), line({mode, layout}));
++    auto *review = new QCheckBox(tr("AI 看图检查（文字溢出、重叠、空白、logo 区）"));
++    review->setChecked(get("review", true).toBool());
++    auto *humanize = new QCheckBox(tr("讲稿去 AI 味"));
++    humanize->setChecked(get("humanize", true).toBool());
++    form->addRow(tr("检查"), line({review, humanize}));
++    auto *notes = pick({{tr("每页中等（约 150~250 字）"), "medium"}, {tr("每页短（1~2 句）"), "short"},
++                        {tr("每页长（约 300~450 字）"), "long"}},
++                       get("notes", "medium").toString());
++    auto *transition = pick({{tr("淡入"), "fade"}, {tr("推移"), "push"}, {tr("擦除"), "wipe"}, {tr("无"), "none"}},
++                            get("transition", "fade").toString());
++    form->addRow(tr("讲稿 / 翻页"), line({notes, transition}));
++    auto *logo = pick({{tr("IBM logo（右上角，放在母版里）"), "ibm"}, {tr("不加 logo"), "none"},
++                       {tr("自定义 logo 图片"), "custom"}},
++                      get("logo", "ibm").toString());
++    auto *logoFile = new QLineEdit(get("logo_file", QString()).toString());
++    logoFile->setPlaceholderText(tr("透明底 PNG"));
++    auto *logoBrowse = new QPushButton(tr("浏览…"));
++    connect(logoBrowse, &QPushButton::clicked, logoFile, [logoFile]() {
++        const QString f = QFileDialog::getOpenFileName(logoFile, QObject::tr("选择 logo"), logoFile->text(),
++                                                       QObject::tr("图片 (*.png)"));
++        if (!f.isEmpty())
++            logoFile->setText(QDir::toNativeSeparators(f));
++    });
++    form->addRow(tr("Logo"), line({logo, logoFile, logoBrowse}));
++    auto *out = new QLineEdit(get("output_dir", QString()).toString());
++    out->setPlaceholderText(tr("留空 = AI 设置里的保存位置（默认 文档\\AICut PPT）"));
++    auto *outBrowse = new QPushButton(tr("选择目录…"));
++    connect(outBrowse, &QPushButton::clicked, out, [out]() {
++        const QString d = QFileDialog::getExistingDirectory(out, QObject::tr("保存位置"), out->text());
++        if (!d.isEmpty())
++            out->setText(QDir::toNativeSeparators(d));
++    });
++    form->addRow(tr("保存位置"), line({out, outBrowse}));
++    auto *confirm = new QCheckBox(tr("规划完先给我看大纲，改好再生成"));
++    confirm->setChecked(get("confirm", false).toBool());
++    form->addRow(QString(), confirm);
++
++    auto update = [=]() {
++        const bool custom = logo->currentData().toString() == QLatin1String("custom");
++        logoFile->setEnabled(custom);
++        logoBrowse->setEnabled(custom);
++    };
++    connect(logo, &QComboBox::currentIndexChanged, &dialog, update);
++    update();
++
++    auto *note = new QLabel(tr("在后台制作（10 页左右约 5~15 分钟），可以继续剪辑，完成后会通知你。"
++                               "流程：规划 → 逐页设计 → ppt-master 质检 → 看图检查 → 清掉给作者看的文字 → 讲稿 → 导出 PPTX → 加 logo。"
++                               "需要核实的事实写在同一文件夹的“作者核对清单.md”里，不进 PPT。"));
++    note->setWordWrap(true);
++    v->addWidget(note);
++    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
++    buttons->button(QDialogButtonBox::Ok)->setText(tr("开始制作"));
++    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&]() {
++        QStringList missing;
++        for (const auto &f : files->text().split(QLatin1Char(';'), Qt::SkipEmptyParts))
++            if (!QFileInfo::exists(clean(f)))
++                missing << clean(f);
++        if (text->toPlainText().trimmed().isEmpty() && files->text().trimmed().isEmpty())
++            QMessageBox::information(&dialog, title, tr("请输入 PPT 内容或大纲，或者添加附件。"));
++        else if (!missing.isEmpty())
++            QMessageBox::information(&dialog, title, tr("找不到附件：%1").arg(missing.join(QStringLiteral("、"))));
++        else if (logo->currentData().toString() == QLatin1String("custom") && !QFileInfo::exists(clean(logoFile->text())))
++            QMessageBox::information(&dialog, title, tr("请选择 logo 图片。"));
++        else
++            dialog.accept();
++    });
++    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
++    v->addWidget(buttons);
++    if (dialog.exec() != QDialog::Accepted)
++        return;
++
++    const QList<QPair<const char *, QVariant>> keep{
++        {"text", text->toPlainText()}, {"kind", kind->currentData()}, {"expand", expand->currentData()},
++        {"pages", pages->value()}, {"scene", scene->currentData()}, {"language", language->currentData()},
++        {"extra", extra->text().trimmed()}, {"research", research->currentData()}, {"mode", mode->currentData()},
++        {"layout", layout->currentData()}, {"review", review->isChecked()}, {"humanize", humanize->isChecked()},
++        {"notes", notes->currentData()}, {"transition", transition->currentData()}, {"logo", logo->currentData()},
++        {"logo_file", clean(logoFile->text())}, {"output_dir", clean(out->text())}, {"confirm", confirm->isChecked()}};
++    for (const auto &k : keep)
++        saved.setValue(QStringLiteral("aicut/pptmake/") + k.first, k.second);
++
++    QJsonArray attach;
++    for (const auto &f : files->text().split(QLatin1Char(';'), Qt::SkipEmptyParts))
++        attach.append(clean(f));
++    const QString logoValue = logo->currentData().toString() == QLatin1String("custom") ? clean(logoFile->text())
++                                                                                       : logo->currentData().toString();
++    QJsonObject params{{"text", text->toPlainText().trimmed()},
++                       {"files", attach},
++                       {"input_kind", kind->currentData().toString()},
++                       {"expand", expand->currentData().toString()},
++                       {"pages", pages->value()},
++                       {"scene", scene->currentData().toString()},
++                       {"language", language->currentData().toString()},
++                       {"extra", extra->text().trimmed()},
++                       {"research", research->currentData().toString()},
++                       {"mode", mode->currentData().toString()},
++                       {"layout_source", layout->currentData().toString()},
++                       {"review", review->isChecked()},
++                       {"humanize", humanize->isChecked()},
++                       {"notes_length", notes->currentData().toString()},
++                       {"transition", transition->currentData().toString()},
++                       {"logo", logoValue},
++                       {"output_dir", clean(out->text())}};
++    if (!confirm->isChecked()) {
++        runPptMake(params, title);
++        return;
++    }
++
++    // 先确认大纲: plan only, show it for editing, then build from the edited outline
++    auto plan = std::make_shared<std::function<void()>>();
++    *plan = [this, params, title, plan]() {
++        auto *wait = new QProgressDialog(tr("AI 扩写和规划每一页（约 1~3 分钟）…"), tr("取消"), 0, 0, &MAIN);
++        wait->setWindowTitle(title);
++        wait->setWindowModality(Qt::NonModal);
++        wait->setMinimumDuration(0);
++        wait->setMinimumWidth(460);
++        wait->show();
++        auto cancelled = std::make_shared<bool>(false);
++        connect(wait, &QProgressDialog::canceled, wait, [cancelled]() { *cancelled = true; });
++        QJsonObject p = params;
++        p.insert(QStringLiteral("plan_only"), true);
++        runQuietTask(QStringLiteral("ppt_make"), p, [=](const QJsonObject &task) {
++            wait->hide();
++            wait->deleteLater();
++            if (*cancelled)
++                return;
++            if (task.value(QLatin1String("state")).toString() != QLatin1String("done")) {
++                QMessageBox::warning(&MAIN, title, task.value(QLatin1String("error")).toString(tr("失败")));
++                return;
++            }
++            const QJsonObject r = task.value(QLatin1String("result")).toObject();
++            QDialog ed(&MAIN);
++            ed.setWindowTitle(tr("PPT 大纲（可以直接改）"));
++            fitMake(ed, 900, 860);
++            auto *lv = new QVBoxLayout(&ed);
++            auto *info = new QLabel(r.value(QLatin1String("summary")).toString()
++                                    + tr("\n每页一段“=== 第 N 页 | 角色 | 布局 | 密度”。可以改标题、要点、数据，增删页面；"
++                                         "角色是 封面 / 目录 / 章节 / 内容 / 结尾；布局写布局库里的名字（如 icon_cards、kpi_cards、"
++                                         "numbered_steps、layered_architecture、timeline、compare_ab），不认识的会自动换成合适的。"));
++            info->setWordWrap(true);
++            lv->addWidget(info);
++            auto *edit = new QPlainTextEdit(r.value(QLatin1String("plan_text")).toString());
++            lv->addWidget(edit, 1);
++            auto *bb = new QDialogButtonBox;
++            bb->addButton(tr("用这个大纲生成 PPT"), QDialogButtonBox::AcceptRole);
++            auto *again = bb->addButton(tr("让 AI 重新规划"), QDialogButtonBox::ActionRole);
++            bb->addButton(tr("取消"), QDialogButtonBox::RejectRole);
++            bool redo = false;
++            connect(bb, &QDialogButtonBox::accepted, &ed, &QDialog::accept);
++            connect(bb, &QDialogButtonBox::rejected, &ed, &QDialog::reject);
++            connect(again, &QPushButton::clicked, &ed, [&]() {
++                redo = true;
++                ed.reject();
++            });
++            lv->addWidget(bb);
++            const int rc = ed.exec();
++            if (redo) {
++                (*plan)();
++                return;
++            }
++            if (rc == QDialog::Accepted) {
++                QJsonObject full = params;
++                full.insert(QStringLiteral("plan_text"), edit->toPlainText());
++                runPptMake(full, title);
++            }
++        });
++    };
++    (*plan)();
++}
++
++void AiService::runPptMake(const QJsonObject &params, const QString &title)
++{
++    request("POST", QStringLiteral("/tasks"), QJsonObject{{"name", "ppt_make"}, {"params", params}},
++            [this, title](const QJsonObject &r, const QString &err) {
++                if (!err.isEmpty()) {
++                    QMessageBox::warning(&MAIN, title, err);
++                    return;
++                }
++                const QString id = r.value(QLatin1String("id")).toString();
++                MAIN.showStatusMessage(tr("%1：已开始在后台制作，完成后会通知你").arg(title), 8);
++                auto *timer = new QTimer(this);
++                timer->setInterval(2000);
++                auto last = std::make_shared<QString>();
++                connect(timer, &QTimer::timeout, this, [this, timer, id, title, last]() {
++                    request("GET", QStringLiteral("/tasks/%1").arg(id), QJsonObject(),
++                            [this, timer, title, last](const QJsonObject &task, const QString &err) {
++                                if (!timer->isActive())
++                                    return;
++                                const QString state = task.value(QLatin1String("state")).toString();
++                                if (!err.isEmpty() || state != QLatin1String("running")) {
++                                    timer->stop();
++                                    timer->deleteLater();
++                                    finishPptMake(err.isEmpty() ? task
++                                                                : QJsonObject{{"state", "error"}, {"error", err}},
++                                                  title);
++                                    return;
++                                }
++                                const QString msg = QStringLiteral("%1 %2%：%3")
++                                                        .arg(title)
++                                                        .arg(int(task.value(QLatin1String("progress")).toDouble()))
++                                                        .arg(task.value(QLatin1String("message")).toString());
++                                if (msg != *last) {
++                                    *last = msg;
++                                    MAIN.showStatusMessage(msg, 30);
++                                }
++                            });
++                });
++                timer->start();
++            });
++}
++
++void AiService::finishPptMake(const QJsonObject &task, const QString &title)
++{
++    const QString state = task.value(QLatin1String("state")).toString();
++    if (state == QLatin1String("cancelled")) {
++        MAIN.showStatusMessage(tr("%1 已取消").arg(title));
++        return;
++    }
++    if (state != QLatin1String("done")) {
++        auto *box = new QMessageBox(QMessageBox::Warning, title,
++                                    tr("PPT 没有做成：%1").arg(task.value(QLatin1String("error")).toString(tr("任务失败"))),
++                                    QMessageBox::Ok, &MAIN);
++        box->setAttribute(Qt::WA_DeleteOnClose);
++        box->open();
++        return;
++    }
++    const QJsonObject r = task.value(QLatin1String("result")).toObject();
++    const QString pptx = r.value(QLatin1String("pptx")).toString();
++    const QString folder = r.value(QLatin1String("folder")).toString(QFileInfo(pptx).absolutePath());
++    const QString checklist = r.value(QLatin1String("checklist")).toString();
++    const QString summary = r.value(QLatin1String("summary")).toString(tr("完成"));
++    MAIN.showStatusMessage(title + QStringLiteral("：") + summary.section(QLatin1Char('\n'), 0, 0), 10);
++    auto *box = new QMessageBox(QMessageBox::Information, title, summary, QMessageBox::NoButton, &MAIN);
++    box->setAttribute(Qt::WA_DeleteOnClose);
++    box->setInformativeText(QDir::toNativeSeparators(pptx));
++    auto *open = box->addButton(tr("打开 PPT"), QMessageBox::ActionRole);
++    auto *dir = box->addButton(tr("打开所在文件夹"), QMessageBox::ActionRole);
++    QPushButton *check = QFileInfo::exists(checklist) ? box->addButton(tr("作者核对清单"), QMessageBox::ActionRole)
++                                                       : nullptr;
++    auto *video = box->addButton(tr("转成解说视频…"), QMessageBox::ActionRole);
++    box->addButton(tr("关闭"), QMessageBox::RejectRole);
++    box->setProperty("aicutRemoteOk", true);
++    connect(box, &QMessageBox::buttonClicked, this, [=](QAbstractButton *b) {
++        if (b == open)
++            QDesktopServices::openUrl(QUrl::fromLocalFile(pptx));
++        else if (b == dir)
++            QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
++        else if (check && b == check)
++            QDesktopServices::openUrl(QUrl::fromLocalFile(checklist));
++        else if (b == video)
++            QTimer::singleShot(0, this, [this, pptx]() { whenReady([this, pptx]() { showPptVideoDialog(pptx); }); });
++    });
++    box->open();
 +}
 -- 
 2.34.0.windows.1

@@ -1,0 +1,40 @@
+<svg data-pptx-page-role="cover" width="1280" height="720" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <filter id="cardShadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="6"/>
+      <feOffset dx="0" dy="4"/>
+      <feFlood flood-color="#0F172A" flood-opacity="0.06"/>
+      <feComposite in2="SourceAlpha" operator="in"/>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect id="background-1" width="1280" height="720" fill="#FFFFFF" data-pptx-role="background"/>
+  <rect id="decoration-2" x="0" y="0" width="1080" height="6" fill="#0F62FE" data-pptx-role="decoration"/>
+  <rect id="decoration-3" x="0" y="0" width="8" height="720" fill="#0F62FE" data-pptx-role="decoration"/>
+  <g data-pptx-bounds="78 184 462 234" id="title">
+    <text x="80" y="200" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="15" font-weight="bold" letter-spacing="1.5" fill="#0F62FE">CLIENT BRIEFING · 2026</text>
+    <text x="80" y="270" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="48" font-weight="bold" fill="#161616">云原生平台迁移方案</text>
+    <text x="80" y="330" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="48" font-weight="bold" fill="#161616">让核心业务更快上线</text>
+    <rect x="80" y="362" width="120" height="4" rx="2" fill="#0F62FE"/>
+    <text x="80" y="410" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="20" fill="#525252">从评估、设计到分阶段落地的完整路径</text>
+  </g>
+  <g data-pptx-bounds="778 148 424 336" id="preview">
+    <rect filter="url(#cardShadow)" x="780" y="150" width="420" height="96" rx="12" fill="#EDF5FF" stroke="#D0E2FF" stroke-width="1"/>
+    <rect x="780" y="150" width="6" height="96" rx="3" fill="#0F62FE"/>
+    <text x="810" y="190" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="20" font-weight="bold" fill="#161616">01  现状与挑战</text>
+    <text x="810" y="222" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="15" fill="#525252">系统现状、业务压力、关键约束</text>
+    <rect filter="url(#cardShadow)" x="780" y="268" width="420" height="96" rx="12" fill="#EDF5FF" stroke="#D0E2FF" stroke-width="1"/>
+    <rect x="780" y="268" width="6" height="96" rx="3" fill="#0043CE"/>
+    <text x="810" y="308" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="20" font-weight="bold" fill="#161616">02  目标架构</text>
+    <text x="810" y="340" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="15" fill="#525252">平台分层、关键能力、设计原则</text>
+    <rect filter="url(#cardShadow)" x="780" y="386" width="420" height="96" rx="12" fill="#EDF5FF" stroke="#D0E2FF" stroke-width="1"/>
+    <rect x="780" y="386" width="6" height="96" rx="3" fill="#198038"/>
+    <text x="810" y="426" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="20" font-weight="bold" fill="#161616">03  实施路线</text>
+    <text x="810" y="458" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="15" fill="#525252">三阶段计划、里程碑、预期收益</text>
+  </g>
+  <g data-pptx-bounds="77 607 1126 46" id="footer">
+    <line x1="80" y1="610" x2="1200" y2="610" stroke="#E2E8F0" stroke-width="1"/>
+    <text x="80" y="646" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="16" fill="#525252">IBM Consulting</text>
+    <text x="1200" y="646" text-anchor="end" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="16" fill="#8D8D8D">2026 年 10 月</text>
+  </g>
+</svg>

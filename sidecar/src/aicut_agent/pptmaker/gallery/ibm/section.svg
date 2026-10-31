@@ -1,0 +1,20 @@
+<svg data-pptx-page-role="section" width="1280" height="720" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+  <rect id="background-1" width="1280" height="720" fill="#F8FAFC" data-pptx-role="background"/>
+  <g data-pptx-bounds="478 234 324 316" id="watermark">
+    <text x="640" y="470" text-anchor="middle" font-family="Arial, sans-serif" font-size="260" font-weight="bold" fill="#0F62FE" fill-opacity="0.05">02</text>
+  </g>
+  <g data-pptx-bounds="594 204 92 92" id="badge">
+    <circle cx="640" cy="250" r="44" fill="#0F62FE"/>
+    <text x="640" y="266" text-anchor="middle" font-family="Arial, sans-serif" font-size="42" font-weight="bold" fill="#FFFFFF">02</text>
+  </g>
+  <g data-pptx-bounds="479 330 322 124" id="title">
+    <text x="640" y="370" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="42" font-weight="bold" fill="#161616">目标架构</text>
+    <rect x="560" y="395" width="160" height="4" rx="2" fill="#0F62FE"/>
+    <text x="640" y="446" text-anchor="middle" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="20" fill="#525252">四层平台如何支撑业务的快速迭代</text>
+  </g>
+  <g data-pptx-bounds="0 685 1280 30" id="footer">
+    <line x1="0" y1="688" x2="1280" y2="688" stroke="#E2E8F0" stroke-width="1"/>
+    <text x="60" y="709" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="12" fill="#8D8D8D">云原生平台迁移方案</text>
+    <text x="1220" y="709" text-anchor="end" font-family="Arial, sans-serif" font-size="12" fill="#8D8D8D">05</text>
+  </g>
+</svg>

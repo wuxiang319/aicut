@@ -1,0 +1,131 @@
+<svg data-pptx-page-role="content" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+    <!--
+    Multi-Column Comparison / Pricing Table Template
+    Usage: Service tier comparison, pricing plans, membership levels
+    Scenarios: SaaS pricing page, product version comparison, service tiers
+    Supports: 3 columns (2-4 recommended)
+    -->
+
+    <defs>
+                <filter id="cardShadow" x="-15%" y="-15%" width="130%" height="130%">
+            <feGaussianBlur in="SourceAlpha" stdDeviation="6"/>
+            <feOffset dx="0" dy="4" result="offsetblur"/>
+            <feFlood flood-color="#161616" flood-opacity="0.06" result="shadowColor"/>
+            <feComposite in="shadowColor" in2="offsetblur" operator="in" result="shadow"/>
+            <feMerge><feMergeNode in="shadow"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+        <filter id="highlightShadow" x="-15%" y="-15%" width="130%" height="130%">
+            <feGaussianBlur in="SourceAlpha" stdDeviation="12"/>
+            <feOffset dx="0" dy="8" result="offsetblur"/>
+            <feFlood flood-color="#6929C4" flood-opacity="0.15" result="shadowColor"/>
+            <feComposite in="shadowColor" in2="offsetblur" operator="in" result="shadow"/>
+            <feMerge><feMergeNode in="shadow"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+    </defs>
+
+    <rect width="1280" height="720" fill="#F4F4F4"/>
+
+    <!-- Title -->
+    <text x="640" y="52" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif"
+          font-size="34" font-weight="700" fill="#161616"><tspan>Choose the Right Plan</tspan></text>
+    <text x="640" y="78" text-anchor="middle" font-family="Calibri, 'Microsoft YaHei', sans-serif"
+          font-size="14" fill="#6F6F6F"><tspan>Pricing Plans · Flexible plans to meet different scale needs</tspan></text>
+
+    <!-- Basic Plan (Left) -->
+    <g data-pptx-bounds="61 100 378 572" id="plan-basic">
+    <g>
+        <rect filter="url(#cardShadow)" x="80" y="110" width="340" height="560" rx="16" fill="#FFFFFF"/>
+        <!-- Top-rounded Header (圆顶角分区头) -->
+        <path d="M 96 110 h 308 a 16 16 0 0 1 16 16 v 104 h -340 v -104 a 16 16 0 0 1 16 -16 Z" fill="#0F62FE" fill-opacity="0.06"/>
+        <text x="250" y="152" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif"
+              font-size="24" font-weight="700" fill="#0F62FE"><tspan>Basic</tspan></text>
+        <text x="250" y="175" text-anchor="middle" font-family="Calibri, 'Microsoft YaHei', sans-serif"
+              font-size="15" fill="#8D8D8D"><tspan>For individuals &amp; small teams</tspan></text>
+        <text x="250" y="210" text-anchor="middle" font-family="Calibri, 'Microsoft YaHei', sans-serif">
+              <tspan font-size="42" font-weight="800" fill="#161616">$15</tspan>
+              <tspan font-size="14" fill="#8D8D8D"> /mo</tspan>
+        </text>
+        <!-- Feature List -->
+        <line x1="110" y1="240" x2="390" y2="240" stroke="#F4F4F4" stroke-width="1"/>
+        <text x="118" y="275" text-anchor="start" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="15"><tspan fill="#0F62FE" font-weight="700">✓</tspan><tspan x="142" fill="#393939">5 Project Spaces</tspan></text>
+        <text x="118" y="310" text-anchor="start" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="15"><tspan fill="#0F62FE" font-weight="700">✓</tspan><tspan x="142" fill="#393939">10GB Storage</tspan></text>
+        <text x="118" y="345" text-anchor="start" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="15"><tspan fill="#0F62FE" font-weight="700">✓</tspan><tspan x="142" fill="#393939">Basic Reporting</tspan></text>
+        <text x="118" y="380" text-anchor="start" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="15"><tspan fill="#0F62FE" font-weight="700">✓</tspan><tspan x="142" fill="#393939">Email Support</tspan></text>
+        <text x="118" y="415" text-anchor="start" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="15"><tspan fill="#C6C6C6" font-weight="700">—</tspan><tspan x="142" fill="#C6C6C6">API Integration</tspan></text>
+        <text x="118" y="450" text-anchor="start" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="15"><tspan fill="#C6C6C6" font-weight="700">—</tspan><tspan x="142" fill="#C6C6C6">Custom Workflows</tspan></text>
+        <text x="118" y="485" text-anchor="start" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="15"><tspan fill="#C6C6C6" font-weight="700">—</tspan><tspan x="142" fill="#C6C6C6">Dedicated Account Manager</tspan></text>
+        <text x="118" y="520" text-anchor="start" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="15"><tspan fill="#C6C6C6" font-weight="700">—</tspan><tspan x="142" fill="#C6C6C6">SLA Guarantee</tspan></text>
+        <!-- Button -->
+        <rect x="150" y="560" width="200" height="44" rx="22" fill="#FFFFFF" stroke="#0F62FE" stroke-width="2"/>
+        <text x="250" y="587" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif"
+              font-size="14" font-weight="700" fill="#0F62FE"><tspan>Get Started</tspan></text>
+    </g>
+
+        </g>
+
+    <!-- Pro Plan (Middle, Recommended Highlight) -->
+    <g data-pptx-bounds="451 80 378 607" id="plan-pro">
+    <g>
+        <rect filter="url(#highlightShadow)" x="470" y="95" width="340" height="590" rx="16" fill="#FFFFFF"/>
+        <!-- Top-rounded Header (圆顶角分区头) -->
+        <path d="M 486 95 h 308 a 16 16 0 0 1 16 16 v 114 h -340 v -114 a 16 16 0 0 1 16 -16 Z" fill="#8A3FFC"/>
+        <!-- Recommended Tag -->
+        <rect x="600" y="82" width="80" height="26" rx="13" fill="#FF832B"/>
+        <text x="640" y="99" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif"
+              font-size="12" font-weight="700" fill="#FFFFFF"><tspan>Most Popular</tspan></text>
+        <text x="640" y="142" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif"
+              font-size="24" font-weight="700" fill="#FFFFFF"><tspan>Pro</tspan></text>
+        <text x="640" y="165" text-anchor="middle" font-family="Calibri, 'Microsoft YaHei', sans-serif"
+              font-size="15" fill="#FFFFFF" fill-opacity="0.85"><tspan>For growing businesses</tspan></text>
+        <text x="640" y="205" text-anchor="middle" font-family="Calibri, 'Microsoft YaHei', sans-serif">
+              <tspan font-size="42" font-weight="800" fill="#161616">$49</tspan>
+              <tspan font-size="14" fill="#8D8D8D"> /mo</tspan>
+        </text>
+        <line x1="500" y1="235" x2="780" y2="235" stroke="#F4F4F4" stroke-width="1"/>
+        <text x="508" y="270" text-anchor="start" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="15"><tspan fill="#8A3FFC" font-weight="700">✓</tspan><tspan x="532" fill="#393939">Unlimited Projects</tspan></text>
+        <text x="508" y="305" text-anchor="start" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="15"><tspan fill="#8A3FFC" font-weight="700">✓</tspan><tspan x="532" fill="#393939">100GB Storage</tspan></text>
+        <text x="508" y="340" text-anchor="start" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="15"><tspan fill="#8A3FFC" font-weight="700">✓</tspan><tspan x="532" fill="#393939">Advanced Reports + Dashboard</tspan></text>
+        <text x="508" y="375" text-anchor="start" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="15"><tspan fill="#8A3FFC" font-weight="700">✓</tspan><tspan x="532" fill="#393939">Priority Ticket Support</tspan></text>
+        <text x="508" y="410" text-anchor="start" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="15"><tspan fill="#8A3FFC" font-weight="700">✓</tspan><tspan x="532" fill="#393939">API Integration</tspan></text>
+        <text x="508" y="445" text-anchor="start" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="15"><tspan fill="#8A3FFC" font-weight="700">✓</tspan><tspan x="532" fill="#393939">Custom Workflows</tspan></text>
+        <text x="508" y="480" text-anchor="start" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="15"><tspan fill="#C6C6C6" font-weight="700">—</tspan><tspan x="532" fill="#C6C6C6">Dedicated Account Manager</tspan></text>
+        <text x="508" y="515" text-anchor="start" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="15"><tspan fill="#C6C6C6" font-weight="700">—</tspan><tspan x="532" fill="#C6C6C6">SLA Guarantee</tspan></text>
+        <rect x="540" y="555" width="200" height="44" rx="22" fill="#8A3FFC"/>
+        <text x="640" y="582" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif"
+              font-size="14" font-weight="700" fill="#FFFFFF"><tspan>Upgrade Now</tspan></text>
+    </g>
+
+        </g>
+
+    <!-- Enterprise Plan (Right) -->
+    <g data-pptx-bounds="850 100 360 572" id="plan-enterprise">
+    <g>
+        <rect filter="url(#cardShadow)" x="860" y="110" width="340" height="560" rx="16" fill="#FFFFFF"/>
+        <!-- Top-rounded Header (圆顶角分区头) -->
+        <path d="M 876 110 h 308 a 16 16 0 0 1 16 16 v 104 h -340 v -104 a 16 16 0 0 1 16 -16 Z" fill="#161616" fill-opacity="0.04"/>
+        <text x="1030" y="152" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif"
+              font-size="24" font-weight="700" fill="#161616"><tspan>Enterprise</tspan></text>
+        <text x="1030" y="175" text-anchor="middle" font-family="Calibri, 'Microsoft YaHei', sans-serif"
+              font-size="15" fill="#8D8D8D"><tspan>For large organizations</tspan></text>
+        <text x="1030" y="210" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif"
+              font-size="36" font-weight="800" fill="#161616"><tspan>Contact Sales</tspan></text>
+        <line x1="890" y1="240" x2="1170" y2="240" stroke="#F4F4F4" stroke-width="1"/>
+        <text x="898" y="275" text-anchor="start" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="15"><tspan fill="#161616" font-weight="700">✓</tspan><tspan x="922" fill="#393939">Unlimited Projects</tspan></text>
+        <text x="898" y="310" text-anchor="start" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="15"><tspan fill="#161616" font-weight="700">✓</tspan><tspan x="922" fill="#393939">Unlimited Storage</tspan></text>
+        <text x="898" y="345" text-anchor="start" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="15"><tspan fill="#161616" font-weight="700">✓</tspan><tspan x="922" fill="#393939">All Reports + BI Analytics</tspan></text>
+        <text x="898" y="380" text-anchor="start" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="15"><tspan fill="#161616" font-weight="700">✓</tspan><tspan x="922" fill="#393939">24/7 Phone Support</tspan></text>
+        <text x="898" y="415" text-anchor="start" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="15"><tspan fill="#161616" font-weight="700">✓</tspan><tspan x="922" fill="#393939">API Integration + Webhook</tspan></text>
+        <text x="898" y="450" text-anchor="start" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="15"><tspan fill="#161616" font-weight="700">✓</tspan><tspan x="922" fill="#393939">Custom Workflows</tspan></text>
+        <text x="898" y="485" text-anchor="start" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="15"><tspan fill="#161616" font-weight="700">✓</tspan><tspan x="922" fill="#393939">Dedicated Account Manager</tspan></text>
+        <text x="898" y="520" text-anchor="start" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="15"><tspan fill="#161616" font-weight="700">✓</tspan><tspan x="922" fill="#393939">99.9% SLA Guarantee</tspan></text>
+        <rect x="930" y="560" width="200" height="44" rx="22" fill="#FFFFFF" stroke="#161616" stroke-width="2"/>
+        <text x="1030" y="587" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif"
+              font-size="14" font-weight="700" fill="#161616"><tspan>Contact Us</tspan></text>
+    </g>
+
+        </g>
+
+    <!-- Footer -->
+    <text x="640" y="710" text-anchor="middle" font-family="Calibri, 'Microsoft YaHei', sans-serif"
+          font-size="12" fill="#C6C6C6"><tspan>All plans include a 14-day free trial · Upgrade or downgrade anytime</tspan></text>
+</svg>

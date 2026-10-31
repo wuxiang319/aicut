@@ -1,0 +1,130 @@
+<svg data-pptx-page-role="content" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+    <!--
+    Consulting Data Table Template (Visual Integration)
+    Purpose: High-density data presentation with visual aids, favored by consulting firms
+    Use cases: Financial reports, regional performance, sales tracking
+    Design Principles: Left-align text, right-align numbers, weak borders, visual integration
+    -->
+    <defs>
+        <!-- Shadow for the emphasized Total block -->
+        <filter id="highlightShadow" x="-5%" y="-15%" width="110%" height="130%">
+            <feGaussianBlur in="SourceAlpha" stdDeviation="4"/>
+            <feOffset dx="0" dy="2"/>
+            <feFlood flood-color="#161616" flood-opacity="0.1"/>
+            <feComposite in2="SourceAlpha" operator="in"/>
+            <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+        <!-- Gradient for Visual Data Bars -->
+        <linearGradient id="barGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#0F62FE"/>
+            <stop offset="100%" stop-color="#0F62FE"/>
+        </linearGradient>
+    </defs>
+    <rect width="1280" height="720" fill="#FFFFFF"/>
+    <!-- ==================== Header ==================== -->
+    <text x="80" y="70" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="32" font-weight="800" fill="#161616">Global Revenue Performance</text>
+    <text x="80" y="100" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="14" font-weight="700" fill="#6F6F6F" letter-spacing="1">Q4 2025 · FINANCIAL DATA SUMMARY REPORT</text>
+    <!-- ==================== Table Structure ==================== -->
+    <g data-pptx-bounds="76 156 1133 456" id="tableArea" transform="translate(80, 150)">
+        <!-- Table Header (Weak borders, no vertical lines) -->
+        <line x1="0" y1="35" x2="1120" y2="35" stroke="#C6C6C6" stroke-width="2"/>
+        <text x="20" y="20" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="800" fill="#6F6F6F" letter-spacing="1">REGION / MARKET</text>
+        <text x="320" y="20" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="800" fill="#6F6F6F" letter-spacing="1" text-anchor="middle">STATUS</text>
+        <text x="620" y="20" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="800" fill="#6F6F6F" letter-spacing="1" text-anchor="end">REVENUE (USD)</text>
+        <text x="820" y="20" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="800" fill="#6F6F6F" letter-spacing="1" text-anchor="end">YOY GROWTH</text>
+        <text x="880" y="20" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="800" fill="#6F6F6F" letter-spacing="1">MARKET SHARE (VISUAL)</text>
+        <!-- Data Rows (Alternating faint background for readability, no borders) -->
+        <!-- Row 1 -->
+        <rect x="0" y="45" width="1120" height="60" fill="#F8FAFC" rx="6"/>
+        <!-- Left aligned: Variable length text -->
+        <text x="20" y="81" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="16" font-weight="700" fill="#161616">North America</text>
+        <!-- Center aligned: Uniform text -->
+        <rect x="280" y="65" width="80" height="24" rx="12" fill="#DEFBE6"/>
+        <text x="320" y="82" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#198038" text-anchor="middle">Active</text>
+        <!-- Right aligned: Large numbers -->
+        <text x="620" y="82" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="18" font-weight="600" fill="#161616" text-anchor="end">$ 124,500,000</text>
+        <!-- Right aligned: Percentages -->
+        <text x="820" y="82" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="16" font-weight="700" fill="#198038" text-anchor="end">+ 12.4%</text>
+        <!-- Visual Integration: Data Bar -->
+        <rect x="880" y="70" width="200" height="12" rx="6" fill="#E2E8F0"/>
+        <rect x="880" y="70" width="160" height="12" rx="6" fill="url(#barGrad)"/>
+        <text x="1090" y="81" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#6F6F6F">42%</text>
+        <!-- Row 2 -->
+        <!-- Left aligned: Variable length text -->
+        <text x="20" y="141" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="16" font-weight="700" fill="#161616">Europe &amp; Middle East</text>
+        <!-- Center aligned: Uniform text -->
+        <rect x="280" y="125" width="80" height="24" rx="12" fill="#DEFBE6"/>
+        <text x="320" y="142" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#198038" text-anchor="middle">Active</text>
+        <!-- Right aligned: Large numbers -->
+        <text x="620" y="142" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="18" font-weight="600" fill="#161616" text-anchor="end">$ 89,200,000</text>
+        <!-- Right aligned: Percentages -->
+        <text x="820" y="142" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="16" font-weight="700" fill="#198038" text-anchor="end">+ 8.1%</text>
+        <!-- Visual Integration: Data Bar -->
+        <rect x="880" y="130" width="200" height="12" rx="6" fill="#E2E8F0"/>
+        <rect x="880" y="130" width="115" height="12" rx="6" fill="#4589FF"/>
+        <text x="1090" y="141" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#6F6F6F">30%</text>
+        <!-- Row 3 -->
+        <rect x="0" y="165" width="1120" height="60" fill="#F8FAFC" rx="6"/>
+        <!-- Left aligned: Variable length text -->
+        <text x="20" y="201" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="16" font-weight="700" fill="#161616">Asia Pacific</text>
+        <!-- Center aligned: Uniform text -->
+        <rect x="280" y="185" width="80" height="24" rx="12" fill="#FFF1F3"/>
+        <text x="320" y="202" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#DA1E28" text-anchor="middle">Warning</text>
+        <!-- Right aligned: Large numbers -->
+        <text x="620" y="202" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="18" font-weight="600" fill="#161616" text-anchor="end">$ 45,600,000</text>
+        <!-- Right aligned: Percentages -->
+        <text x="820" y="202" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="16" font-weight="700" fill="#DA1E28" text-anchor="end">- 3.2%</text>
+        <!-- Visual Integration: Data Bar -->
+        <rect x="880" y="190" width="200" height="12" rx="6" fill="#E2E8F0"/>
+        <rect x="880" y="190" width="60" height="12" rx="6" fill="#DA1E28"/>
+        <text x="1090" y="201" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#6F6F6F">15%</text>
+        <!-- Row 4 -->
+        <!-- Left aligned: Variable length text -->
+        <text x="20" y="261" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="16" font-weight="700" fill="#161616">Latin America</text>
+        <!-- Center aligned: Uniform text -->
+        <rect x="280" y="245" width="80" height="24" rx="12" fill="#FFF8E1"/>
+        <text x="320" y="262" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#EB6200" text-anchor="middle">Pending</text>
+        <!-- Right aligned: Large numbers -->
+        <text x="620" y="262" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="18" font-weight="600" fill="#161616" text-anchor="end">$ 22,400,000</text>
+        <!-- Right aligned: Percentages -->
+        <text x="820" y="262" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="16" font-weight="700" fill="#198038" text-anchor="end">+ 15.6%</text>
+        <!-- Visual Integration: Data Bar -->
+        <rect x="880" y="250" width="200" height="12" rx="6" fill="#E2E8F0"/>
+        <rect x="880" y="250" width="30" height="12" rx="6" fill="#FF832B"/>
+        <text x="1090" y="261" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#6F6F6F">8%</text>
+        <!-- Row 5 -->
+        <rect x="0" y="285" width="1120" height="60" fill="#F8FAFC" rx="6"/>
+        <!-- Left aligned: Variable length text -->
+        <text x="20" y="321" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="16" font-weight="700" fill="#161616">Africa</text>
+        <!-- Center aligned: Uniform text -->
+        <rect x="280" y="305" width="80" height="24" rx="12" fill="#F4F4F4"/>
+        <text x="320" y="322" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#525252" text-anchor="middle">Emerging</text>
+        <!-- Right aligned: Large numbers -->
+        <text x="620" y="322" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="18" font-weight="600" fill="#161616" text-anchor="end">$ 12,100,000</text>
+        <!-- Right aligned: Percentages -->
+        <text x="820" y="322" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="16" font-weight="700" fill="#198038" text-anchor="end">+ 22.8%</text>
+        <!-- Visual Integration: Data Bar -->
+        <rect x="880" y="310" width="200" height="12" rx="6" fill="#E2E8F0"/>
+        <rect x="880" y="310" width="20" height="12" rx="6" fill="#8D8D8D"/>
+        <text x="1090" y="321" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#6F6F6F">5%</text>
+        <!-- ==================== Emphasized Total Row ==================== -->
+        <!-- Thick separator line to emphasize the bottom block -->
+        <line x1="0" y1="370" x2="1120" y2="370" stroke="#161616" stroke-width="3"/>
+        <!-- Emphasized background card -->
+        <g>
+            <rect filter="url(#highlightShadow)" x="0" y="390" width="1120" height="70" fill="#161616" rx="8"/>
+            <!-- Accent line -->
+            <rect x="0" y="390" width="6" height="70" fill="#0F62FE" rx="3"/>
+        </g>
+        <text x="20" y="432" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="18" font-weight="800" fill="#FFFFFF" letter-spacing="1">GLOBAL TOTAL</text>
+        <text x="320" y="432" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="14" font-weight="600" fill="#8D8D8D" text-anchor="middle">5 REGIONS</text>
+        <!-- Highly emphasized total number -->
+        <text x="620" y="434" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="28" font-weight="800" fill="#FFFFFF" text-anchor="end">$ 293,800,000</text>
+        <text x="820" y="432" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="20" font-weight="800" fill="#42BE65" text-anchor="end">+ 8.7%</text>
+        <rect x="880" y="420" width="200" height="12" rx="6" fill="#161616"/>
+        <rect x="880" y="420" width="200" height="12" rx="6" fill="url(#barGrad)"/>
+        <text x="1090" y="431" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="14" font-weight="800" fill="#FFFFFF">100%</text>
+    </g>
+    <!-- ==================== Footer ==================== -->
+    <text x="1200" y="690" text-anchor="end" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#8D8D8D">Data Source: Internal Finance System · Generated automatically</text>
+</svg>

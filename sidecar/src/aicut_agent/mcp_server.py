@@ -789,6 +789,41 @@ async def make_short_video(videos: list[str] | None = None, stock_query: str = "
     return await _run_task("short_video", params, wait_sec)
 
 
+# --- 创建 PPT -------------------------------------------------------------------------------
+
+@mcp.tool()
+async def make_ppt(text: str = "", files: list[str] | None = None,
+                   input_kind: Literal["auto", "outline", "material"] = "auto",
+                   expand: Literal["strict", "moderate", "full"] = "moderate", pages: int = 0,
+                   scene: Literal["executive", "technical", "training", "product"] = "executive",
+                   language: Literal["auto", "zh", "en"] = "auto", extra: str = "",
+                   research: Literal["auto", "off"] = "auto", layout_source: Literal["gallery", "free"] = "gallery",
+                   mode: Literal["quick", "fine"] = "quick", review: bool = True,
+                   notes_length: Literal["short", "medium", "long"] = "medium", humanize: bool = True,
+                   logo: str = "ibm", transition: Literal["fade", "push", "wipe", "none"] = "fade",
+                   output_dir: str = "", plan_only: bool = False, plan_text: str | None = None,
+                   wait_sec: float = 60) -> str:
+    """创建 PPT: research text or an outline (text, and/or files = docx / pdf / pptx / md converted by
+    ppt-master) -> a customer-facing, editable IBM Carbon-style PPTX with speaker notes on every page,
+    built with the ppt-master 4.x Quick flow. Does not touch the editor. The AI expands the input
+    (expand strict = keep to the outline / moderate / full), plans every page (conclusion titles, one
+    layout per page from the layout gallery: icon cards, KPI cards, numbered steps, pillars, consulting
+    tables, layered architecture, client-server flow, hub & spoke, timeline, SWOT, pyramid, ...; or
+    layout_source=free = the model composes freely), writes each page as SVG, then the ppt-master checker,
+    a visual check of page screenshots (review) and a check that no author-facing text is left; notes
+    are written from the final pages and de-AI'd with humanizer-zh. research auto = Tavily web search
+    when a key is set (facts go to 作者核对清单.md). pages 0 = auto. logo: ibm / none / a PNG path, put in
+    the slide master. mode fine = more repair rounds. plan_only=true returns the editable outline
+    (plan_text); pass the edited outline back as plan_text to build. Takes 5-20 minutes; result 'pptx',
+    'folder', 'checklist'."""
+    params = {"text": text, "files": files or [], "input_kind": input_kind, "expand": expand, "pages": pages,
+              "scene": scene, "language": language, "extra": extra, "research": research,
+              "layout_source": layout_source, "mode": mode, "review": review, "notes_length": notes_length,
+              "humanize": humanize, "logo": logo, "transition": transition, "output_dir": output_dir,
+              "plan_only": plan_only, "plan_text": plan_text}
+    return await _run_task("ppt_make", params, max(wait_sec, 300) if plan_only else wait_sec)
+
+
 # --- PPT 转解说视频 ---------------------------------------------------------------------------
 
 @mcp.tool()

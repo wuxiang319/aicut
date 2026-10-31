@@ -371,6 +371,12 @@ async def ppt_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **params: 
     return await run(ctx, cfg, sc, **params)
 
 
+async def ppt_make(ctx: TaskContext, cfg: Config, sc: ShotcutClient | None, **params: Any) -> dict[str, Any]:
+    from .pptmaker.pipeline import ppt_make as run
+
+    return await run(ctx, cfg, sc, **params)
+
+
 def _muse(name: str):
     async def run(ctx: TaskContext, cfg: Config, sc: ShotcutClient | None, **params: Any) -> dict[str, Any]:
         from .muse import pipeline as muse_pipeline
@@ -382,6 +388,7 @@ def _muse(name: str):
 PIPELINES = {
     "ppt_script": ppt_script,
     "ppt_video": ppt_video,
+    "ppt_make": ppt_make,
     "muse_clip": _muse("muse_clip"),
     "muse_story_plan": _muse("muse_story_plan"),
     "muse_portraits": _muse("muse_portraits"),
@@ -410,7 +417,8 @@ PIPELINES = {
 
 
 # Tasks that never touch the editor (no remote-control connection).
-NO_EDITOR = {"publish_login", "meeting_notes", "merge_series", "ppt_script", "muse_login", "muse_check", "muse_story_plan",
+NO_EDITOR = {"publish_login", "meeting_notes", "merge_series", "ppt_script", "ppt_make", "muse_login", "muse_check",
+             "muse_story_plan",
              "muse_portraits", "muse_story_clips"}
 
 

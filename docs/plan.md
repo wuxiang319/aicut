@@ -194,6 +194,12 @@ AICut = Shotcut fork（`third_party\shotcut`，分支 `aicut`）+ Python sidecar
 - 原因：编剧只读台词，只靠画面交代的情节看不到；句数固定按 20/30/30/20 分配；每幕只拿全片前 60 条情节点
 - 现在：没有台词 ≥ 8 秒的段落（最多 60 段）抽 3 帧给视觉模型描述，插进台词作为“[画面 Vxxx]”行，★ 段必须写进解说，可直接用作 anchor（`commentary/visuals.py`，结果缓存）；大纲情节点带重要程度 1~3，各幕句数 75% 按加权情节点、25% 按时长；每幕列出“本幕必须讲到的情节点”
 - 验证：视觉描述用 ep01 实测（4 段都有描述，排除区间正确跳过）；分配用 ep02 的 dossier 跑过；**没有用真实剧集完整重跑**
+### 创建 PPT（2026-10-31）
+- AI > 创建 PPT：调研材料 / 大纲（+ 附件）→ 规划（可 Tavily 联网、可先改大纲）→ 逐页 SVG → 质检 / 看图检查 / 客户可见文字检查 → 讲稿 + humanizer-zh → PPTX + IBM logo；后台制作，完成后通知。MCP `make_ppt`。
+- 流程按 ppt-master 4.x Quick；布局库 `pptmaker/gallery/`：旧版 44 个结构模板（4.x 删掉了）+ 5 个 IBM 页，`scripts/build_ppt_gallery.py` 统一成 IBM Carbon 配色并全部通过 4.x 质检。
+- 实测（gemini-3.7-flash）：15 页大纲 10 分钟出 PPT，PowerPoint 打开正常，每页有讲稿，母版 logo 不被遮挡。
+- 没做：IBM 深色风格；架构图动画（PPT 原生动画）默认关、还没接 ppt-master 的 customize-animations。
+
 ## 二、已知问题（已有功能里没做完的）
 
 | 问题 | 影响 | 计划 |

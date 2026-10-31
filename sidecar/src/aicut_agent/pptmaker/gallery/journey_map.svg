@@ -1,0 +1,99 @@
+<svg data-pptx-page-role="content" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+    <!--
+    Customer Journey Map Template
+    Purpose: UX and Marketing visualization of the user lifecycle
+    Use cases: Product design, customer experience (CX) analysis, marketing funnel mapping
+    Design Principles: Matrix layout mapping phases against actions, emotions, and pain points
+    -->
+    <defs>
+        <!-- Emotional Curve gradient -->
+        <linearGradient id="curveGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#0F62FE"/>
+            <stop offset="50%" stop-color="#198038"/>
+            <stop offset="80%" stop-color="#FF832B"/>
+            <stop offset="100%" stop-color="#DA1E28"/>
+        </linearGradient>
+    </defs>
+    <rect width="1280" height="720" fill="#F8FAFC"/>
+    <!-- ==================== Header ==================== -->
+    <text x="60" y="70" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="32" font-weight="800" fill="#161616">Customer Journey Map</text>
+    <text x="60" y="100" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="14" font-weight="700" fill="#6F6F6F" letter-spacing="1">USER EXPERIENCE &amp; PAIN POINT ANALYSIS: ENTERPRISE ONBOARDING</text>
+    <!-- ==================== Journey Grid ==================== -->
+    <g data-pptx-bounds="57 138 1202 525" transform="translate(60, 140)">
+        <!-- Header Row (Stages) -->
+        <rect x="180" y="0" width="240" height="40" rx="6" fill="#EDF5FF"/>
+        <text x="300" y="25" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="14" font-weight="800" fill="#0043CE" letter-spacing="1" text-anchor="middle">1. DISCOVERY</text>
+        <rect x="430" y="0" width="240" height="40" rx="6" fill="#EDF5FF"/>
+        <text x="550" y="25" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="14" font-weight="800" fill="#0043CE" letter-spacing="1" text-anchor="middle">2. EVALUATION</text>
+        <rect x="680" y="0" width="240" height="40" rx="6" fill="#EDF5FF"/>
+        <text x="800" y="25" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="14" font-weight="800" fill="#0043CE" letter-spacing="1" text-anchor="middle">3. PURCHASE</text>
+        <rect x="930" y="0" width="240" height="40" rx="6" fill="#EDF5FF"/>
+        <text x="1050" y="25" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="14" font-weight="800" fill="#0043CE" letter-spacing="1" text-anchor="middle">4. ONBOARDING</text>
+        <!-- Vertical grid lines -->
+        <line x1="170" y1="50" x2="170" y2="520" stroke="#E2E8F0" stroke-width="1.5" stroke-dasharray="4 4"/>
+        <line x1="425" y1="50" x2="425" y2="520" stroke="#E2E8F0" stroke-width="1.5" stroke-dasharray="4 4"/>
+        <line x1="675" y1="50" x2="675" y2="520" stroke="#E2E8F0" stroke-width="1.5" stroke-dasharray="4 4"/>
+        <line x1="925" y1="50" x2="925" y2="520" stroke="#E2E8F0" stroke-width="1.5" stroke-dasharray="4 4"/>
+        <!-- ==================== Row 1: User Actions ==================== -->
+        <line x1="0" y1="60" x2="1170" y2="60" stroke="#C6C6C6" stroke-width="2"/>
+        <text x="0" y="90" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="16" font-weight="800" fill="#161616">User Actions</text>
+        <text x="0" y="110" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="13" fill="#6F6F6F">What the user does</text>
+        <rect x="180" y="80" width="240" height="60" rx="6" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+        <text x="195" y="105" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="14" font-weight="600" fill="#393939">Searches Google for solutions,</text>
+        <text x="195" y="125" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="14" font-weight="600" fill="#393939">lands on marketing site.</text>
+        <rect x="430" y="80" width="240" height="60" rx="6" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+        <text x="445" y="105" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="14" font-weight="600" fill="#393939">Reads case studies, compares</text>
+        <text x="445" y="125" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="14" font-weight="600" fill="#393939">features vs competitors.</text>
+        <rect x="680" y="80" width="240" height="60" rx="6" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+        <text x="695" y="105" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="14" font-weight="600" fill="#393939">Requests a demo, negotiates</text>
+        <text x="695" y="125" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="14" font-weight="600" fill="#393939">pricing with sales team.</text>
+        <rect x="930" y="80" width="240" height="60" rx="6" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+        <text x="945" y="105" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="14" font-weight="600" fill="#393939">Signs contract, creates account,</text>
+        <text x="945" y="125" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="14" font-weight="600" fill="#393939">starts initial configuration.</text>
+        <!-- ==================== Row 2: Touchpoints ==================== -->
+        <line x1="0" y1="160" x2="1170" y2="160" stroke="#C6C6C6" stroke-width="1"/>
+        <text x="0" y="190" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="16" font-weight="800" fill="#161616">Touchpoints</text>
+        <text x="0" y="210" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="13" fill="#6F6F6F">Channels of interaction</text>
+        <text x="300" y="200" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="14" font-weight="600" fill="#0F62FE" text-anchor="middle">SEO / Ads / Website</text>
+        <text x="550" y="200" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="14" font-weight="600" fill="#0F62FE" text-anchor="middle">Whitepapers / Webinars</text>
+        <text x="800" y="200" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="14" font-weight="600" fill="#0F62FE" text-anchor="middle">Zoom / Email / Docusign</text>
+        <text x="1050" y="200" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="14" font-weight="600" fill="#0F62FE" text-anchor="middle">Web App / CS Manager</text>
+        <!-- ==================== Row 3: Emotional Curve ==================== -->
+        <line x1="0" y1="240" x2="1170" y2="240" stroke="#C6C6C6" stroke-width="1"/>
+        <text x="0" y="270" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="16" font-weight="800" fill="#161616">Emotional Experience</text>
+        <text x="0" y="290" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="13" fill="#6F6F6F">Satisfaction level over time</text>
+        <!-- Horizontal baseline for curve -->
+        <line x1="180" y1="310" x2="1170" y2="310" stroke="#E2E8F0" stroke-width="1"/>
+        <!-- The Journey Curve -->
+        <!-- Starts OK -> Goes High during eval -> Drops during negotiation -> Drops hard during onboarding -> Recovers slightly -->
+        <path d="M 180 310 C 240 280, 300 260, 425 260 S 550 250, 675 320 S 800 360, 925 360 S 1050 280, 1170 290" fill="none" stroke="url(#curveGrad)" stroke-width="4" stroke-linecap="round"/>
+        <!-- Emotion Nodes (Circles) -->
+        <circle cx="300" cy="275" r="8" fill="#FFFFFF" stroke="#0F62FE" stroke-width="3"/>
+        <text x="300" y="255" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="20" text-anchor="middle">🙂</text>
+        <circle cx="550" cy="256" r="8" fill="#FFFFFF" stroke="#198038" stroke-width="3"/>
+        <text x="550" y="236" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="20" text-anchor="middle">🤩</text>
+        <circle cx="800" cy="340" r="8" fill="#FFFFFF" stroke="#FF832B" stroke-width="3"/>
+        <text x="800" y="375" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="20" text-anchor="middle">😐</text>
+        <circle cx="1050" cy="325" r="8" fill="#FFFFFF" stroke="#DA1E28" stroke-width="3"/>
+        <text x="1050" y="360" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="20" text-anchor="middle">😫</text>
+        <!-- ==================== Row 4: Pain Points & Opportunities ==================== -->
+        <line x1="0" y1="400" x2="1170" y2="400" stroke="#C6C6C6" stroke-width="1"/>
+        <text x="0" y="430" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="16" font-weight="800" fill="#161616">Pain Points &amp; Friction</text>
+        <text x="0" y="450" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="13" fill="#6F6F6F">Barriers to success</text>
+        <!-- Highlighted Pain Point Cards (Red) -->
+        <rect x="180" y="420" width="240" height="80" rx="6" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+        <text x="195" y="445" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="600" fill="#525252">Information overload on</text>
+        <text x="195" y="465" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="600" fill="#525252">the homepage.</text>
+        <rect x="430" y="420" width="240" height="80" rx="6" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+        <text x="445" y="445" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="600" fill="#525252">Pricing is not transparent;</text>
+        <text x="445" y="465" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="600" fill="#525252">requires a sales call.</text>
+        <rect x="680" y="420" width="240" height="80" rx="6" fill="#FFF1F3" stroke="#FFB3B8" stroke-width="1"/>
+        <text x="695" y="445" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#DA1E28">Contract negotiation takes</text>
+        <text x="695" y="465" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#DA1E28">too long (Avg 14 days).</text>
+        <text x="695" y="485" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#DA1E28">Legal redlines cause delays.</text>
+        <rect x="930" y="420" width="240" height="80" rx="6" fill="#FFF1F3" stroke="#FFB3B8" stroke-width="1"/>
+        <text x="945" y="445" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#DA1E28">Steep learning curve.</text>
+        <text x="945" y="465" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#DA1E28">Lack of interactive tutorials.</text>
+        <line x1="0" y1="520" x2="1170" y2="520" stroke="#161616" stroke-width="2"/>
+    </g>
+</svg>

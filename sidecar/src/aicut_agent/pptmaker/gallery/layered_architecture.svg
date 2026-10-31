@@ -1,0 +1,201 @@
+<svg data-pptx-page-role="content" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+    <!--
+    Layered Architecture Chart Template
+    Usage: System/software layered architecture visualization
+    Scenarios: Technical architecture overview, layer responsibilities, vertical dependencies
+    Supports: 3 Main Layers + Left Labels + Right Capability Output + Bottom Foundation
+    -->
+    <defs>
+        <!-- Standard Drop Shadow -->
+        <filter id="cardShadow" x="-15%" y="-15%" width="130%" height="130%">
+            <feGaussianBlur in="SourceAlpha" stdDeviation="4"/>
+            <feOffset dx="0" dy="2" result="offsetblur"/>
+            <feFlood flood-color="#161616" flood-opacity="0.06" result="shadowColor"/>
+            <feComposite in="shadowColor" in2="offsetblur" operator="in" result="shadow"/>
+            <feMerge><feMergeNode in="shadow"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+    </defs>
+    <!-- Background -->
+    <rect width="1280" height="720" fill="#F8FAFC"/>
+    <!-- Title Area -->
+    <rect x="40" y="32" width="8" height="36" rx="4" fill="#0F62FE"/>
+    <text x="64" y="60" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="32" font-weight="800" fill="#161616">Enterprise Layered Architecture</text>
+    <!-- Subtitle Band -->
+    <text x="64" y="90" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="14" font-weight="600" fill="#6F6F6F" letter-spacing="0.5">
+        THREE-TIER CAPABILITY STACK WITH UNIFIED OUTPUT AND SHARED FOUNDATIONAL INFRASTRUCTURE
+    </text>
+    <!-- ==================== Layer 1: App Layer ==================== -->
+    <rect x="40" y="140" width="40" height="140" rx="8" fill="#0F62FE"/>
+    <text x="60" y="218" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="22" font-weight="800" fill="#FFFFFF">01</text>
+    <rect x="96" y="140" width="950" height="140" rx="12" fill="#EDF5FF" fill-opacity="0.6" stroke="#A6C8FF" stroke-width="1.5" stroke-dasharray="6 4"/>
+    <text x="571" y="166" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#0F62FE" letter-spacing="1">APP LAYER · USER INTERFACES &amp; EXTERNAL ACCESS POINTS</text>
+    <!-- Card 1.1 -->
+    <g data-pptx-bounds="112 182 224 86">
+        <rect filter="url(#cardShadow)" x="114" y="184" width="220" height="82" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+        <rect x="126" y="198" width="36" height="36" rx="8" fill="#EDF5FF"/>
+        <text x="144" y="222" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="16" font-weight="800" fill="#0F62FE">W</text>
+        <text x="174" y="214" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700" fill="#161616">Web Console</text>
+        <text x="174" y="230" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#8D8D8D">React SPA</text>
+        <line x1="126" y1="244" x2="322" y2="244" stroke="#F4F4F4" stroke-width="1"/>
+        <text x="126" y="258" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="11" fill="#525252">HTTPS &amp; WebSocket interfaces</text>
+    </g>
+    <!-- Card 1.2 -->
+    <g data-pptx-bounds="344 182 224 86">
+        <rect filter="url(#cardShadow)" x="346" y="184" width="220" height="82" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+        <rect x="358" y="198" width="36" height="36" rx="8" fill="#EDF5FF"/>
+        <text x="376" y="222" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="16" font-weight="800" fill="#0F62FE">M</text>
+        <text x="406" y="214" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700" fill="#161616">Mobile App</text>
+        <text x="406" y="230" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#8D8D8D">iOS / Android</text>
+        <line x1="358" y1="244" x2="554" y2="244" stroke="#F4F4F4" stroke-width="1"/>
+        <text x="358" y="258" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="11" fill="#525252">Native HTTP/2 client access</text>
+    </g>
+    <!-- Card 1.3 -->
+    <g data-pptx-bounds="576 182 224 86">
+        <rect filter="url(#cardShadow)" x="578" y="184" width="220" height="82" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+        <rect x="590" y="198" width="36" height="36" rx="8" fill="#EDF5FF"/>
+        <text x="608" y="222" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="16" font-weight="800" fill="#0F62FE">O</text>
+        <text x="638" y="214" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700" fill="#161616">Open API</text>
+        <text x="638" y="230" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#8D8D8D">API Gateway</text>
+        <line x1="590" y1="244" x2="786" y2="244" stroke="#F4F4F4" stroke-width="1"/>
+        <text x="590" y="258" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="11" fill="#525252">REST &amp; GraphQL for partners</text>
+    </g>
+    <!-- Card 1.4 -->
+    <g data-pptx-bounds="808 182 224 86">
+        <rect filter="url(#cardShadow)" x="810" y="184" width="220" height="82" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+        <rect x="822" y="198" width="36" height="36" rx="8" fill="#EDF5FF"/>
+        <text x="840" y="222" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="16" font-weight="800" fill="#0F62FE">C</text>
+        <text x="870" y="214" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700" fill="#161616">CLI Tools</text>
+        <text x="870" y="230" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#8D8D8D">DevOps</text>
+        <line x1="822" y1="244" x2="1018" y2="244" stroke="#F4F4F4" stroke-width="1"/>
+        <text x="822" y="258" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="11" fill="#525252">Command-line automation &amp; CI</text>
+    </g>
+    <!-- ==================== Layer 2: Service Layer ==================== -->
+    <rect x="40" y="296" width="40" height="140" rx="8" fill="#0043CE"/>
+    <text x="60" y="374" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="22" font-weight="800" fill="#FFFFFF">02</text>
+    <rect x="96" y="296" width="950" height="140" rx="12" fill="#EDF5FF" fill-opacity="0.6" stroke="#A6C8FF" stroke-width="1.5" stroke-dasharray="6 4"/>
+    <text x="571" y="322" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#0043CE" letter-spacing="1">SERVICE LAYER · CORE BUSINESS LOGIC &amp; ORCHESTRATION</text>
+    <!-- Card 2.1 -->
+    <g data-pptx-bounds="112 338 224 86">
+        <rect filter="url(#cardShadow)" x="114" y="340" width="220" height="82" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+        <rect x="126" y="354" width="36" height="36" rx="8" fill="#EDF5FF"/>
+        <text x="144" y="378" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="16" font-weight="800" fill="#0043CE">G</text>
+        <text x="174" y="370" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700" fill="#161616">Core Routing</text>
+        <text x="174" y="386" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#8D8D8D">API Gateway</text>
+        <line x1="126" y1="400" x2="322" y2="400" stroke="#F4F4F4" stroke-width="1"/>
+        <text x="126" y="414" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="11" fill="#525252">Traffic control &amp; rate limiting</text>
+    </g>
+    <!-- Card 2.2 -->
+    <g data-pptx-bounds="344 338 224 86">
+        <rect filter="url(#cardShadow)" x="346" y="340" width="220" height="82" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+        <rect x="358" y="354" width="36" height="36" rx="8" fill="#EDF5FF"/>
+        <text x="376" y="378" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="16" font-weight="800" fill="#0043CE">M</text>
+        <text x="406" y="370" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700" fill="#161616">Microservices</text>
+        <text x="406" y="386" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#8D8D8D">Domain Logic</text>
+        <line x1="358" y1="400" x2="554" y2="400" stroke="#F4F4F4" stroke-width="1"/>
+        <text x="358" y="414" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="11" fill="#525252">Independent business services</text>
+    </g>
+    <!-- Card 2.3 -->
+    <g data-pptx-bounds="576 338 224 86">
+        <rect filter="url(#cardShadow)" x="578" y="340" width="220" height="82" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+        <rect x="590" y="354" width="36" height="36" rx="8" fill="#EDF5FF"/>
+        <text x="608" y="378" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="16" font-weight="800" fill="#0043CE">I</text>
+        <text x="638" y="370" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700" fill="#161616">IAM Service</text>
+        <text x="638" y="386" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#8D8D8D">Auth &amp; Security</text>
+        <line x1="590" y1="400" x2="786" y2="400" stroke="#F4F4F4" stroke-width="1"/>
+        <text x="590" y="414" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="11" fill="#525252">Centralized SSO and RBAC</text>
+    </g>
+    <!-- Card 2.4 -->
+    <g data-pptx-bounds="808 338 224 86">
+        <rect filter="url(#cardShadow)" x="810" y="340" width="220" height="82" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+        <rect x="822" y="354" width="36" height="36" rx="8" fill="#EDF5FF"/>
+        <text x="840" y="378" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="16" font-weight="800" fill="#0043CE">E</text>
+        <text x="870" y="370" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700" fill="#161616">Event Bus</text>
+        <text x="870" y="386" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#8D8D8D">Message Queue</text>
+        <line x1="822" y1="400" x2="1018" y2="400" stroke="#F4F4F4" stroke-width="1"/>
+        <text x="822" y="414" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="11" fill="#525252">Kafka-based async decoupling</text>
+    </g>
+    <!-- ==================== Layer 3: Data Layer ==================== -->
+    <rect x="40" y="452" width="40" height="140" rx="8" fill="#8A3FFC"/>
+    <text x="60" y="530" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="22" font-weight="800" fill="#FFFFFF">03</text>
+    <rect x="96" y="452" width="950" height="140" rx="12" fill="#F6F2FF" fill-opacity="0.6" stroke="#C4B5FD" stroke-width="1.5" stroke-dasharray="6 4"/>
+    <text x="571" y="478" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#6929C4" letter-spacing="1">DATA LAYER · PERSISTENT STORAGE &amp; CAPABILITIES</text>
+    <!-- Card 3.1 -->
+    <g data-pptx-bounds="112 494 304 86">
+        <rect filter="url(#cardShadow)" x="114" y="496" width="300" height="82" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+        <rect x="126" y="510" width="36" height="36" rx="8" fill="#F6F2FF"/>
+        <text x="144" y="534" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="16" font-weight="800" fill="#8A3FFC">R</text>
+        <text x="174" y="526" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700" fill="#161616">Relational DB</text>
+        <text x="174" y="542" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#8D8D8D">PostgreSQL</text>
+        <line x1="126" y1="556" x2="398" y2="556" stroke="#F4F4F4" stroke-width="1"/>
+        <text x="126" y="570" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="11" fill="#525252">ACID compliant core data storage</text>
+    </g>
+    <!-- Card 3.2 -->
+    <g data-pptx-bounds="428 494 304 86">
+        <rect filter="url(#cardShadow)" x="430" y="496" width="300" height="82" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+        <rect x="442" y="510" width="36" height="36" rx="8" fill="#F6F2FF"/>
+        <text x="460" y="534" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="16" font-weight="800" fill="#8A3FFC">C</text>
+        <text x="490" y="526" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700" fill="#161616">Cache Layer</text>
+        <text x="490" y="542" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#8D8D8D">Redis Cluster</text>
+        <line x1="442" y1="556" x2="714" y2="556" stroke="#F4F4F4" stroke-width="1"/>
+        <text x="442" y="570" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="11" fill="#525252">Sub-millisecond hot data access</text>
+    </g>
+    <!-- Card 3.3 -->
+    <g data-pptx-bounds="744 494 288 86">
+        <rect filter="url(#cardShadow)" x="746" y="496" width="284" height="82" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+        <rect x="758" y="510" width="36" height="36" rx="8" fill="#F6F2FF"/>
+        <text x="776" y="534" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="16" font-weight="800" fill="#8A3FFC">O</text>
+        <text x="806" y="526" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700" fill="#161616">Object Storage</text>
+        <text x="806" y="542" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#8D8D8D">S3 Compatible</text>
+        <line x1="758" y1="556" x2="1014" y2="556" stroke="#F4F4F4" stroke-width="1"/>
+        <text x="758" y="570" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="11" fill="#525252">Scalable unstructured data</text>
+    </g>
+    <!-- ==================== Right Column: Capabilities ==================== -->
+    <rect x="1200" y="140" width="40" height="452" rx="8" fill="#198038"/>
+    <text x="1220" y="374" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="22" font-weight="800" fill="#FFFFFF">04</text>
+    <rect x="1066" y="140" width="124" height="452" rx="12" fill="#DEFBE6" fill-opacity="0.6" stroke="#6FDC8C" stroke-width="1.5" stroke-dasharray="6 4"/>
+    <text x="1128" y="166" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#198038" letter-spacing="1">OUTPUT</text>
+    <g data-pptx-bounds="1079 184 98 42">
+        <rect filter="url(#cardShadow)" x="1082" y="186" width="92" height="38" rx="6" fill="#FFFFFF" stroke="#A7F0BA" stroke-width="1"/>
+        <text x="1128" y="210" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="700" fill="#065F46">Unified Portal</text>
+    </g>
+    <g data-pptx-bounds="1080 250 96 42">
+        <rect filter="url(#cardShadow)" x="1082" y="252" width="92" height="38" rx="6" fill="#FFFFFF" stroke="#A7F0BA" stroke-width="1"/>
+        <text x="1128" y="276" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="700" fill="#065F46">Open SDK</text>
+    </g>
+    <g data-pptx-bounds="1080 316 96 42">
+        <rect filter="url(#cardShadow)" x="1082" y="318" width="92" height="38" rx="6" fill="#FFFFFF" stroke="#A7F0BA" stroke-width="1"/>
+        <text x="1128" y="342" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="700" fill="#065F46">Ops Console</text>
+    </g>
+    <g data-pptx-bounds="1080 382 96 42">
+        <rect filter="url(#cardShadow)" x="1082" y="384" width="92" height="38" rx="6" fill="#FFFFFF" stroke="#A7F0BA" stroke-width="1"/>
+        <text x="1128" y="408" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="700" fill="#065F46">Data Market</text>
+    </g>
+    <g data-pptx-bounds="1080 448 96 42">
+        <rect filter="url(#cardShadow)" x="1082" y="450" width="92" height="38" rx="6" fill="#FFFFFF" stroke="#A7F0BA" stroke-width="1"/>
+        <text x="1128" y="474" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="700" fill="#065F46">Webhooks</text>
+    </g>
+    <g data-pptx-bounds="1080 514 96 42">
+        <rect filter="url(#cardShadow)" x="1082" y="516" width="92" height="38" rx="6" fill="#FFFFFF" stroke="#A7F0BA" stroke-width="1"/>
+        <text x="1128" y="540" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="700" fill="#065F46">Partner API</text>
+    </g>
+    <!-- ==================== Bottom: Foundation ==================== -->
+    <rect x="40" y="608" width="40" height="80" rx="8" fill="#6F6F6F"/>
+    <text x="60" y="654" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="22" font-weight="800" fill="#FFFFFF">05</text>
+    <rect x="96" y="608" width="1144" height="80" rx="12" fill="#F8FAFC" stroke="#C6C6C6" stroke-width="1.5" stroke-dasharray="6 4"/>
+    <text x="668" y="630" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="700" fill="#525252" letter-spacing="1">FOUNDATION · CROSS-CUTTING SHARED CAPABILITIES</text>
+    <!-- Foundation Modules -->
+    <rect x="116" y="640" width="144" height="34" rx="6" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+    <text x="188" y="662" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#393939">Log Aggregation</text>
+    <rect x="272" y="640" width="144" height="34" rx="6" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+    <text x="344" y="662" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#393939">Metrics &amp; Alarms</text>
+    <rect x="428" y="640" width="144" height="34" rx="6" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+    <text x="500" y="662" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#393939">Distributed Tracing</text>
+    <rect x="584" y="640" width="144" height="34" rx="6" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+    <text x="656" y="662" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#393939">Config Center</text>
+    <rect x="740" y="640" width="144" height="34" rx="6" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+    <text x="812" y="662" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#393939">CI / CD Pipeline</text>
+    <rect x="896" y="640" width="144" height="34" rx="6" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+    <text x="968" y="662" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#393939">Security &amp; Audit</text>
+    <rect x="1052" y="640" width="144" height="34" rx="6" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+    <text x="1124" y="662" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#393939">Resource Mgt</text>
+</svg>

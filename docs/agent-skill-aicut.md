@@ -42,6 +42,10 @@ description: 通过 aicut MCP 工具控制正在运行的 AICut 视频剪辑器�
 - **YouTube 中文配音**：`youtube_dub(url=…)`，成片在 `视频\AICut中文配音\<标题>\`，很耗时（下载、识别、改写、配音、压制）。
 - **录音 / 录屏 / 会议纪要**：`list_record_devices` → `start_recording(mode=audio|screen, system_sound=true 会一起录对方的声音)`（先问用户）→ `recording_status` / `pause_recording` → `stop_recording`（等成片生成）→ `transcribe_recording(source=录制文件夹或任意音视频文件, summarize=true, templates=[minutes|summary|todo|interview|lecture], context=会议主题/参会人/术语)`，用本机 GPU 转写再写纪要（只要文字不要纪要就 `summarize=false`）。
 - **发布**：`publish_status` 看登录状态，`publish_video`（先确认），没登录会弹浏览器让用户扫码，`publish_login` 换账号。
+- **创建 PPT**：`make_ppt(text=调研材料或大纲, files=[附件])`，不碰编辑器，IBM Carbon 风格、每页带讲稿，结果 `pptx` / `folder` / `checklist`（作者核对清单）。
+  用户想先看大纲：`plan_only=true` 拿到 `plan_text` 给用户改，改完用 `plan_text` 传回。常用参数：`pages`（0 = 自动）、`scene=executive|technical|training|product`、
+  `expand=strict|moderate|full`、`research=auto|off`（Tavily）、`mode=quick|fine`、`layout_source=gallery|free`、`logo=ibm|none|PNG 路径`。
+  10~15 页约 5~15 分钟，用 `task_status` 跟进；做完可以接着 `make_ppt_video(pptx=…)` 转成解说视频。
 - **PPT 转解说视频**：`make_ppt_video(pptx=…)`（需装 PowerPoint）。想先看解说词：`script_only=true` 拿到文本给用户改，改完用 `script_text` 传回；
   页标题后的 `[动效：流程|对比|数字|开场]` 决定哪页用 HyperFrames 重画成动态图形（`hyperframes=auto|opener|off`，`hyperframes_max` 默认 6，
   `hyperframes_mode=ai` 每页由 AI 自由创作、`template` 用固定模板；需 Node.js）。`engine=powerpoint`（原生元素动画，默认）或 `aicut`（逐块浮现，快）；

@@ -1,0 +1,48 @@
+<svg data-pptx-page-role="content" width="1280" height="720" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <filter id="cardShadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="6"/>
+      <feOffset dx="0" dy="4"/>
+      <feFlood flood-color="#0F172A" flood-opacity="0.05"/>
+      <feComposite in2="SourceAlpha" operator="in"/>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect id="background-1" width="1280" height="720" fill="#F8FAFC" data-pptx-role="background"/>
+  <g data-pptx-bounds="0 0 1280 83" id="header">
+    <rect x="0" y="0" width="4" height="80" fill="#0F62FE"/>
+    <text x="60" y="44" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="28" font-weight="bold" fill="#161616">从烟囱式系统走向统一平台</text>
+    <text x="60" y="68" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="15" fill="#525252">左边是现状，右边是迁移后的状态</text>
+    <line x1="0" y1="80" x2="1280" y2="80" stroke="#E2E8F0" stroke-width="1"/>
+  </g>
+  <g data-pptx-bounds="58 108 534 434" id="as-is">
+    <rect x="60" y="110" width="530" height="36" rx="6" fill="#525252"/>
+    <text x="325" y="134" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="16" font-weight="bold" fill="#FFFFFF">现状</text>
+    <rect filter="url(#cardShadow)" x="60" y="160" width="530" height="380" rx="12" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+    <circle cx="96" cy="210" r="5" fill="#8D8D8D"/>
+    <text x="114" y="216" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="17" fill="#393939">每个业务线一套独立系统</text>
+    <circle cx="96" cy="270" r="5" fill="#8D8D8D"/>
+    <text x="114" y="276" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="17" fill="#393939">发版靠人工，平均两周一次</text>
+    <circle cx="96" cy="330" r="5" fill="#8D8D8D"/>
+    <text x="114" y="336" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="17" fill="#393939">资源按峰值预留，利用率低</text>
+  </g>
+  <g data-pptx-bounds="602 294 86 62" id="arrow">
+    <path d="M 604 310 L 660 310 L 660 296 L 686 325 L 660 354 L 660 340 L 604 340 Z" fill="#0F62FE"/>
+  </g>
+  <g data-pptx-bounds="698 108 524 434" id="to-be">
+    <rect x="700" y="110" width="520" height="36" rx="6" fill="#0F62FE"/>
+    <text x="960" y="134" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="16" font-weight="bold" fill="#FFFFFF">迁移后</text>
+    <rect filter="url(#cardShadow)" x="700" y="160" width="520" height="380" rx="12" fill="#FFFFFF" stroke="#D0E2FF" stroke-width="1.5"/>
+    <circle cx="736" cy="210" r="5" fill="#0F62FE"/>
+    <text x="754" y="216" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="17" fill="#161616">一个平台承载全部业务线</text>
+    <circle cx="736" cy="270" r="5" fill="#0F62FE"/>
+    <text x="754" y="276" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="17" fill="#161616">流水线自动发布，每天多次</text>
+    <circle cx="736" cy="330" r="5" fill="#0F62FE"/>
+    <text x="754" y="336" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="17" fill="#161616">弹性伸缩，按实际用量付费</text>
+  </g>
+  <g data-pptx-bounds="0 685 1280 30" id="footer">
+    <line x1="0" y1="688" x2="1280" y2="688" stroke="#E2E8F0" stroke-width="1"/>
+    <text x="60" y="709" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="12" fill="#8D8D8D">云原生平台迁移方案</text>
+    <text x="1220" y="709" text-anchor="end" font-family="Arial, sans-serif" font-size="12" fill="#8D8D8D">06</text>
+  </g>
+</svg>

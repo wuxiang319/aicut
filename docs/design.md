@@ -123,6 +123,13 @@
 - 按情节密度分配解说句数：每幕句数 75% 按事件数（乘重要度权重）、25% 按时长分配，每幕至少 8%。替代原来固定的 20/30/30/20 比例。
 - 拼接时片段超出素材结尾：保留转场，把出点往前收（`_place_v1`）。
 
+## 4.6 创建 PPT（pptmaker）
+
+- 依据三个 skill：ppt-master 4.x 的 Quick profile（不写 design_spec / spec_lock，一次规划，逐页手写 SVG，一次最终质检，`svg_to_pptx --quick-generate --with-notes`）、ibm-ppt-style-skill（Carbon 配色、字体、页眉页脚、按内容形态选组件、`add_master_logo.py`）、humanizer-zh（讲稿改写指南原文给模型）。脚本都从 skill 目录直接调用（AI 设置 > 创建 PPT 可改路径），用装了 python-pptx 的 Python 跑；开始前先跑 `attribution_guard.py`。
+- 布局库：4.x 把结构类模板换成了组合语法，较弱的模型拼不稳，所以把旧版 44 个结构模板收进 `pptmaker/gallery/`，加 5 个手写的 IBM 页（封面、章节、结尾、图标卡、左右对比）。`scripts/build_ppt_gallery.py` 换色、换字体，并做 4.x 质检要求的机械修正（`svgfix.py`：阴影从 `<g>` 挪到形状上、marker 颜色跟线一致、线条渐变改纯色、给根级 `<g>` 补 `data-pptx-bounds`、补页面角色），49 页全部通过质检。选项 `layout_source=free` 时不给参考布局，按 4.x 原来的做法自由组合。
+- 流程（`pptmaker/pipeline.py`）：读输入（附件用 `source_to_md.py`）→ 可选 Tavily 调研 → 规划 JSON（结论式标题、核心信息、布局、密度、图标、讲稿思路、待核实事实；可转成可编辑大纲文本再读回）→ `project_manager init --quick-generate` + `icon_sync` → 写页面：第 1 页和第一张内容页按顺序写（定风格，后面的页拿它们当一致性参考），其余并行（默认 3 路）→ 质检循环：ppt-master checker 的错误 + logo 安全区（x≥1100、y≤64，深色背景）+ 一页 3 处以上小于 12px 的文字，交给模型修，最多 2 轮（精细模式 3 轮）→ 看图检查：Chromium 截图（图标内联）给视觉模型，有问题带截图修 → 客户可见文字检查（规则 + 模型，按原文替换）→ 最终质检必须通过才导出 → 讲稿（按最终页面文字写，再 humanizer 改写）→ `total_md_split` → 导出 → `add_master_logo`（退出码 3 时修对应页再导出一次）→ `作者核对清单.md`。
+- 界面：对话框收集选项（记住上次的值），“先确认大纲”时先跑 `plan_only` 再弹编辑框；任务用独立轮询在后台跑（不占用 AI 任务的单任务锁），进度在状态栏，完成后弹非模态通知（打开 PPT / 文件夹 / 核对清单 / 转成解说视频）。
+
 ## 5. 编译方案（Windows）
 
 官方脚本 `scripts/build-shotcut-msys2.sh` 会从源码编译 MLT、FFmpeg 等全部依赖，占用空间和耗时都太大。改用 **MSYS2 UCRT64 现成的包**：

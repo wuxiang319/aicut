@@ -1,0 +1,174 @@
+<svg data-pptx-page-role="content" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+    <!--
+    Top-Down Tree Template
+    Structure: Hierarchical top-down tree with parent→children connector lines, 2-4 levels deep
+    Use cases: Org charts (CEO → VPs → Directors), OKR cascades (Objective → Key Results → Initiatives), WBS decomposition, any strict parent-child hierarchy
+    Supports: 3 Levels (root → 5 mid-nodes → 10 leaves); add/remove leaves and adjust spacing as needed
+    -->
+    <defs>
+        <!-- Standard Card Shadow -->
+        <filter id="orgShadow" x="-15%" y="-15%" width="130%" height="130%">
+            <feGaussianBlur in="SourceAlpha" stdDeviation="4"/>
+            <feOffset dx="0" dy="2" result="offsetblur"/>
+            <feFlood flood-color="#161616" flood-opacity="0.06" result="shadowColor"/>
+            <feComposite in="shadowColor" in2="offsetblur" operator="in" result="shadow"/>
+            <feMerge><feMergeNode in="shadow"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+        <!-- CEO Gradient -->
+        <linearGradient id="ceoGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#0F62FE"/> <!-- Blue-500 -->
+            <stop offset="100%" stop-color="#0043CE"/> <!-- Blue-700 -->
+        </linearGradient>
+    </defs>
+    <!-- Background -->
+    <rect width="1280" height="720" fill="#F8FAFC"/>
+    <!-- Title Area -->
+    <text x="640" y="55" font-family="Arial, 'Microsoft YaHei', sans-serif" 
+          font-size="32" font-weight="800" fill="#161616" text-anchor="middle">Corporate Organizational Chart</text>
+    <!-- ==================== Connecting Lines ==================== -->
+    <g data-pptx-bounds="87 172 1106 256" stroke="#C6C6C6" stroke-width="2">
+        <!-- Level 1 (CEO) to Level 2 (VPs) -->
+        <line x1="640" y1="175" x2="640" y2="210"/>
+        <line x1="150" y1="210" x2="1130" y2="210"/>
+        <line x1="150" y1="210" x2="150" y2="245"/>
+        <line x1="395" y1="210" x2="395" y2="245"/>
+        <line x1="640" y1="210" x2="640" y2="245"/>
+        <line x1="885" y1="210" x2="885" y2="245"/>
+        <line x1="1130" y1="210" x2="1130" y2="245"/>
+        <!-- Level 2 (Engineering) to Level 3 -->
+        <line x1="150" y1="355" x2="150" y2="390"/>
+        <line x1="90" y1="390" x2="210" y2="390"/>
+        <line x1="90" y1="390" x2="90" y2="425"/>
+        <line x1="210" y1="390" x2="210" y2="425"/>
+        <!-- Level 2 (Product) to Level 3 -->
+        <line x1="395" y1="355" x2="395" y2="390"/>
+        <line x1="335" y1="390" x2="455" y2="390"/>
+        <line x1="335" y1="390" x2="335" y2="425"/>
+        <line x1="455" y1="390" x2="455" y2="425"/>
+        <!-- Level 2 (Sales) to Level 3 -->
+        <line x1="640" y1="355" x2="640" y2="390"/>
+        <line x1="580" y1="390" x2="700" y2="390"/>
+        <line x1="580" y1="390" x2="580" y2="425"/>
+        <line x1="700" y1="390" x2="700" y2="425"/>
+        <!-- Level 2 (Finance) to Level 3 -->
+        <line x1="885" y1="355" x2="885" y2="390"/>
+        <line x1="825" y1="390" x2="945" y2="390"/>
+        <line x1="825" y1="390" x2="825" y2="425"/>
+        <line x1="945" y1="390" x2="945" y2="425"/>
+        <!-- Level 2 (HR) to Level 3 -->
+        <line x1="1130" y1="355" x2="1130" y2="390"/>
+        <line x1="1070" y1="390" x2="1190" y2="390"/>
+        <line x1="1070" y1="390" x2="1070" y2="425"/>
+        <line x1="1190" y1="390" x2="1190" y2="425"/>
+    </g>
+    <!-- ==================== Level 1: CEO ==================== -->
+    <g data-pptx-bounds="538 83 204 94">
+        <rect filter="url(#orgShadow)" x="540" y="85" width="200" height="90" rx="12" fill="url(#ceoGrad)"/>
+        <text x="640" y="125" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="20" font-weight="800" fill="#FFFFFF" text-anchor="middle">John Doe</text>
+        <text x="640" y="150" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="600" fill="#D0E2FF" letter-spacing="0.5" text-anchor="middle">Chief Executive Officer</text>
+    </g>
+    <!-- ==================== Level 2: VPs ==================== -->
+    <!-- VP 1: Engineering (Slate Theme) -->
+    <g data-pptx-bounds="58 243 184 114">
+        <rect filter="url(#orgShadow)" x="60" y="245" width="180" height="110" rx="10" fill="#F4F4F4" stroke="#C6C6C6" stroke-width="1.5"/>
+        <text x="150" y="280" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="18" font-weight="800" fill="#161616" text-anchor="middle">Jane Smith</text>
+        <text x="150" y="305" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="600" fill="#525252" text-anchor="middle">VP of Engineering</text>
+        <rect x="95" y="320" width="110" height="22" rx="11" fill="#E2E8F0"/>
+        <text x="150" y="335" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="11" font-weight="700" fill="#393939" text-anchor="middle">Engineering</text>
+    </g>
+    <!-- VP 2: Product (Emerald Theme) -->
+    <g data-pptx-bounds="303 243 184 114">
+        <rect filter="url(#orgShadow)" x="305" y="245" width="180" height="110" rx="10" fill="#DEFBE6" stroke="#6FDC8C" stroke-width="1.5"/>
+        <text x="395" y="280" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="18" font-weight="800" fill="#064E3B" text-anchor="middle">Mike Johnson</text>
+        <text x="395" y="305" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="600" fill="#198038" text-anchor="middle">VP of Product</text>
+        <rect x="340" y="320" width="110" height="22" rx="11" fill="#DEFBE6"/>
+        <text x="395" y="335" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="11" font-weight="700" fill="#0E6027" text-anchor="middle">Product</text>
+    </g>
+    <!-- VP 3: Sales (Amber Theme) -->
+    <g data-pptx-bounds="548 243 184 114">
+        <rect filter="url(#orgShadow)" x="550" y="245" width="180" height="110" rx="10" fill="#FFF8E1" stroke="#F1C21B" stroke-width="1.5"/>
+        <text x="640" y="280" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="18" font-weight="800" fill="#78350F" text-anchor="middle">Emily Davis</text>
+        <text x="640" y="305" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="600" fill="#EB6200" text-anchor="middle">VP of Sales</text>
+        <rect x="585" y="320" width="110" height="22" rx="11" fill="#FFF8E1"/>
+        <text x="640" y="335" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="11" font-weight="700" fill="#B45309" text-anchor="middle">Sales</text>
+    </g>
+    <!-- VP 4: Finance (Violet Theme) -->
+    <g data-pptx-bounds="793 243 184 114">
+        <rect filter="url(#orgShadow)" x="795" y="245" width="180" height="110" rx="10" fill="#F6F2FF" stroke="#C4B5FD" stroke-width="1.5"/>
+        <text x="885" y="280" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="18" font-weight="800" fill="#4C1D95" text-anchor="middle">Robert Wilson</text>
+        <text x="885" y="305" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="600" fill="#6929C4" text-anchor="middle">VP of Finance</text>
+        <rect x="830" y="320" width="110" height="22" rx="11" fill="#F6F2FF"/>
+        <text x="885" y="335" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="11" font-weight="700" fill="#6D28D9" text-anchor="middle">Finance</text>
+    </g>
+    <!-- VP 5: HR (Rose Theme) -->
+    <g data-pptx-bounds="1038 243 184 114">
+        <rect filter="url(#orgShadow)" x="1040" y="245" width="180" height="110" rx="10" fill="#FFF1F3" stroke="#FFB3B8" stroke-width="1.5"/>
+        <text x="1130" y="280" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="18" font-weight="800" fill="#881337" text-anchor="middle">Sarah Brown</text>
+        <text x="1130" y="305" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="600" fill="#DA1E28" text-anchor="middle">VP of HR</text>
+        <rect x="1065" y="320" width="130" height="22" rx="11" fill="#FFF1F3"/>
+        <text x="1130" y="335" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="11" font-weight="700" fill="#A2191F" text-anchor="middle">Human Resources</text>
+    </g>
+    <!-- ==================== Level 3: Departments ==================== -->
+    <!-- Group 1: Engineering -->
+    <g data-pptx-bounds="33 423 114 84">
+        <rect filter="url(#orgShadow)" x="35" y="425" width="110" height="80" rx="8" fill="#FFFFFF" stroke="#8D8D8D" stroke-width="1.5"/>
+        <text x="90" y="460" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#161616" text-anchor="middle">Frontend</text>
+        <text x="90" y="482" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#6F6F6F" text-anchor="middle">12 Staff</text>
+    </g>
+    <g data-pptx-bounds="153 423 114 84">
+        <rect filter="url(#orgShadow)" x="155" y="425" width="110" height="80" rx="8" fill="#FFFFFF" stroke="#8D8D8D" stroke-width="1.5"/>
+        <text x="210" y="460" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#161616" text-anchor="middle">Backend</text>
+        <text x="210" y="482" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#6F6F6F" text-anchor="middle">15 Staff</text>
+    </g>
+    <!-- Group 2: Product -->
+    <g data-pptx-bounds="278 423 114 84">
+        <rect filter="url(#orgShadow)" x="280" y="425" width="110" height="80" rx="8" fill="#FFFFFF" stroke="#42BE65" stroke-width="1.5"/>
+        <text x="335" y="460" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#064E3B" text-anchor="middle">UX/UI Design</text>
+        <text x="335" y="482" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#198038" text-anchor="middle">8 Staff</text>
+    </g>
+    <g data-pptx-bounds="398 423 114 84">
+        <rect filter="url(#orgShadow)" x="400" y="425" width="110" height="80" rx="8" fill="#FFFFFF" stroke="#42BE65" stroke-width="1.5"/>
+        <text x="455" y="460" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#064E3B" text-anchor="middle">User Research</text>
+        <text x="455" y="482" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#198038" text-anchor="middle">5 Staff</text>
+    </g>
+    <!-- Group 3: Sales -->
+    <g data-pptx-bounds="523 423 114 84">
+        <rect filter="url(#orgShadow)" x="525" y="425" width="110" height="80" rx="8" fill="#FFFFFF" stroke="#F1C21B" stroke-width="1.5"/>
+        <text x="580" y="460" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#78350F" text-anchor="middle">Enterprise</text>
+        <text x="580" y="482" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#FF832B" text-anchor="middle">20 Staff</text>
+    </g>
+    <g data-pptx-bounds="643 423 114 84">
+        <rect filter="url(#orgShadow)" x="645" y="425" width="110" height="80" rx="8" fill="#FFFFFF" stroke="#F1C21B" stroke-width="1.5"/>
+        <text x="700" y="460" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#78350F" text-anchor="middle">SMB Accounts</text>
+        <text x="700" y="482" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#FF832B" text-anchor="middle">18 Staff</text>
+    </g>
+    <!-- Group 4: Finance -->
+    <g data-pptx-bounds="768 423 114 84">
+        <rect filter="url(#orgShadow)" x="770" y="425" width="110" height="80" rx="8" fill="#FFFFFF" stroke="#A56EFF" stroke-width="1.5"/>
+        <text x="825" y="460" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#4C1D95" text-anchor="middle">Accounting</text>
+        <text x="825" y="482" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#8A3FFC" text-anchor="middle">6 Staff</text>
+    </g>
+    <g data-pptx-bounds="888 423 114 84">
+        <rect filter="url(#orgShadow)" x="890" y="425" width="110" height="80" rx="8" fill="#FFFFFF" stroke="#A56EFF" stroke-width="1.5"/>
+        <text x="945" y="460" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#4C1D95" text-anchor="middle">FP&amp;A</text>
+        <text x="945" y="482" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#8A3FFC" text-anchor="middle">4 Staff</text>
+    </g>
+    <!-- Group 5: HR -->
+    <g data-pptx-bounds="1013 423 114 84">
+        <rect filter="url(#orgShadow)" x="1015" y="425" width="110" height="80" rx="8" fill="#FFFFFF" stroke="#FF8389" stroke-width="1.5"/>
+        <text x="1070" y="460" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#881337" text-anchor="middle">Recruiting</text>
+        <text x="1070" y="482" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#DA1E28" text-anchor="middle">5 Staff</text>
+    </g>
+    <g data-pptx-bounds="1133 423 114 84">
+        <rect filter="url(#orgShadow)" x="1135" y="425" width="110" height="80" rx="8" fill="#FFFFFF" stroke="#FF8389" stroke-width="1.5"/>
+        <text x="1190" y="460" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#881337" text-anchor="middle">Comp &amp; Ben</text>
+        <text x="1190" y="482" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#DA1E28" text-anchor="middle">3 Staff</text>
+    </g>
+    <!-- ==================== Footer Info ==================== -->
+    <text x="640" y="580" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="14" font-weight="600" fill="#6F6F6F" text-anchor="middle">
+        Total Headcount: 96 | Management: 6 | Departments: 10
+    </text>
+    <text x="60" y="690" font-family="Calibri, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="500" fill="#8D8D8D">
+        Updated: Dec 2025
+    </text>
+</svg>
