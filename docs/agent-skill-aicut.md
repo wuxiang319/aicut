@@ -42,6 +42,9 @@ description: 通过 aicut MCP 工具控制正在运行的 AICut 视频剪辑器�
 - **YouTube 中文配音**：`youtube_dub(url=…)`，成片在 `视频\AICut中文配音\<标题>\`，很耗时（下载、识别、改写、配音、压制）。
 - **录音 / 录屏 / 会议纪要**：`list_record_devices` → `start_recording(mode=audio|screen, system_sound=true 会一起录对方的声音)`（先问用户）→ `recording_status` / `pause_recording` → `stop_recording`（等成片生成）→ `transcribe_recording(source=录制文件夹或任意音视频文件, summarize=true, templates=[minutes|summary|todo|interview|lecture], context=会议主题/参会人/术语)`，用本机 GPU 转写再写纪要（只要文字不要纪要就 `summarize=false`）。
 - **发布**：`publish_status` 看登录状态，`publish_video`（先确认），没登录会弹浏览器让用户扫码，`publish_login` 换账号。
+- **调研视频**：`make_research_video(topic=观点, directions=调研方向, minutes=5)`，YouTube 素材逐镜头审查（露脸 / 字幕 / 水印 / 幻灯片不用，
+  底部字幕裁掉可用；`vetting=strict` 不裁，`crop_corner` 角落台标也裁掉后可用），会新建工程，有未保存修改先问用户。想先看文案：`script_only=true` 拿 `script_text`
+  给用户改再传回。5 分钟约 20~40 分钟，用 `task_status` 跟进；结果 `video`、`folder`（里面的 `素材来源.txt` 是每段的出处）。
 - **创建 PPT**：`make_ppt(text=调研材料或大纲, files=[附件])`，不碰编辑器，IBM Carbon 风格、每页带讲稿，结果 `pptx` / `folder` / `checklist`（作者核对清单）。
   用户想先看大纲：`plan_only=true` 拿到 `plan_text` 给用户改，改完用 `plan_text` 传回。常用参数：`pages`（0 = 自动）、`scene=executive|technical|training|product`、
   `expand=strict|moderate|full`、`research=auto|off`（Tavily）、`mode=quick|fine`、`layout_source=gallery|free`、`logo=ibm|none|PNG 路径`。

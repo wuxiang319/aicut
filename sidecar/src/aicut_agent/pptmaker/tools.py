@@ -170,30 +170,51 @@ def extract_svg(text: str) -> str:
 
 # ---------------------------------------------------------------- research
 
-async def tavily(cfg: Config, queries: list[str], *, max_results: int = 5) -> list[dict[str, Any]]:
-    """[{query, answer, results: [{title, url, content}]}]; [] when there is no key."""
+async def tavily(cfg: Config, queries: list[str], *, max_results: int = 5, news: set[str] | None = None,
+                 days: int = 30) -> list[dict[str, Any]]:
+    """[{query, answer, news, results: [{title, url, content, date}]}]; [] when there is no key.
+    Queries in 'news' use Tavily's news index limited to the last 'days' days (fresh results first)."""
     key = cfg.get("ppt", "tavily_key")
     if not key or not queries:
         return []
+    news = news or set()
     out = []
     async with httpx.AsyncClient(timeout=httpx.Timeout(60, connect=15)) as client:
         async def one(q: str) -> dict[str, Any] | None:
+            body: dict[str, Any] = {"query": q, "search_depth": "advanced", "max_results": max_results,
+                                    "include_answer": True}
+            if q in news:
+                body.update(topic="news", days=days)
             try:
-                r = await client.post("https://api.tavily.com/search",
-                                      headers={"Authorization": f"Bearer {key}"},
-                                      json={"query": q, "search_depth": "advanced", "max_results": max_results,
-                                            "include_answer": True})
+                r = await client.post("https://api.tavily.com/search", headers={"Authorization": f"Bearer {key}"},
+                                      json=body)
                 if r.status_code >= 400:
                     log.warning("tavily %s: HTTP %s %s", q, r.status_code, r.text[:200])
                     return None
                 d = r.json()
-                return {"query": q, "answer": d.get("answer") or "",
+                return {"query": q, "answer": d.get("answer") or "", "news": q in news,
                         "results": [{"title": x.get("title", ""), "url": x.get("url", ""),
-                                     "content": (x.get("content") or "")[:1200]} for x in d.get("results") or []]}
+                                     "content": (x.get("content") or "")[:1500],
+                                     "date": _short_date(x.get("published_date"))} for x in d.get("results") or []]}
             except (httpx.HTTPError, ValueError) as e:
                 log.warning("tavily %s: %s", q, e)
                 return None
-        for res in await asyncio.gather(*(one(q) for q in queries[:8])):
+        for res in await asyncio.gather(*(one(q) for q in queries[:10])):
             if res:
                 out.append(res)
     return out
+
+
+def _short_date(text: Any) -> str:
+    """'Sat, 31 Oct 2026 22:11:09 GMT' / '2026-10-31T...' -> '2026-10-31'."""
+    import email.utils
+
+    s = str(text or "").strip()
+    if not s:
+        return ""
+    if re.match(r"\d{4}-\d{2}-\d{2}", s):
+        return s[:10]
+    try:
+        return email.utils.parsedate_to_datetime(s).strftime("%Y-%m-%d")
+    except (TypeError, ValueError):
+        return ""

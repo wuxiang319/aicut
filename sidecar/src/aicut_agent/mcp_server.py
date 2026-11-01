@@ -789,6 +789,51 @@ async def make_short_video(videos: list[str] | None = None, stock_query: str = "
     return await _run_task("short_video", params, wait_sec)
 
 
+# --- 调研视频 -------------------------------------------------------------------------------
+
+@mcp.tool()
+async def make_research_video(topic: str = "", directions: str = "", extra: str = "", minutes: float = 5,
+                              style: Literal["documentary", "opinion", "news", "science"] = "documentary",
+                              research: Literal["auto", "off"] = "auto", script_only: bool = False,
+                              script_text: str | None = None, feedback: str = "", previous: str = "",
+                              voice: Literal["news_male", "calm_male", "deep_male", "sunny_male", "warm_female",
+                                             "intellectual_female", "lively_female"] = "news_male",
+                              voice_name: str | None = None, rate: float | None = None,
+                              bgm_mode: Literal["auto", "library", "online", "none"] = "auto",
+                              bgm_library: str | None = None, subtitles: bool = True,
+                              vetting: Literal["strict_crop", "strict", "crop_corner"] = "strict_crop",
+                              title: str = "", discard_unsaved: bool = False, export: bool = True,
+                              wait_sec: float = 60) -> str:
+    """调研视频: the author's viewpoint (topic) and research directions -> Tavily research (research auto,
+    when a key is set) -> a narration script in segments, each with a concrete visual and YouTube
+    queries -> voice-over -> YouTube footage vetted shot by shot: several candidates per segment,
+    commentary / review / podcast videos pushed down, a 360p preview of each, every shot labelled
+    by the vision model (host on camera, subtitles, news ticker, watermark, slide, picture-in-picture,
+    screen recording, title / black) -> only clean shots are used; vetting strict_crop (default) =
+    strict but subtitles only at the bottom are cropped away, strict = no crop, crop_corner = also
+    crop away a small logo in one corner -> shots assigned to segments, gaps searched again, then
+    Pexels / Pixabay -> clips re-checked -> NEW project: footage, voice, subtitles, title, music ->
+    the MP4 (result 'video'), 素材来源.txt (video + seconds per segment) and 素材报告.json.
+    script_only=true returns the editable script (script_text: '=== 第 N 段', 画面：, 搜索：q1 | q2,
+    then the narration); pass it back as script_text. To rewrite a script the author is not happy
+    with (stale facts, wrong angle), call script_only again with feedback = the author's comment and
+    previous = the old script_text: it searches again with today's date and writes a different version.
+    Research uses the latest-30-days news index for anything time-sensitive. A 5-minute video takes about 20-40 minutes.
+    Replaces the open project: fails on unsaved changes unless discard_unsaved (ask first)."""
+    base = {"topic": topic, "directions": directions, "extra": extra, "minutes": minutes, "style": style,
+            "research": research}
+    if script_only:
+        return await _run_task("research_script", {**base, "feedback": feedback, "previous": previous},
+                               max(wait_sec, 300))
+    bgm: dict[str, Any] = {"mode": bgm_mode}
+    if bgm_library:
+        bgm["library"] = bgm_library
+    params = {**base, "script_text": script_text, "voice": voice, "voice_name": voice_name, "rate": rate,
+              "bgm": bgm, "subtitles": subtitles, "vetting": vetting, "title": title, "force": discard_unsaved,
+              "export": export}
+    return await _run_task("research_video", params, wait_sec)
+
+
 # --- 创建 PPT -------------------------------------------------------------------------------
 
 @mcp.tool()

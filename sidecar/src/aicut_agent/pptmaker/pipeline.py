@@ -122,13 +122,22 @@ async def _research(ctx: TaskContext, cfg: Config, source: str, mode: str) -> tu
     if mode == "off" or not cfg.get("ppt", "tavily_key"):
         return "", []
     ctx.progress(4, "联网调研：确定要查的内容…")
-    data = await ask_json(cfg, [{"role": "user", "content": P.RESEARCH_Q.format(source=source[:12000])}],
-                          temperature=0.2, max_tokens=2000)
-    queries = [q for q in (data.get("queries") if isinstance(data, dict) else []) or [] if isinstance(q, str)]
+    now = dt.datetime.now()
+    data = await ask_json(cfg, [{"role": "user", "content": P.RESEARCH_Q.format(
+        now=now.strftime("%Y-%m-%d %H:%M"), ym=f"{now.year} 年 {now.month} 月", source=source[:12000])}],
+        temperature=0.2, max_tokens=2000)
+    queries: list[str] = []
+    news: set[str] = set()
+    for item in (data.get("queries") if isinstance(data, dict) else []) or []:
+        q, fresh = (item.get("q"), bool(item.get("news"))) if isinstance(item, dict) else (item, False)
+        if isinstance(q, str) and q.strip() and q.strip() not in queries:
+            queries.append(q.strip())
+            if fresh:
+                news.add(q.strip())
     if not queries:
         return "", []
     ctx.progress(6, f"联网调研：搜索 {len(queries)} 个问题（Tavily）…")
-    found = await tavily(cfg, queries)
+    found = await tavily(cfg, queries, news=news, days=30)
     sources: list[dict[str, str]] = []
     blocks = []
     for item in found:
@@ -141,7 +150,8 @@ async def _research(ctx: TaskContext, cfg: Config, source: str, mode: str) -> tu
             if not n:
                 sources.append({"title": r["title"], "url": r["url"]})
                 n = len(sources)
-            lines.append(f"[S{n}] {r['title']}（{r['url']}）：{r['content']}")
+            when = f"［{r['date']}］" if r.get("date") else ""
+            lines.append(f"[S{n}] {when}{r['title']}（{r['url']}）：{r['content']}")
         blocks.append("\n".join(lines))
     if not blocks:
         return "", []

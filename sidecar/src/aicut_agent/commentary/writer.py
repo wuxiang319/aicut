@@ -73,11 +73,11 @@ class Writer:
         self.calls = 0
 
     async def ask_json(self, system: str, user: Any, *, vision: bool = False, retries: int = 2,
-                       max_tokens: int | None = None) -> Any:
+                       max_tokens: int | None = None, temperature: float = 0.6) -> Any:
         payload: dict[str, Any] = {
             "model": self.vision_model if vision else self.model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-            "temperature": 0.6,
+            "temperature": temperature,
         }
         if max_tokens:
             payload["max_tokens"] = max_tokens
