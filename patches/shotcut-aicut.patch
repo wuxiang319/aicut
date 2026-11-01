@@ -1,7 +1,7 @@
 From cf4586a3ddb0cfeb3747d271322851074d6d1bd6 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 17:45:47 +0800
-Subject: [PATCH 01/18] AICut: remote control API, AI service integration and
+Subject: [PATCH 01/19] AICut: remote control API, AI service integration and
  AI menu
 
 - src/remote/: JSON-RPC over WebSocket (127.0.0.1 + token) exposing timeline, subtitles, export, preview and undo through the existing QUndoCommand layer
@@ -2897,7 +2897,7 @@ index 0000000..2f46ea7
 From b5ff8f591f2df81fa27b1df235c9654e3603a9fe Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 18:02:32 +0800
-Subject: [PATCH 02/18] AICut: AI assistant chat panel, voice/style dropdowns
+Subject: [PATCH 02/19] AICut: AI assistant chat panel, voice/style dropdowns
 
 - AiChatDock: chat with the configured LLM, which edits the timeline via the sidecar agent; confirmation dialogs for destructive operations; inline snapshots
 
@@ -3458,7 +3458,7 @@ index bf00eba..283be88 100644
 From 1de84e96b3ac0391e682582c9a1081eb2dcdd1a0 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 20:09:03 +0800
-Subject: [PATCH 03/18] AICut: one-click commentary dialog, bulk timeline API,
+Subject: [PATCH 03/19] AICut: one-click commentary dialog, bulk timeline API,
  safe remote request queue
 
 - AI menu: one-click film/TV commentary dialog (BGM files or library, opening/ending tone)
@@ -4130,7 +4130,7 @@ index 2f46ea7..d996f53 100644
 From 1a1fd6333e7847cc7365ea956bf0ead82df631c0 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 21:56:41 +0800
-Subject: [PATCH 04/18] AICut: track/clip filter API, hard-subtitle option, fix
+Subject: [PATCH 04/19] AICut: track/clip filter API, hard-subtitle option, fix
  bulk-edit crash
 
 - timeline.add_filter / remove_filter (track or clip), track filters in timeline.state
@@ -4395,7 +4395,7 @@ index 3a7f4d3..693b4af 100644
 From b0f2d4a369073b034f499838b6dfa6168479de25 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 00:11:48 +0800
-Subject: [PATCH 05/18] remote: markers.list/add/remove; pause consumer and
+Subject: [PATCH 05/19] remote: markers.list/add/remove; pause consumer and
  raise cache for filter edits; commentary dialog: previous episode and
  excluded ranges
 
@@ -4622,7 +4622,7 @@ index 693b4af..71ef51c 100644
 From 0cb3ca4770eadd9d17719901c2f61778e38f9144 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 00:35:00 +0800
-Subject: [PATCH 06/18] commentary dialog: name the cover filter as shown in
+Subject: [PATCH 06/19] commentary dialog: name the cover filter as shown in
  the Chinese UI
 
 ---
@@ -4649,7 +4649,7 @@ index 5c30b16..f47b885 100644
 From 51a827010f6aa53f611c2f3c12dbd0131ebf28ad Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 08:50:17 +0800
-Subject: [PATCH 07/18] remote: undoable filter.* API, timeline transitions,
+Subject: [PATCH 07/19] remote: undoable filter.* API, timeline transitions,
  JPG/black-background snapshots; chat panel: white text in user bubbles
 
 ---
@@ -5479,7 +5479,7 @@ index 71ef51c..16bd312 100644
 From 77b131aa6b504de32c82c02d3b094d96652e8714 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 10:18:06 +0800
-Subject: [PATCH 08/18] AICut P1: photo video, photo effect, quality check,
+Subject: [PATCH 08/19] AICut P1: photo video, photo effect, quality check,
  re-voice dialogs; project.new profile; subtitles.set_item/replace_range;
  flush subtitle edits before save; project.open refuses unsaved changes
 
@@ -6398,7 +6398,7 @@ index 16bd312..dc910fd 100644
 From 1501178a7bc19f36482c84e014236cdd7476cdd9 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 11:10:18 +0800
-Subject: [PATCH 09/18] remote: project.new profile survives the first clip;
+Subject: [PATCH 09/19] remote: project.new profile survives the first clip;
  project.open only guards project loads; chat labels for stock tools
 
 ---
@@ -6523,7 +6523,7 @@ index 25e277e..1ad7531 100644
 From 8d7f931e521400ba6bdbdb20259da8892e07fded Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 11:57:52 +0800
-Subject: [PATCH 10/18] =?UTF-8?q?AI=20>=20=E5=9C=A8=E7=BA=BF=E7=B4=A0?=
+Subject: [PATCH 10/19] =?UTF-8?q?AI=20>=20=E5=9C=A8=E7=BA=BF=E7=B4=A0?=
  =?UTF-8?q?=E6=9D=90=20panel:=20search,=20preview=20in=20the=20Source=20pl?=
  =?UTF-8?q?ayer,=20add=20to=20timeline,=20drag=20downloaded=20stock=20medi?=
  =?UTF-8?q?a?=
@@ -7142,7 +7142,7 @@ index 0000000..8dade97
 From 1ae1282cdf6fea34a420c62d324737c3ec6d41f9 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 13:05:35 +0800
-Subject: [PATCH 11/18] AICut P2/P3: timeline.remove_ranges, rough-cut and
+Subject: [PATCH 11/19] AICut P2/P3: timeline.remove_ranges, rough-cut and
  templates dialogs, streaming chat with mid-turn corrections, zh translation
  fixes, portable sidecar launch
 
@@ -7956,7 +7956,7 @@ index c9ecc2a..c8bbf95 100644
 From 3a5acab1012510c04dd483808d6cc18426f706c4 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 17:45:54 +0800
-Subject: [PATCH 12/18] AICut: UI scale setting, larger AI chat panel with font
+Subject: [PATCH 12/19] AICut: UI scale setting, larger AI chat panel with font
  size and history, short video dialog
 
 ---
@@ -8567,7 +8567,7 @@ index 52b548a..027d412 100644
 From 0f146dd02fbf7fd82e1f39ca476dc1a4ff439702 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 20:37:44 +0800
-Subject: [PATCH 13/18] AICut: one-click publish dialog (Douyin / WeChat
+Subject: [PATCH 13/19] AICut: one-click publish dialog (Douyin / WeChat
  Channels) and YouTube Chinese dub dialog
 
 ---
@@ -9074,7 +9074,7 @@ index 027d412..dc8a5f4 100644
 From af9be9ab10d51b38dbfbd58505a647fbffbe0409 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 23:28:59 +0800
-Subject: [PATCH 14/18] AICut: dialogs fit the screen, photo effect preview
+Subject: [PATCH 14/19] AICut: dialogs fit the screen, photo effect preview
  works in the modal dialog, resizable splitter, YouTube login option
 
 ---
@@ -9434,7 +9434,7 @@ index 87a8397..e4fe06e 100644
 From aafefa8eddbd1c0148202ebd704b818979755241 Mon Sep 17 00:00:00 2001
 From: aicut <aicut@example.com>
 Date: Mon, 26 Oct 2026 10:47:44 +0800
-Subject: [PATCH 15/18] AI: record audio/screen, record bar, transcribe and
+Subject: [PATCH 15/19] AI: record audio/screen, record bar, transcribe and
  summarize dialogs
 
 ---
@@ -10352,7 +10352,7 @@ index 0000000..84f662a
 From f13a78be44cc7f71b65742c3dd963dec34576a95 Mon Sep 17 00:00:00 2001
 From: aicut <aicut@example.com>
 Date: Fri, 30 Oct 2026 08:56:06 +0800
-Subject: [PATCH 16/18] AI menu: Alt+A mnemonic, one-key record (Ctrl+F9 audio,
+Subject: [PATCH 16/19] AI menu: Alt+A mnemonic, one-key record (Ctrl+F9 audio,
  Ctrl+F10 screen, Ctrl+F11 pause), all AI menu items in Keyboard Shortcuts,
  series merge dialog
 
@@ -11201,7 +11201,7 @@ index 84f662a..ce4bbdd 100644
 From 676c23d9591041bc9f48b423669f1100ad38e73c Mon Sep 17 00:00:00 2001
 From: aicut <aicut@example.com>
 Date: Sat, 31 Oct 2026 15:23:07 +0800
-Subject: [PATCH 17/18] AI menu: Muse video generation dialogs, PPT narrated
+Subject: [PATCH 17/19] AI menu: Muse video generation dialogs, PPT narrated
  video dialog (HyperFrames options, BGM library dir), commentary visual-gaps
  option
 
@@ -12663,7 +12663,7 @@ index 0000000..b3d3028
 From f0af22b070e23a79ffc25a128c2016bcaf0e84af Mon Sep 17 00:00:00 2001
 From: aicut <aicut@example.com>
 Date: Sat, 31 Oct 2026 19:26:19 +0800
-Subject: [PATCH 18/18] =?UTF-8?q?AI=20menu:=20=E5=88=9B=E5=BB=BA=20PPT=20d?=
+Subject: [PATCH 18/19] =?UTF-8?q?AI=20menu:=20=E5=88=9B=E5=BB=BA=20PPT=20d?=
  =?UTF-8?q?ialog=20(outline=20confirm,=20background=20run=20with=20status-?=
  =?UTF-8?q?bar=20progress=20and=20result=20notification,=20open=20in=20PPT?=
  =?UTF-8?q?=20=E8=BD=AC=E8=A7=A3=E8=AF=B4=E8=A7=86=E9=A2=91)?=
@@ -13157,6 +13157,357 @@ index 0000000..c28b79d
 +            QTimer::singleShot(0, this, [this, pptx]() { whenReady([this, pptx]() { showPptVideoDialog(pptx); }); });
 +    });
 +    box->open();
++}
+-- 
+2.34.0.windows.1
+
+
+From 0c0b5f13d294f07c319d8206a126efa5979492cf Mon Sep 17 00:00:00 2001
+From: aicut <aicut@example.com>
+Date: Sun, 1 Nov 2026 10:08:02 +0800
+Subject: [PATCH 19/19] =?UTF-8?q?AI=20menu:=20=E8=B0=83=E7=A0=94=E8=A7=86?=
+ =?UTF-8?q?=E9=A2=91=20dialog=20(script=20review=20with=20feedback-driven?=
+ =?UTF-8?q?=20rewrite,=20vetting=20options)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ src/CMakeLists.txt                |   1 +
+ src/remote/aiservice.cpp          |   2 +
+ src/remote/aiservice.h            |   1 +
+ src/remote/aiservice_resvideo.cpp | 286 ++++++++++++++++++++++++++++++
+ 4 files changed, 290 insertions(+)
+ create mode 100644 src/remote/aiservice_resvideo.cpp
+
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index d3eaee9..c262a43 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -329,6 +329,7 @@ target_sources(shotcut PRIVATE
+   remote/aiservice_muse.cpp
+   remote/aiservice_ppt.cpp
+   remote/aiservice_pptmake.cpp
++  remote/aiservice_resvideo.cpp
+   remote/aichatdock.cpp remote/aichatdock.h
+   remote/stockdock.cpp remote/stockdock.h
+   remote/recordbar.cpp remote/recordbar.h
+diff --git a/src/remote/aiservice.cpp b/src/remote/aiservice.cpp
+index e04a580..a0ce99f 100644
+--- a/src/remote/aiservice.cpp
++++ b/src/remote/aiservice.cpp
+@@ -494,6 +494,8 @@ void AiService::installMenu()
+               [this]() { whenReady([this]() { showRoughCutDialog(); }); });
+     addAction(m_menu, QStringLiteral("aiShortVideoAction"), tr("一键生成小视频（文案 + 配音 + 配乐）…"),
+               [this]() { whenReady([this]() { showShortVideoDialog(); }); });
++    addAction(m_menu, QStringLiteral("aiResearchVideoAction"), tr("调研视频（观点 + 调研 → YouTube 素材 + 配音配乐）…"),
++              [this]() { whenReady([this]() { showResearchVideoDialog(); }); });
+     addAction(m_menu, QStringLiteral("aiYoutubeDubAction"), tr("YouTube 视频中文配音（中文解说 + 字幕）…"),
+               [this]() { whenReady([this]() { showYoutubeDubDialog(); }); });
+     addAction(m_menu, QStringLiteral("aiTemplatesAction"), tr("模板（片头片尾 / 字幕样式 / 特效组合）…"),
+diff --git a/src/remote/aiservice.h b/src/remote/aiservice.h
+index 3d96beb..bfbdaf1 100644
+--- a/src/remote/aiservice.h
++++ b/src/remote/aiservice.h
+@@ -101,6 +101,7 @@ private:
+     void onRecordingFinished(const QJsonObject &status);
+     // Muse 视频生成 (aiservice_muse.cpp)
+     void showPptVideoDialog(const QString &initialPptx = QString()); // aiservice_ppt.cpp
++    void showResearchVideoDialog(); // 调研视频 (aiservice_resvideo.cpp)
+     // 创建 PPT (aiservice_pptmake.cpp): runs in the background, a notification when it is done
+     void showPptMakeDialog();
+     void runPptMake(const QJsonObject &params, const QString &title);
+diff --git a/src/remote/aiservice_resvideo.cpp b/src/remote/aiservice_resvideo.cpp
+new file mode 100644
+index 0000000..44d6d55
+--- /dev/null
++++ b/src/remote/aiservice_resvideo.cpp
+@@ -0,0 +1,286 @@
++/*
++ * Copyright (c) 2026 AICut contributors
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++// AI > 调研视频: dialog for the sidecar's research_script / research_video tasks.
++
++#include "aiservice.h"
++#include "mainwindow.h"
++
++#include <QCheckBox>
++#include <QComboBox>
++#include <QDialog>
++#include <QDialogButtonBox>
++#include <QDir>
++#include <QFileDialog>
++#include <QFileInfo>
++#include <QFormLayout>
++#include <QGuiApplication>
++#include <QHBoxLayout>
++#include <QLabel>
++#include <QLineEdit>
++#include <QMessageBox>
++#include <QPlainTextEdit>
++#include <QProgressDialog>
++#include <QPushButton>
++#include <QScreen>
++#include <QSettings>
++#include <QSpinBox>
++#include <QVBoxLayout>
++#include <memory>
++
++namespace {
++
++void fitRes(QWidget &dialog, int width, int height)
++{
++    const QScreen *screen = MAIN.screen() ? MAIN.screen() : QGuiApplication::primaryScreen();
++    const QRect area = screen ? screen->availableGeometry() : QRect(0, 0, 1280, 720);
++    dialog.resize(qMin(width, int(area.width() * 0.92)), qMin(height, int(area.height() * 0.9)));
++}
++
++QComboBox *choose(const QList<QPair<QString, QString>> &items, const QString &current)
++{
++    auto *c = new QComboBox;
++    for (const auto &it : items)
++        c->addItem(it.first, it.second);
++    c->setCurrentIndex(qMax(0, c->findData(current)));
++    return c;
++}
++
++QWidget *hrow(std::initializer_list<QWidget *> widgets)
++{
++    auto *w = new QWidget;
++    auto *h = new QHBoxLayout(w);
++    h->setContentsMargins(0, 0, 0, 0);
++    bool first = true;
++    for (auto *x : widgets) {
++        h->addWidget(x, first ? 1 : 0);
++        first = false;
++    }
++    return w;
++}
++
++} // namespace
++
++void AiService::showResearchVideoDialog()
++{
++    QSettings saved(QStringLiteral("Meltytech"), QStringLiteral("Shotcut"));
++    auto get = [&saved](const char *key, const QVariant &def) {
++        return saved.value(QStringLiteral("aicut/resvideo/") + key, def);
++    };
++    const QString title = tr("调研视频");
++
++    QDialog dialog(&MAIN);
++    dialog.setWindowTitle(title);
++    fitRes(dialog, 820, 900);
++    auto *v = new QVBoxLayout(&dialog);
++    auto *head = new QLabel(tr("写下你的观点和调研方向：AI 联网调研、写解说文案，从 YouTube 找素材画面（逐个镜头检查，"
++                               "博主露脸、字幕、水印、幻灯片的镜头不用），配音、配乐、字幕，做成一个中等长度的视频。"));
++    head->setWordWrap(true);
++    v->addWidget(head);
++    auto *form = new QFormLayout;
++    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
++    v->addLayout(form, 1);
++
++    auto *topic = new QPlainTextEdit(get("topic", QString()).toString());
++    topic->setPlaceholderText(tr("视频要表达的观点 / 主题，例如：中国新能源汽车正在从追赶者变成全球规则的制定者"));
++    topic->setMinimumHeight(110);
++    form->addRow(tr("观点 / 主题"), topic);
++    auto *directions = new QPlainTextEdit(get("directions", QString()).toString());
++    directions->setPlaceholderText(tr("可选：要调研和覆盖的方向，例如：比亚迪出海、电池技术、欧洲关税、东南亚市场"));
++    directions->setMinimumHeight(80);
++    form->addRow(tr("调研方向"), directions);
++    auto *extra = new QLineEdit(get("extra", QString()).toString());
++    extra->setPlaceholderText(tr("可选：受众、语气、必须提到或不要提的内容"));
++    form->addRow(tr("其他要求"), extra);
++
++    auto *minutes = new QSpinBox;
++    minutes->setRange(1, 20);
++    minutes->setValue(get("minutes", 5).toInt());
++    minutes->setSuffix(tr(" 分钟"));
++    auto *style = choose({{tr("纪录片解说"), "documentary"}, {tr("观点评论"), "opinion"}, {tr("新闻述评"), "news"},
++                          {tr("科普讲解"), "science"}},
++                         get("style", "documentary").toString());
++    form->addRow(tr("时长 / 风格"), hrow({minutes, style}));
++    auto *research = choose({{tr("自动：用 Tavily 联网查证（AI 设置 > 创建 PPT 里填了 key 才会查）"), "auto"},
++                             {tr("不联网，只用模型自己的知识"), "off"}},
++                            get("research", "auto").toString());
++    form->addRow(tr("联网调研"), research);
++    auto *vetting = choose({{tr("严格（推荐）：露脸、字幕、水印、台标、幻灯片的镜头都不用；只在底部的字幕裁掉后可用"), "strict_crop"},
++                            {tr("最严格：底部有字幕的镜头也不用"), "strict"},
++                            {tr("严格 + 角落小台标裁掉后可用（官方视频常带台标，素材会多很多）"), "crop_corner"}},
++                           get("vetting", "strict_crop").toString());
++    form->addRow(tr("素材审查"), vetting);
++    auto *voice = choose({{tr("新闻男声（稳重，推荐）"), "news_male"}, {tr("沉稳男声（旁白）"), "calm_male"},
++                          {tr("浑厚男声"), "deep_male"}, {tr("阳光男声"), "sunny_male"}, {tr("温柔女声"), "warm_female"},
++                          {tr("知性女声"), "intellectual_female"}, {tr("活泼女声"), "lively_female"}},
++                         get("voice", "news_male").toString());
++    auto *rate = new QSpinBox;
++    rate->setRange(-30, 50);
++    rate->setValue(get("rate", 10).toInt());
++    rate->setSuffix(tr(" % 语速"));
++    form->addRow(tr("配音"), hrow({voice, rate}));
++    auto *bgm = choose({{tr("自动：先从曲库挑，没有就在线找"), "auto"}, {tr("只从曲库挑"), "library"},
++                        {tr("在线找（Jamendo / Freesound）"), "online"}, {tr("不要配乐"), "none"}},
++                       get("bgm", "auto").toString());
++    auto *libDir = new QLineEdit(get("bgm_library", QString()).toString());
++    libDir->setPlaceholderText(tr("曲库目录；留空 = AI 设置里的配乐曲库"));
++    auto *libBrowse = new QPushButton(tr("选择目录…"));
++    connect(libBrowse, &QPushButton::clicked, libDir, [libDir]() {
++        const QString d = QFileDialog::getExistingDirectory(libDir, QObject::tr("选择曲库目录"), libDir->text());
++        if (!d.isEmpty())
++            libDir->setText(QDir::toNativeSeparators(d));
++    });
++    form->addRow(tr("配乐"), hrow({bgm, libDir, libBrowse}));
++    auto *videoTitle = new QLineEdit;
++    videoTitle->setPlaceholderText(tr("留空 = AI 起标题"));
++    form->addRow(tr("片头标题"), videoTitle);
++    auto *subs = new QCheckBox(tr("字幕"));
++    subs->setChecked(get("subtitles", true).toBool());
++    auto *preview = new QCheckBox(tr("先生成文案给我看、改好再找素材（推荐）"));
++    preview->setChecked(get("preview", true).toBool());
++    auto *exportBox = new QCheckBox(tr("完成后导出 MP4"));
++    exportBox->setChecked(true);
++    form->addRow(QString(), hrow({preview, subs, exportBox}));
++
++    auto *note = new QLabel(tr("流程：联网调研 → 写文案并切段（每段写清楚要什么画面）→ 配音 → YouTube 搜候选视频 → 下载低清预览、"
++                               "按镜头截图给 AI 逐个检查 → 只用干净的镜头配到每段 → 找不到的段落换词再搜，再用免费素材库补 → "
++                               "1080p 下载并复查 → 新建工程、导出 MP4。5 分钟的视频约 20~40 分钟。"
++                               "每段用了哪个视频的哪几秒写在“素材来源.txt”里。"));
++    note->setWordWrap(true);
++    v->addWidget(note);
++    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
++    buttons->button(QDialogButtonBox::Ok)->setText(tr("开始"));
++    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&]() {
++        if (topic->toPlainText().trimmed().isEmpty())
++            QMessageBox::information(&dialog, title, tr("请写出视频的观点或主题。"));
++        else if (!libDir->text().trimmed().isEmpty() && !QFileInfo(libDir->text().trimmed().remove(QLatin1Char('"'))).isDir())
++            QMessageBox::information(&dialog, title, tr("找不到曲库目录。"));
++        else
++            dialog.accept();
++    });
++    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
++    v->addWidget(buttons);
++    if (dialog.exec() != QDialog::Accepted)
++        return;
++
++    const QString lib = libDir->text().trimmed().remove(QLatin1Char('"'));
++    const QList<QPair<const char *, QVariant>> keep{
++        {"topic", topic->toPlainText()}, {"directions", directions->toPlainText()}, {"extra", extra->text().trimmed()},
++        {"minutes", minutes->value()}, {"style", style->currentData()}, {"research", research->currentData()},
++        {"vetting", vetting->currentData()}, {"voice", voice->currentData()}, {"rate", rate->value()},
++        {"bgm", bgm->currentData()}, {"bgm_library", lib}, {"subtitles", subs->isChecked()},
++        {"preview", preview->isChecked()}};
++    for (const auto &k : keep)
++        saved.setValue(QStringLiteral("aicut/resvideo/") + k.first, k.second);
++
++    QJsonObject music{{"mode", bgm->currentData().toString()}};
++    if (!lib.isEmpty() && bgm->currentData().toString() != QLatin1String("none"))
++        music.insert("library", lib);
++    QJsonObject params{{"topic", topic->toPlainText().trimmed()},
++                       {"directions", directions->toPlainText().trimmed()},
++                       {"extra", extra->text().trimmed()},
++                       {"minutes", minutes->value()},
++                       {"style", style->currentData().toString()},
++                       {"research", research->currentData().toString()},
++                       {"vetting", vetting->currentData().toString()},
++                       {"voice", voice->currentData().toString()},
++                       {"rate", rate->value()},
++                       {"bgm", music},
++                       {"subtitles", subs->isChecked()},
++                       {"title", videoTitle->text().trimmed()},
++                       {"export", exportBox->isChecked()}};
++
++    auto start = [this, params, title](const QString &scriptText) {
++        bool force = false;
++        if (!confirmNewProject(title, force))
++            return;
++        QJsonObject p = params;
++        p.insert(QStringLiteral("force"), force);
++        if (!scriptText.isEmpty())
++            p.insert(QStringLiteral("script_text"), scriptText);
++        runTask(QStringLiteral("research_video"), p, title);
++    };
++    if (!preview->isChecked()) {
++        start(QString());
++        return;
++    }
++
++    auto runScript = std::make_shared<std::function<void(const QString &, const QString &)>>();
++    *runScript = [this, params, start, runScript, title](const QString &feedback, const QString &previous) {
++        auto *wait = new QProgressDialog(tr("联网调研、AI 写文案（约 1~3 分钟）…"), tr("取消"), 0, 0, &MAIN);
++        wait->setWindowTitle(title);
++        wait->setWindowModality(Qt::NonModal);
++        wait->setMinimumDuration(0);
++        wait->setMinimumWidth(460);
++        wait->show();
++        auto cancelled = std::make_shared<bool>(false);
++        connect(wait, &QProgressDialog::canceled, wait, [cancelled]() { *cancelled = true; });
++        QJsonObject p;
++        for (const char *k : {"topic", "directions", "extra", "minutes", "style", "research"})
++            p.insert(QLatin1String(k), params.value(QLatin1String(k)));
++        if (!feedback.isEmpty())
++            p.insert(QStringLiteral("feedback"), feedback);
++        if (!previous.isEmpty())
++            p.insert(QStringLiteral("previous"), previous);
++        runQuietTask(QStringLiteral("research_script"), p, [=](const QJsonObject &task) {
++            wait->hide();
++            wait->deleteLater();
++            if (*cancelled)
++                return;
++            if (task.value(QLatin1String("state")).toString() != QLatin1String("done")) {
++                QMessageBox::warning(&MAIN, title, task.value(QLatin1String("error")).toString(tr("失败")));
++                return;
++            }
++            const QJsonObject r = task.value(QLatin1String("result")).toObject();
++            QDialog ed(&MAIN);
++            ed.setWindowTitle(tr("调研视频文案（可以直接改）"));
++            fitRes(ed, 900, 860);
++            auto *lv = new QVBoxLayout(&ed);
++            auto *info = new QLabel(r.value(QLatin1String("summary")).toString()
++                                    + tr("\n每段一块“=== 第 N 段”：“画面：”写这段要找的画面，“搜索：”是 YouTube 搜索词（用 | 分隔），"
++                                         "下面是解说词。改解说、改画面描述或搜索词都可以，也可以增删段落。"));
++            info->setWordWrap(true);
++            lv->addWidget(info);
++            auto *edit = new QPlainTextEdit(r.value(QLatin1String("script_text")).toString());
++            lv->addWidget(edit, 1);
++            auto *feedback = new QLineEdit;
++            feedback->setPlaceholderText(tr("对这一版不满意？写下修改意见再点“按意见重新写”，例如：8 强抽签已经结束，"
++                                            "请重新搜最新的对阵和比分"));
++            lv->addWidget(feedback);
++            auto *bb = new QDialogButtonBox;
++            bb->addButton(tr("用这个文案找素材、做视频"), QDialogButtonBox::AcceptRole);
++            auto *again = bb->addButton(tr("按意见重新写（重新联网查）"), QDialogButtonBox::ActionRole);
++            bb->addButton(tr("取消"), QDialogButtonBox::RejectRole);
++            bool redo = false;
++            connect(bb, &QDialogButtonBox::accepted, &ed, &QDialog::accept);
++            connect(bb, &QDialogButtonBox::rejected, &ed, &QDialog::reject);
++            connect(again, &QPushButton::clicked, &ed, [&]() {
++                redo = true;
++                ed.reject();
++            });
++            lv->addWidget(bb);
++            const int rc = ed.exec();
++            if (redo) {
++                (*runScript)(feedback->text().trimmed(), edit->toPlainText());
++                return;
++            }
++            if (rc == QDialog::Accepted)
++                start(edit->toPlainText());
++        });
++    };
++    (*runScript)(QString(), QString());
 +}
 -- 
 2.34.0.windows.1
