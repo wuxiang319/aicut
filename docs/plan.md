@@ -204,6 +204,8 @@ AICut = Shotcut fork（`third_party\shotcut`，分支 `aicut`）+ Python sidecar
 - 素材库补画面不对题（中国车企配了现代汽车的车展）：以前只拿英文搜索词的第一个结果。现在为素材库专门写搜索词和“不能出现什么”，候选缩略图让视觉模型对照解说打分，低于 5 分不用，没有就沿用上一段画面并写进来源文件。
 - YouTube 上找不到的段落（欧盟表决、泰国街头）：第二轮不再重复原来的方向，改成“去掉品牌和事件、找相近的场景 / 新闻素材”的搜索词，候选视频从 30 个增加到 40 个、可再分析 8 个视频。
 
+- PPT 转解说视频（aicut 引擎）导出前失败：edit.batch: transition (11 frames) must be shorter than both clips (9 and 350 frames)。原因：每个内容块一个画面状态，讲稿里相邻两个提示点很近时状态只有 0.3 秒，前一个溶解（0.35 秒）已经占掉它的开头，后一个转场就放不下。现在放到时间线之前，转场比后面的片段长时就缩短到它放得下（至少留 4 帧），几乎没有余地就改成硬切；各页的计划时长不变。用失败时的同样组合在 AICut 里重现并验证过；那次的完整任务没有重跑。
+
 ### 创建 PPT（2026-10-31）
 - AI > 创建 PPT：调研材料 / 大纲（+ 附件）→ 规划（可 Tavily 联网、可先改大纲）→ 逐页 SVG → 质检 / 看图检查 / 客户可见文字检查 → 讲稿 + humanizer-zh → PPTX + IBM logo；后台制作，完成后通知。MCP `make_ppt`。
 - 流程按 ppt-master 4.x Quick；布局库 `pptmaker/gallery/`：旧版 44 个结构模板（4.x 删掉了）+ 5 个 IBM 页，`scripts/build_ppt_gallery.py` 统一成 IBM Carbon 配色并全部通过 4.x 质检。
