@@ -779,6 +779,23 @@ async def _place_v1(sc: ShotcutClient, clips: list[dict[str, Any]]) -> tuple[int
                 c["out"] = round(min(float(c["out"]), end), 3)
                 c["trans"] = None
 
+    # A transition into a clip overlaps that clip's first d seconds, and the editor refuses a transition that
+    # is not shorter than the clip's length left after the one before it (which is why a page state of
+    # 0.3 s after a 0.35 s dissolve failed: "transition (11 frames) must be shorter than both clips (9 and
+    # 350 frames)"). Short states are common (cues close together), so shorten the dissolve into a short
+    # clip to what it can take, or cut when almost nothing is left; the planned durations do not change.
+    def planned(c: dict[str, Any]) -> float:
+        return float(c["dur"]) if "dur" in c else float(c["out"]) - float(c["in"])
+
+    for j in range(1, len(clips)):
+        prev = clips[j - 1]
+        if not prev.get("trans"):
+            continue
+        res_, d = prev["trans"]
+        room = planned(clips[j]) - 4.0 / FPS
+        if float(d) > room:
+            prev["trans"] = (res_, round(room, 3)) if room >= 0.12 else None
+
     def params(c: dict[str, Any]) -> dict[str, Any]:
         d = c["trans"][1] if c.get("trans") else 0.0
         if "in" in c:
