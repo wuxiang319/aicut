@@ -113,7 +113,7 @@ RULES = """技术规范（必须遵守，否则导出 PPT 会失败）：
 5. 阴影：在 <defs> 里定义 <filter id="cardShadow">，只能加在 rect / circle / path 上：<rect filter="url(#cardShadow)" …/>；
    不能加在 <g>、<polygon>、<line> 上。
 6. 文字不会自动换行：每行一个 <text>（或 <tspan x=".." dy="..">），自己按宽度断行。估算宽度：中文 1 字 ≈ 1 个字号，
-   英文和数字 ≈ 0.55 个字号。文字离卡片边缘至少 16px，绝不超出卡片和画布。
+   英文和数字 ≈ 0.55 个字号。文字离卡片边缘至少 16px，绝不超出卡片和画布。写完每一行都要数一遍：这一行的宽度 = 汉字数 × 字号 + 英文数字字符数 × 字号 × 0.6，必须 ≤ 卡片宽度 − 32；最后一行、最右边那张卡片和带图标 / 标签的行最容易超，宁可多拆一行，也不要塞满。
 7. 字体：标题、卡片标题用 font-family="Arial, 'Microsoft YaHei', sans-serif" font-weight="bold"；
    正文用 font-family="Calibri, 'Microsoft YaHei', sans-serif"。字号：页标题 28-32，卡片标题 18-22，正文 15-18，注释 12-14；正文不小于 14。
 8. 右上角 x≥1100、y≤64 的区域必须留空（导出后放 IBM logo）：不画任何有填充的形状和文字；页标题右端不超过 x=1100。

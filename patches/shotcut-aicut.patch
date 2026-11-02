@@ -1,7 +1,7 @@
 From cf4586a3ddb0cfeb3747d271322851074d6d1bd6 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 17:45:47 +0800
-Subject: [PATCH 01/19] AICut: remote control API, AI service integration and
+Subject: [PATCH 01/20] AICut: remote control API, AI service integration and
  AI menu
 
 - src/remote/: JSON-RPC over WebSocket (127.0.0.1 + token) exposing timeline, subtitles, export, preview and undo through the existing QUndoCommand layer
@@ -2897,7 +2897,7 @@ index 0000000..2f46ea7
 From b5ff8f591f2df81fa27b1df235c9654e3603a9fe Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 18:02:32 +0800
-Subject: [PATCH 02/19] AICut: AI assistant chat panel, voice/style dropdowns
+Subject: [PATCH 02/20] AICut: AI assistant chat panel, voice/style dropdowns
 
 - AiChatDock: chat with the configured LLM, which edits the timeline via the sidecar agent; confirmation dialogs for destructive operations; inline snapshots
 
@@ -3458,7 +3458,7 @@ index bf00eba..283be88 100644
 From 1de84e96b3ac0391e682582c9a1081eb2dcdd1a0 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 20:09:03 +0800
-Subject: [PATCH 03/19] AICut: one-click commentary dialog, bulk timeline API,
+Subject: [PATCH 03/20] AICut: one-click commentary dialog, bulk timeline API,
  safe remote request queue
 
 - AI menu: one-click film/TV commentary dialog (BGM files or library, opening/ending tone)
@@ -4130,7 +4130,7 @@ index 2f46ea7..d996f53 100644
 From 1a1fd6333e7847cc7365ea956bf0ead82df631c0 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sat, 24 Oct 2026 21:56:41 +0800
-Subject: [PATCH 04/19] AICut: track/clip filter API, hard-subtitle option, fix
+Subject: [PATCH 04/20] AICut: track/clip filter API, hard-subtitle option, fix
  bulk-edit crash
 
 - timeline.add_filter / remove_filter (track or clip), track filters in timeline.state
@@ -4395,7 +4395,7 @@ index 3a7f4d3..693b4af 100644
 From b0f2d4a369073b034f499838b6dfa6168479de25 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 00:11:48 +0800
-Subject: [PATCH 05/19] remote: markers.list/add/remove; pause consumer and
+Subject: [PATCH 05/20] remote: markers.list/add/remove; pause consumer and
  raise cache for filter edits; commentary dialog: previous episode and
  excluded ranges
 
@@ -4622,7 +4622,7 @@ index 693b4af..71ef51c 100644
 From 0cb3ca4770eadd9d17719901c2f61778e38f9144 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 00:35:00 +0800
-Subject: [PATCH 06/19] commentary dialog: name the cover filter as shown in
+Subject: [PATCH 06/20] commentary dialog: name the cover filter as shown in
  the Chinese UI
 
 ---
@@ -4649,7 +4649,7 @@ index 5c30b16..f47b885 100644
 From 51a827010f6aa53f611c2f3c12dbd0131ebf28ad Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 08:50:17 +0800
-Subject: [PATCH 07/19] remote: undoable filter.* API, timeline transitions,
+Subject: [PATCH 07/20] remote: undoable filter.* API, timeline transitions,
  JPG/black-background snapshots; chat panel: white text in user bubbles
 
 ---
@@ -5479,7 +5479,7 @@ index 71ef51c..16bd312 100644
 From 77b131aa6b504de32c82c02d3b094d96652e8714 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 10:18:06 +0800
-Subject: [PATCH 08/19] AICut P1: photo video, photo effect, quality check,
+Subject: [PATCH 08/20] AICut P1: photo video, photo effect, quality check,
  re-voice dialogs; project.new profile; subtitles.set_item/replace_range;
  flush subtitle edits before save; project.open refuses unsaved changes
 
@@ -6398,7 +6398,7 @@ index 16bd312..dc910fd 100644
 From 1501178a7bc19f36482c84e014236cdd7476cdd9 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 11:10:18 +0800
-Subject: [PATCH 09/19] remote: project.new profile survives the first clip;
+Subject: [PATCH 09/20] remote: project.new profile survives the first clip;
  project.open only guards project loads; chat labels for stock tools
 
 ---
@@ -6523,7 +6523,7 @@ index 25e277e..1ad7531 100644
 From 8d7f931e521400ba6bdbdb20259da8892e07fded Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 11:57:52 +0800
-Subject: [PATCH 10/19] =?UTF-8?q?AI=20>=20=E5=9C=A8=E7=BA=BF=E7=B4=A0?=
+Subject: [PATCH 10/20] =?UTF-8?q?AI=20>=20=E5=9C=A8=E7=BA=BF=E7=B4=A0?=
  =?UTF-8?q?=E6=9D=90=20panel:=20search,=20preview=20in=20the=20Source=20pl?=
  =?UTF-8?q?ayer,=20add=20to=20timeline,=20drag=20downloaded=20stock=20medi?=
  =?UTF-8?q?a?=
@@ -7142,7 +7142,7 @@ index 0000000..8dade97
 From 1ae1282cdf6fea34a420c62d324737c3ec6d41f9 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 13:05:35 +0800
-Subject: [PATCH 11/19] AICut P2/P3: timeline.remove_ranges, rough-cut and
+Subject: [PATCH 11/20] AICut P2/P3: timeline.remove_ranges, rough-cut and
  templates dialogs, streaming chat with mid-turn corrections, zh translation
  fixes, portable sidecar launch
 
@@ -7956,7 +7956,7 @@ index c9ecc2a..c8bbf95 100644
 From 3a5acab1012510c04dd483808d6cc18426f706c4 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 17:45:54 +0800
-Subject: [PATCH 12/19] AICut: UI scale setting, larger AI chat panel with font
+Subject: [PATCH 12/20] AICut: UI scale setting, larger AI chat panel with font
  size and history, short video dialog
 
 ---
@@ -8567,7 +8567,7 @@ index 52b548a..027d412 100644
 From 0f146dd02fbf7fd82e1f39ca476dc1a4ff439702 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 20:37:44 +0800
-Subject: [PATCH 13/19] AICut: one-click publish dialog (Douyin / WeChat
+Subject: [PATCH 13/20] AICut: one-click publish dialog (Douyin / WeChat
  Channels) and YouTube Chinese dub dialog
 
 ---
@@ -9074,7 +9074,7 @@ index 027d412..dc8a5f4 100644
 From af9be9ab10d51b38dbfbd58505a647fbffbe0409 Mon Sep 17 00:00:00 2001
 From: XIANG WU <xiangwu@cn.ibm.com>
 Date: Sun, 25 Oct 2026 23:28:59 +0800
-Subject: [PATCH 14/19] AICut: dialogs fit the screen, photo effect preview
+Subject: [PATCH 14/20] AICut: dialogs fit the screen, photo effect preview
  works in the modal dialog, resizable splitter, YouTube login option
 
 ---
@@ -9434,7 +9434,7 @@ index 87a8397..e4fe06e 100644
 From aafefa8eddbd1c0148202ebd704b818979755241 Mon Sep 17 00:00:00 2001
 From: aicut <aicut@example.com>
 Date: Mon, 26 Oct 2026 10:47:44 +0800
-Subject: [PATCH 15/19] AI: record audio/screen, record bar, transcribe and
+Subject: [PATCH 15/20] AI: record audio/screen, record bar, transcribe and
  summarize dialogs
 
 ---
@@ -10352,7 +10352,7 @@ index 0000000..84f662a
 From f13a78be44cc7f71b65742c3dd963dec34576a95 Mon Sep 17 00:00:00 2001
 From: aicut <aicut@example.com>
 Date: Fri, 30 Oct 2026 08:56:06 +0800
-Subject: [PATCH 16/19] AI menu: Alt+A mnemonic, one-key record (Ctrl+F9 audio,
+Subject: [PATCH 16/20] AI menu: Alt+A mnemonic, one-key record (Ctrl+F9 audio,
  Ctrl+F10 screen, Ctrl+F11 pause), all AI menu items in Keyboard Shortcuts,
  series merge dialog
 
@@ -11201,7 +11201,7 @@ index 84f662a..ce4bbdd 100644
 From 676c23d9591041bc9f48b423669f1100ad38e73c Mon Sep 17 00:00:00 2001
 From: aicut <aicut@example.com>
 Date: Sat, 31 Oct 2026 15:23:07 +0800
-Subject: [PATCH 17/19] AI menu: Muse video generation dialogs, PPT narrated
+Subject: [PATCH 17/20] AI menu: Muse video generation dialogs, PPT narrated
  video dialog (HyperFrames options, BGM library dir), commentary visual-gaps
  option
 
@@ -12663,7 +12663,7 @@ index 0000000..b3d3028
 From f0af22b070e23a79ffc25a128c2016bcaf0e84af Mon Sep 17 00:00:00 2001
 From: aicut <aicut@example.com>
 Date: Sat, 31 Oct 2026 19:26:19 +0800
-Subject: [PATCH 18/19] =?UTF-8?q?AI=20menu:=20=E5=88=9B=E5=BB=BA=20PPT=20d?=
+Subject: [PATCH 18/20] =?UTF-8?q?AI=20menu:=20=E5=88=9B=E5=BB=BA=20PPT=20d?=
  =?UTF-8?q?ialog=20(outline=20confirm,=20background=20run=20with=20status-?=
  =?UTF-8?q?bar=20progress=20and=20result=20notification,=20open=20in=20PPT?=
  =?UTF-8?q?=20=E8=BD=AC=E8=A7=A3=E8=AF=B4=E8=A7=86=E9=A2=91)?=
@@ -13165,7 +13165,7 @@ index 0000000..c28b79d
 From 0c0b5f13d294f07c319d8206a126efa5979492cf Mon Sep 17 00:00:00 2001
 From: aicut <aicut@example.com>
 Date: Sun, 1 Nov 2026 10:08:02 +0800
-Subject: [PATCH 19/19] =?UTF-8?q?AI=20menu:=20=E8=B0=83=E7=A0=94=E8=A7=86?=
+Subject: [PATCH 19/20] =?UTF-8?q?AI=20menu:=20=E8=B0=83=E7=A0=94=E8=A7=86?=
  =?UTF-8?q?=E9=A2=91=20dialog=20(script=20review=20with=20feedback-driven?=
  =?UTF-8?q?=20rewrite,=20vetting=20options)?=
 MIME-Version: 1.0
@@ -13509,6 +13509,208 @@ index 0000000..44d6d55
 +    };
 +    (*runScript)(QString(), QString());
 +}
+-- 
+2.34.0.windows.1
+
+
+From 943e52b7a99d827235c9c32d4a3c8528ce766832 Mon Sep 17 00:00:00 2001
+From: aicut <aicut@example.com>
+Date: Mon, 2 Nov 2026 13:49:53 +0800
+Subject: [PATCH 20/20] =?UTF-8?q?AI=20menu=20regrouped=20(recording,=20PPT?=
+ =?UTF-8?q?,=20film=20commentary,=20short=20videos,=20tools,=20Muse,=20set?=
+ =?UTF-8?q?tings);=20=E5=88=9B=E5=BB=BA=20PPT=20attachments:=20add=20a=20w?=
+ =?UTF-8?q?hole=20folder?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ src/remote/aiservice.cpp         | 112 +++++++++++++++++++------------
+ src/remote/aiservice_pptmake.cpp |  17 ++++-
+ 2 files changed, 82 insertions(+), 47 deletions(-)
+
+diff --git a/src/remote/aiservice.cpp b/src/remote/aiservice.cpp
+index a0ce99f..c52ceaa 100644
+--- a/src/remote/aiservice.cpp
++++ b/src/remote/aiservice.cpp
+@@ -433,7 +433,6 @@ void AiService::installMenu()
+         if (answer == QMessageBox::Yes)
+             MAIN.requestRestart();
+     });
+-    m_menu->addMenu(scaleMenu);
+     if (auto *view = MAIN.findChild<QMenu *>(QStringLiteral("menuView"))) {
+         view->addSeparator();
+         view->addMenu(scaleMenu);
+@@ -471,16 +470,24 @@ void AiService::installMenu()
+         m_quickPauseAction->setText(state == QLatin1String("paused") ? tr("继续录制") : tr("暂停 / 继续录制"));
+         m_quickPauseAction->setEnabled(live);
+     });
+-    m_menu->addSeparator();
+-    addAction(m_menu, QStringLiteral("aiSubtitleAction"), tr("AI 字幕（语音识别）…"),
+-              [this]() { whenReady([this]() { showSubtitleDialog(); }); });
+-    addAction(m_menu, QStringLiteral("aiVoiceoverAction"), tr("AI 配音（文本转语音）…"),
+-              [this]() { whenReady([this]() { showVoiceoverDialog(); }); });
+-    addAction(m_menu, QStringLiteral("aiCommentaryAction"), tr("一键生成解说（电影/剧集）…"),
+-              [this]() { whenReady([this]() { showCommentaryDialog(); }); });
+-    addAction(m_menu, QStringLiteral("aiMergeSeriesAction"), tr("合并剧集解说（整季合成一个完整视频）…"),
+-              [this]() { whenReady([this]() { showMergeSeriesDialog(); }); });
+-    addAction(m_menu, QStringLiteral("aiRevoiceAction"), tr("重配改过的解说句"), [this]() {
++    // Grouped by what it is for, the ones used most first: recording / meetings, PPT, film & series
++    // commentary, short videos; then export and publish (they apply to any video), then the editing
++    // helpers, Muse and the settings.
++    const QString aiGroup = tr("AI");
++    auto groupOf = [&aiGroup](const QString &name) { return aiGroup + QStringLiteral(" > ") + name; };
++
++    auto *pptMenu = m_menu->addMenu(tr("PPT（创建 PPT / 转解说视频）"));
++    addAction(pptMenu, QStringLiteral("aiPptMakeAction"), tr("创建 PPT（调研材料 / 大纲 → IBM 风格 PPT + 讲稿）…"),
++              [this]() { whenReady([this]() { showPptMakeDialog(); }); }, QKeySequence(), groupOf(tr("PPT")));
++    addAction(pptMenu, QStringLiteral("aiPptVideoAction"), tr("PPT 转解说视频（AI 解说 + 动画 + 镜头）…"),
++              [this]() { whenReady([this]() { showPptVideoDialog(); }); }, QKeySequence(), groupOf(tr("PPT")));
++
++    auto *commentaryMenu = m_menu->addMenu(tr("影视解说（电影 / 剧集）"));
++    addAction(commentaryMenu, QStringLiteral("aiCommentaryAction"), tr("一键生成解说（电影 / 剧集）…"),
++              [this]() { whenReady([this]() { showCommentaryDialog(); }); }, QKeySequence(), groupOf(tr("影视解说")));
++    addAction(commentaryMenu, QStringLiteral("aiMergeSeriesAction"), tr("合并剧集解说（整季合成一个完整视频）…"),
++              [this]() { whenReady([this]() { showMergeSeriesDialog(); }); }, QKeySequence(), groupOf(tr("影视解说")));
++    addAction(commentaryMenu, QStringLiteral("aiRevoiceAction"), tr("重配改过的解说句"), [this]() {
+         whenReady([this]() {
+             const auto answer = QMessageBox::question(
+                 &MAIN, tr("重配改过的解说句"),
+@@ -489,25 +496,43 @@ void AiService::installMenu()
+             if (answer == QMessageBox::Yes)
+                 runTask(QStringLiteral("commentary_revoice"), QJsonObject(), tr("重配解说句"));
+         });
+-    });
+-    addAction(m_menu, QStringLiteral("aiRoughCutAction"), tr("智能粗剪（去停顿 / 去重说 / 按文稿）…"),
+-              [this]() { whenReady([this]() { showRoughCutDialog(); }); });
+-    addAction(m_menu, QStringLiteral("aiShortVideoAction"), tr("一键生成小视频（文案 + 配音 + 配乐）…"),
+-              [this]() { whenReady([this]() { showShortVideoDialog(); }); });
+-    addAction(m_menu, QStringLiteral("aiResearchVideoAction"), tr("调研视频（观点 + 调研 → YouTube 素材 + 配音配乐）…"),
+-              [this]() { whenReady([this]() { showResearchVideoDialog(); }); });
+-    addAction(m_menu, QStringLiteral("aiYoutubeDubAction"), tr("YouTube 视频中文配音（中文解说 + 字幕）…"),
+-              [this]() { whenReady([this]() { showYoutubeDubDialog(); }); });
+-    addAction(m_menu, QStringLiteral("aiTemplatesAction"), tr("模板（片头片尾 / 字幕样式 / 特效组合）…"),
+-              [this]() { whenReady([this]() { showTemplatesDialog(); }); });
+-    addAction(m_menu, QStringLiteral("aiPhotoVideoAction"), tr("一键图片成片…"),
+-              [this]() { whenReady([this]() { showPhotoVideoDialog(); }); });
+-    addAction(m_menu, QStringLiteral("aiPhotoEffectAction"), tr("图片特效…"),
+-              [this]() { whenReady([this]() { showPhotoEffectDialog(); }); });
+-    addAction(m_menu, QStringLiteral("aiPptMakeAction"), tr("创建 PPT（调研材料 / 大纲 → IBM 风格 PPT + 讲稿）…"),
+-              [this]() { whenReady([this]() { showPptMakeDialog(); }); });
+-    addAction(m_menu, QStringLiteral("aiPptVideoAction"), tr("PPT 转解说视频（AI 解说 + 动画 + 镜头）…"),
+-              [this]() { whenReady([this]() { showPptVideoDialog(); }); });
++    }, QKeySequence(), groupOf(tr("影视解说")));
++
++    auto *shortMenu = m_menu->addMenu(tr("小视频（文案 / 调研 / 图片 / 配音）"));
++    const QString shortGroup = groupOf(tr("小视频"));
++    addAction(shortMenu, QStringLiteral("aiShortVideoAction"), tr("一键生成小视频（文案 + 配音 + 配乐）…"),
++              [this]() { whenReady([this]() { showShortVideoDialog(); }); }, QKeySequence(), shortGroup);
++    addAction(shortMenu, QStringLiteral("aiResearchVideoAction"),
++              tr("调研视频（观点 + 调研 → YouTube 素材 + 配音配乐）…"),
++              [this]() { whenReady([this]() { showResearchVideoDialog(); }); }, QKeySequence(), shortGroup);
++    addAction(shortMenu, QStringLiteral("aiPhotoVideoAction"), tr("一键图片成片…"),
++              [this]() { whenReady([this]() { showPhotoVideoDialog(); }); }, QKeySequence(), shortGroup);
++    addAction(shortMenu, QStringLiteral("aiYoutubeDubAction"), tr("YouTube 视频中文配音（中文解说 + 字幕）…"),
++              [this]() { whenReady([this]() { showYoutubeDubDialog(); }); }, QKeySequence(), shortGroup);
++
++    m_menu->addSeparator();
++    addAction(m_menu, QStringLiteral("aiExportAction"), tr("快速导出 MP4…"),
++              [this]() { whenReady([this]() { showExportDialog(); }); });
++    addAction(m_menu, QStringLiteral("aiPublishAction"), tr("一键发布（抖音 / 微信视频号）…"),
++              [this]() { whenReady([this]() { showPublishDialog(); }); });
++
++    m_menu->addSeparator();
++    auto *toolsMenu = m_menu->addMenu(tr("剪辑工具（字幕 / 配音 / 粗剪 / 质检 / 特效 / 模板）"));
++    const QString toolsGroup = groupOf(tr("剪辑工具"));
++    addAction(toolsMenu, QStringLiteral("aiSubtitleAction"), tr("AI 字幕（语音识别）…"),
++              [this]() { whenReady([this]() { showSubtitleDialog(); }); }, QKeySequence(), toolsGroup);
++    addAction(toolsMenu, QStringLiteral("aiVoiceoverAction"), tr("AI 配音（文本转语音）…"),
++              [this]() { whenReady([this]() { showVoiceoverDialog(); }); }, QKeySequence(), toolsGroup);
++    addAction(toolsMenu, QStringLiteral("aiRoughCutAction"), tr("智能粗剪（去停顿 / 去重说 / 按文稿）…"),
++              [this]() { whenReady([this]() { showRoughCutDialog(); }); }, QKeySequence(), toolsGroup);
++    addAction(toolsMenu, QStringLiteral("aiQualityCheckAction"), tr("成片质检…"),
++              [this]() { whenReady([this]() { showQualityCheckDialog(); }); }, QKeySequence(), toolsGroup);
++    toolsMenu->addSeparator();
++    addAction(toolsMenu, QStringLiteral("aiPhotoEffectAction"), tr("图片特效…"),
++              [this]() { whenReady([this]() { showPhotoEffectDialog(); }); }, QKeySequence(), toolsGroup);
++    addAction(toolsMenu, QStringLiteral("aiTemplatesAction"), tr("模板（片头片尾 / 字幕样式 / 特效组合）…"),
++              [this]() { whenReady([this]() { showTemplatesDialog(); }); }, QKeySequence(), toolsGroup);
++
+     auto *museMenu = m_menu->addMenu(tr("Muse 视频生成（实验）"));
+     const QString museGroup = tr("AI") + QStringLiteral(" > ") + tr("Muse");
+     addAction(museMenu, QStringLiteral("aiMuseClipAction"), tr("生成视频片段（补镜头 / 空镜 / 片头）…"),
+@@ -530,23 +555,22 @@ void AiService::installMenu()
+     }, QKeySequence(), museGroup);
+     addAction(museMenu, QStringLiteral("aiMuseFolderAction"), tr("打开 Muse 文件夹"),
+               [this]() { openMuseFolder(); }, QKeySequence(), museGroup);
+-    addAction(m_menu, QStringLiteral("aiExportAction"), tr("快速导出 MP4…"),
+-              [this]() { whenReady([this]() { showExportDialog(); }); });
+-    addAction(m_menu, QStringLiteral("aiPublishAction"), tr("一键发布（抖音 / 微信视频号）…"),
+-              [this]() { whenReady([this]() { showPublishDialog(); }); });
+-    addAction(m_menu, QStringLiteral("aiQualityCheckAction"), tr("成片质检…"),
+-              [this]() { whenReady([this]() { showQualityCheckDialog(); }); });
++
+     m_menu->addSeparator();
+-    addAction(m_menu, QStringLiteral("aiSettingsAction"), tr("AI 设置…"),
+-              [this]() { whenReady([this]() { showSettings(); }); });
+-    addAction(m_menu, QStringLiteral("aiTestServicesAction"), tr("测试 AI 服务连接"),
+-              [this]() { whenReady([this]() { testServices(); }); });
+-    addAction(m_menu, QStringLiteral("aiOpenConfigAction"), tr("打开配置文件"),
+-              [this]() { whenReady([this]() { openConfigFile(); }); });
+-    addAction(m_menu, QStringLiteral("aiRestartServiceAction"), tr("重启 AI 服务"), [this]() {
++    auto *settingsMenu = m_menu->addMenu(tr("设置（AI 设置 / 连接测试 / 界面大小）"));
++    const QString settingsGroup = groupOf(tr("设置"));
++    addAction(settingsMenu, QStringLiteral("aiSettingsAction"), tr("AI 设置…"),
++              [this]() { whenReady([this]() { showSettings(); }); }, QKeySequence(), settingsGroup);
++    addAction(settingsMenu, QStringLiteral("aiTestServicesAction"), tr("测试 AI 服务连接"),
++              [this]() { whenReady([this]() { testServices(); }); }, QKeySequence(), settingsGroup);
++    addAction(settingsMenu, QStringLiteral("aiOpenConfigAction"), tr("打开配置文件"),
++              [this]() { whenReady([this]() { openConfigFile(); }); }, QKeySequence(), settingsGroup);
++    addAction(settingsMenu, QStringLiteral("aiRestartServiceAction"), tr("重启 AI 服务"), [this]() {
+         launch();
+         MAIN.showStatusMessage(tr("正在重启 AI 服务…"));
+-    });
++    }, QKeySequence(), settingsGroup);
++    settingsMenu->addSeparator();
++    settingsMenu->addMenu(scaleMenu);
+ 
+     QMenuBar *bar = MAIN.menuBar();
+     const auto actions = bar->actions();
+diff --git a/src/remote/aiservice_pptmake.cpp b/src/remote/aiservice_pptmake.cpp
+index c28b79d..73ca3ef 100644
+--- a/src/remote/aiservice_pptmake.cpp
++++ b/src/remote/aiservice_pptmake.cpp
+@@ -112,8 +112,8 @@ void AiService::showPptMakeDialog()
+     v->addLayout(form);
+ 
+     auto *files = new QLineEdit;
+-    files->setPlaceholderText(tr("可选：Word / PDF / PPT / Markdown 素材，多个用 ; 分隔"));
+-    auto *addFiles = new QPushButton(tr("添加…"));
++    files->setPlaceholderText(tr("可选：Word / PDF / PPT / Excel / Markdown 素材，或整个文件夹（里面所有文件都当参考资料）；多个用 ; 分隔"));
++    auto *addFiles = new QPushButton(tr("添加文件…"));
+     connect(addFiles, &QPushButton::clicked, files, [files]() {
+         const QStringList list = QFileDialog::getOpenFileNames(
+             files, QObject::tr("选择素材"), QString(),
+@@ -123,7 +123,18 @@ void AiService::showPptMakeDialog()
+             all << QDir::toNativeSeparators(f);
+         files->setText(all.join(QStringLiteral("; ")));
+     });
+-    form->addRow(tr("附件"), line({files, addFiles}));
++    auto *addFolder = new QPushButton(tr("添加文件夹…"));
++    addFolder->setToolTip(tr("文件夹里的 Word / PDF / PPT / Excel / Markdown / 文本文件（包括子文件夹）都会读取，"
++                             "太长的文件先压缩成要点再参考"));
++    connect(addFolder, &QPushButton::clicked, files, [files]() {
++        const QString d = QFileDialog::getExistingDirectory(files, QObject::tr("选择素材文件夹"), QString());
++        if (d.isEmpty())
++            return;
++        QStringList all = files->text().split(QLatin1Char(';'), Qt::SkipEmptyParts);
++        all << QDir::toNativeSeparators(d);
++        files->setText(all.join(QStringLiteral("; ")));
++    });
++    form->addRow(tr("附件"), line({files, addFiles, addFolder}));
+ 
+     auto *kind = pick({{tr("自动判断"), "auto"}, {tr("PPT 大纲（按大纲的结构组织）"), "outline"},
+                        {tr("调研材料（提炼、归纳）"), "material"}},
 -- 
 2.34.0.windows.1
 

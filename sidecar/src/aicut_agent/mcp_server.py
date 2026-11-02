@@ -848,8 +848,8 @@ async def make_ppt(text: str = "", files: list[str] | None = None,
                    logo: str = "ibm", transition: Literal["fade", "push", "wipe", "none"] = "fade",
                    output_dir: str = "", plan_only: bool = False, plan_text: str | None = None,
                    wait_sec: float = 60) -> str:
-    """创建 PPT: research text or an outline (text, and/or files = docx / pdf / pptx / md converted by
-    ppt-master) -> a customer-facing, editable IBM Carbon-style PPTX with speaker notes on every page,
+    """创建 PPT: research text or an outline (text, and/or files = docx / pdf / pptx / xlsx / md / txt, or whole
+    folders (searched recursively, up to 60 files, long ones summarised); converted by ppt-master) -> a customer-facing, editable IBM Carbon-style PPTX with speaker notes on every page,
     built with the ppt-master 4.x Quick flow. Does not touch the editor. The AI expands the input
     (expand strict = keep to the outline / moderate / full), plans every page (conclusion titles, one
     layout per page from the layout gallery: icon cards, KPI cards, numbered steps, pillars, consulting

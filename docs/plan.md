@@ -206,6 +206,9 @@ AICut = Shotcut fork（`third_party\shotcut`，分支 `aicut`）+ Python sidecar
 
 - PPT 转解说视频（aicut 引擎）导出前失败：edit.batch: transition (11 frames) must be shorter than both clips (9 and 350 frames)。原因：每个内容块一个画面状态，讲稿里相邻两个提示点很近时状态只有 0.3 秒，前一个溶解（0.35 秒）已经占掉它的开头，后一个转场就放不下。现在放到时间线之前，转场比后面的片段长时就缩短到它放得下（至少留 4 帧），几乎没有余地就改成硬切；各页的计划时长不变。用失败时的同样组合在 AICut 里重现并验证过；那次的完整任务没有重跑。
 
+- 创建 PPT 的几处修改（2026-11-02）：1）文字超出卡片：ppt-master 的检查管不到（根级分组的边界是按内容自己算的），新增 `svgfix.text_overflows`：每行文字取包含它起点的最小卡片，用偏宽的字宽估算（汉字 = 1 个字号），右端离卡片边不足 6px 就报，交给模型逐行改（最多两轮，改不好只写进核对清单，不挡导出）；提示词也写了每行字数的算法。2）Word 附件失败：`source_to_md.py` 的 `--no-images` 只支持 PDF，对 docx 等直接报错（“只支持 PDF”），改成只给 PDF 传；docx 用 mammoth 转换，测试正常。3）附件支持整个文件夹（递归，最多 60 个文件，类型不支持的跳过；每个文件按份额压缩成要点，单个最多 8000 字）。4）AI 菜单按功能重排：录制 / PPT / 影视解说 / 小视频四个子菜单在前，快速导出和一键发布在后，剪辑工具、Muse、设置各一个子菜单。
+- 验证：溢出检测在真实生成的两份 PPT 的页面上跑过（能抓到截图里那类问题）；Word / 文件夹读取用 docx + pdf + md + 长文本的目录实测；菜单截图确认。**模型修复溢出的那一轮没能验证**——测试时大模型接口持续 502 / 无响应。
+
 ### 创建 PPT（2026-10-31）
 - AI > 创建 PPT：调研材料 / 大纲（+ 附件）→ 规划（可 Tavily 联网、可先改大纲）→ 逐页 SVG → 质检 / 看图检查 / 客户可见文字检查 → 讲稿 + humanizer-zh → PPTX + IBM logo；后台制作，完成后通知。MCP `make_ppt`。
 - 流程按 ppt-master 4.x Quick；布局库 `pptmaker/gallery/`：旧版 44 个结构模板（4.x 删掉了）+ 5 个 IBM 页，`scripts/build_ppt_gallery.py` 统一成 IBM Carbon 配色并全部通过 4.x 质检。

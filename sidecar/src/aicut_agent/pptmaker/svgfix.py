@@ -481,3 +481,83 @@ def small_text(svg: str, min_size: float = 12) -> list[str]:
         if size < min_size and y < 680 and not faint:
             out.append(f"{el.text.strip()[:16]}（{size:g}px）")
     return out
+
+
+# ---------------------------------------------------------------- text that runs out of its card
+
+def _abs_rect(el: ET.Element, m: Matrix) -> tuple[float, float, float, float] | None:
+    x, y = _num(el.get("x")), _num(el.get("y"))
+    w, h = _num(el.get("width")), _num(el.get("height"))
+    if w <= 0 or h <= 0:
+        return None
+    pts = _apply(m, [(x, y), (x + w, y + h)])
+    (x0, y0), (x1, y1) = pts
+    return min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)
+
+
+def text_overflows(svg: str, pad: float = 6.0, limit: int = 8) -> list[str]:
+    """Lines of text that run past the card (rect) they sit in, or off the page.
+
+    The container of a text line is the smallest visible rect that contains the point where the line
+    starts (its centre for centred text). Widths are estimated a little wide (CJK = 1 em), so a hit means the
+    line will touch or cross the edge in PowerPoint too. The ppt-master checker cannot see this: the root
+    group's bounds are computed from the content itself."""
+    try:
+        root = ET.fromstring(svg)
+    except ET.ParseError:
+        return []
+    parents = {c: p for p in root.iter() for c in p}
+    W, H = _canvas(root)
+    rects: list[tuple[float, float, float, float]] = []
+    lines: list[tuple[tuple[float, float, float, float], float, float, str]] = []  # box, anchor x, anchor y, text
+
+    def walk(el: ET.Element, m: Matrix) -> None:
+        tag = _local(el.tag)
+        if tag in NON_VISUAL or el.get("display") == "none":
+            return
+        m = _mul(m, parse_transform(el.get("transform")))
+        if abs(m[1]) > 1e-3 or abs(m[2]) > 1e-3:  # rotated / skewed: not checked
+            return
+        if tag == "rect" and el.get("data-pptx-role") != "background":
+            fill = (el.get("fill") or "").strip().lower()
+            stroke = (el.get("stroke") or "").strip().lower()
+            faint = _num(el.get("fill-opacity"), 1) < 0.12 and stroke in ("", "none")
+            if (fill not in ("", "none", "transparent") or stroke not in ("", "none")) and not faint:
+                r = _abs_rect(el, m)
+                if r and r[2] - r[0] >= 50 and r[3] - r[1] >= 24 and (r[2] - r[0]) * (r[3] - r[1]) < 0.85 * W * H:
+                    rects.append(r)
+        elif tag == "text":
+            anchor = _inherit(el, "text-anchor", parents, "start")
+            for l, t, r_, b in _text_boxes(el, parents):
+                (x0, y0), (x1, y1) = _apply(m, [(l, t), (r_, b)])
+                x0, x1 = min(x0, x1), max(x0, x1)
+                y0, y1 = min(y0, y1), max(y0, y1)
+                ax = (x0 + x1) / 2 if anchor == "middle" else x1 - 2 if anchor == "end" else x0 + 2
+                txt = "".join(el.itertext()).strip()
+                lines.append(((x0, y0, x1, y1), ax, (y0 + y1) / 2, txt))
+            return
+        for c in el:
+            walk(c, m)
+
+    walk(root, IDENT)
+    out: list[str] = []
+    for (x0, y0, x1, y1), ax, ay, txt in lines:
+        if not txt:
+            continue
+        size = y1 - y0
+        if x1 > W - 20 or x0 < 20 - 0.5 * size and x0 < 0:
+            out.append(f"「{txt[:16]}」超出页面（右端 x≈{x1:.0f}，页面宽 {W:.0f}）")
+            continue
+        box = None
+        for r in rects:
+            if r[0] <= ax <= r[2] and r[1] <= ay <= r[3] and (r[2] - r[0]) < W * 0.99:
+                if box is None or (r[2] - r[0]) * (r[3] - r[1]) < (box[2] - box[0]) * (box[3] - box[1]):
+                    box = r
+        if box is None:
+            continue
+        if x1 > box[2] - pad:
+            out.append(f"「{txt[:16]}」右端 x≈{x1:.0f} 超出所在卡片（卡片右边 x={box[2]:.0f}，要留 {pad:.0f}px 内边距），"
+                       f"这一行要缩短或换行")
+        elif x0 < box[0] + pad - 4:
+            out.append(f"「{txt[:16]}」左端 x≈{x0:.0f} 超出所在卡片（卡片左边 x={box[0]:.0f}）")
+    return list(dict.fromkeys(out))[:limit]

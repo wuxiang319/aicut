@@ -82,28 +82,91 @@ def _output_root(cfg: Config, output_dir: str) -> Path:
 
 # ---------------------------------------------------------------- inputs
 
-async def _read_sources(sk: Skills, files: list[str], tmp: Path) -> str:
-    """Attachments -> Markdown with ppt-master's source_to_md.py (written to tmp, never beside the file)."""
-    parts = []
-    for f in files or []:
-        p = Path(f)
+SOURCE_EXT = {".docx", ".doc", ".pdf", ".pptx", ".xlsx", ".xlsm", ".md", ".markdown", ".txt", ".csv", ".tsv", ".html",
+              ".htm", ".epub", ".rst", ".tex"}
+PLAIN_EXT = {".md", ".markdown", ".txt", ".csv", ".tsv"}
+MAX_SOURCE_FILES = 60
+SOURCE_BUDGET = 52000  # characters of reference material given to the planner
+
+
+def _expand_sources(items: list[str]) -> tuple[list[Path], list[str]]:
+    """Files and folders -> the files to read (folders are searched recursively), plus notes about what was skipped."""
+    files: list[Path] = []
+    notes: list[str] = []
+    for item in items:
+        p = Path(item)
         if not p.exists():
-            raise PptMakeError(f"找不到附件：{f}")
-        if p.suffix.lower() in (".md", ".txt", ".csv", ".tsv"):
-            parts.append(f"# 附件：{p.name}\n\n" + p.read_text(encoding="utf-8", errors="replace"))
-            continue
-        out = tmp / "sources"
-        out.mkdir(parents=True, exist_ok=True)
-        code, text = await run_py(sk, sk.master / "scripts/source_to_md.py", str(p), "-o", str(out / (p.stem + ".md")),
-                                  "--no-images", timeout=600)
-        md = out / (p.stem + ".md")
+            raise PptMakeError(f"找不到附件：{item}")
+        if p.is_dir():
+            found = sorted(f for f in p.rglob("*") if f.is_file() and f.suffix.lower() in SOURCE_EXT
+                           and not f.name.startswith(("~$", ".")) and not any(
+                               part.startswith(".") or part in ("node_modules", "__pycache__") for part in f.relative_to(p).parts))
+            skipped = sum(1 for f in p.rglob("*") if f.is_file()) - len(found)
+            notes.append(f"文件夹 {p}：读取 {len(found)} 个文件" + (f"，{skipped} 个类型不支持的文件已跳过" if skipped else ""))
+            files += found
+        else:
+            files.append(p)
+    files = list(dict.fromkeys(files))
+    if len(files) > MAX_SOURCE_FILES:
+        notes.append(f"一共 {len(files)} 个文件，只读取前 {MAX_SOURCE_FILES} 个（按路径排序）")
+        files = files[:MAX_SOURCE_FILES]
+    return files, notes
+
+
+async def _digest(cfg: Config, name: str, text: str, budget: int) -> str:
+    """A long file squeezed to about 'budget' characters, keeping every number, name and conclusion."""
+    try:
+        got = await ask(cfg, [{"role": "user", "content": (
+            f"下面是文件《{name}》的内容。压缩成约 {budget} 字的要点摘要：保留所有数字、名称、日期、结论、结构（章节标题），"
+            "删掉铺垫、重复和套话；不要添加原文没有的内容。直接输出摘要，不要解释。\n\n" + text[:60000])}],
+            temperature=0.2, max_tokens=min(8000, budget * 2))
+        return got.strip()
+    except PptMakeError:
+        return text[:budget // 2] + "\n…（中间省略）…\n" + text[-budget // 2:]
+
+
+async def _read_sources(cfg: Config, sk: Skills, files: list[str], tmp: Path) -> tuple[str, list[str]]:
+    """Attachments (files and whole folders) -> Markdown with ppt-master's source_to_md.py (written to tmp, never
+    beside the file); every file is shortened to its share of SOURCE_BUDGET. -> (text, notes for the checklist)."""
+    paths, notes = _expand_sources(files or [])
+    if not paths:
+        return "", notes
+    out_dir = tmp / "sources"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    sem = asyncio.Semaphore(3)
+
+    async def convert(k: int, p: Path) -> tuple[str, str | None]:
+        if p.suffix.lower() in PLAIN_EXT:
+            return p.name, p.read_text(encoding="utf-8", errors="replace")
+        md = out_dir / f"{k:03d}_{p.stem}.md"
+        # image flags only exist for PDFs: with other types source_to_md.py stops with an error
+        extra = ["--no-images"] if p.suffix.lower() == ".pdf" else []
+        async with sem:
+            code, text = await run_py(sk, sk.master / "scripts/source_to_md.py", str(p), "-o", str(md), *extra,
+                                      timeout=600)
+        if not md.exists():
+            cands = sorted(out_dir.glob(f"{k:03d}_*.md"), key=lambda x: x.stat().st_mtime)
+            md = cands[-1] if cands else md
         if code != 0 or not md.exists():
-            cands = sorted(out.glob("*.md"), key=lambda x: x.stat().st_mtime)
-            if not cands:
-                raise PptMakeError(f"附件转换失败：{p.name}：" + text.strip()[-300:])
-            md = cands[-1]
-        parts.append(f"# 附件：{p.name}\n\n" + md.read_text(encoding="utf-8", errors="replace"))
-    return "\n\n".join(parts)
+            err = [ln for ln in text.splitlines() if "ERROR" in ln or "Error" in ln] or text.strip().splitlines()[-1:]
+            notes.append(f"{p.name} 读取失败，已跳过：{(err[-1] if err else '')[:160]}")
+            return p.name, None
+        return p.name, md.read_text(encoding="utf-8", errors="replace")
+
+    converted = await asyncio.gather(*(convert(k, p) for k, p in enumerate(paths)))
+    docs = [(n, t) for n, t in converted if t and t.strip()]
+    budget = min(8000, max(2500, SOURCE_BUDGET // max(1, len(docs))))  # a longer summary also takes minutes to write
+    sem2 = asyncio.Semaphore(3)
+
+    async def fit(name: str, text: str) -> str:
+        if len(text) <= budget:
+            return text
+        async with sem2:
+            notes.append(f"{name}：{len(text)} 字，压缩成约 {budget} 字的要点后参考")
+            return await _digest(cfg, name, text, budget)
+
+    fitted = await asyncio.gather(*(fit(n, t) for n, t in docs))
+    return "\n\n".join(f"# 附件：{n}\n\n{t}" for (n, _), t in zip(docs, fitted)), notes
 
 
 def _input_kind(kind: str, text: str) -> str:
@@ -250,6 +313,15 @@ async def _fix_page(cfg: Config, plan: dict[str, Any], k: int, path: Path, probl
 
 # ---------------------------------------------------------------- checks
 
+SOFT = "【版面】"  # a layout flaw (text past its card, tiny text): repaired when possible, never blocks the export
+
+
+def _split(problems: dict[str, list[str]]) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+    hard = {k: [e for e in v if not e.startswith(SOFT)] for k, v in problems.items()}
+    soft = {k: [e for e in v if e.startswith(SOFT)] for k, v in problems.items()}
+    return {k: v for k, v in hard.items() if v}, {k: v for k, v in soft.items() if v}
+
+
 async def _checker(sk: Skills, project: Path, logo: bool = True) -> dict[str, list[str]]:
     """Blocking problems per SVG file name (ppt-master's final checker + the logo safe zone)."""
     await run_py(sk, sk.master / "scripts/svg_quality_checker.py", str(project), "--quick-generate", "--stage",
@@ -270,10 +342,15 @@ async def _checker(sk: Skills, project: Path, logo: bool = True) -> dict[str, li
         if hits:
             out.setdefault(svg.name, []).append(
                 "右上角 logo 区（x≥1100, y≤64）里有内容，要移走或缩短：" + "；".join(hits))
+        over = svgfix.text_overflows(body)
+        if over:
+            out.setdefault(svg.name, []).append(
+                SOFT + "文字超出了它所在的卡片 / 页面（PPT 里不会自动换行，会直接伸到框外）：" + "；".join(over)
+                + "。逐行改：缩短措辞，或拆成两行（每行的汉字数 ≤ (卡片宽 − 32) ÷ 字号），不要靠缩小字号")
         tiny = svgfix.small_text(body)
         if len(tiny) >= 3:  # a stray small label is fine; a page full of them is not
             out.setdefault(svg.name, []).append(
-                f"有 {len(tiny)} 处文字小于 12px，投影时看不清：" + "、".join(tiny[:6]) +
+                SOFT + f"有 {len(tiny)} 处文字小于 12px，投影时看不清：" + "、".join(tiny[:6]) +
                 "。正文改到 14px 以上、标签 12px 以上；放不下就精简文字或减少内容块，不要缩小字号")
     return out
 
@@ -456,6 +533,8 @@ def _checklist(path: Path, plan: dict[str, Any], *, pptx: Path, issues: list[str
                review: list[str]) -> None:
     lines = [f"# 作者核对清单：{plan['title']}", "", f"PPT：{pptx.name}（共 {len(plan['pages'])} 页）。"
              "这个文件只给作者看，不在 PPT 里。", ""]
+    if plan.get("source_notes"):
+        lines += ["## 附件读取情况", ""] + [f"- {x}" for x in plan["source_notes"]] + [""]
     if plan["checks"]:
         lines += ["## 需要核实的事实和数字", ""] + [f"- [ ] {x}" for x in plan["checks"]] + [""]
     if plan.get("sources"):
@@ -493,7 +572,7 @@ async def ppt_make(ctx: TaskContext, cfg: Config, sc=None, *, text: str = "", fi
     else:
         ctx.progress(2, "读取输入…")
         source = (text or "").strip()
-        attached = await _read_sources(sk, files or [], tmp)
+        attached, source_notes = await _read_sources(cfg, sk, files or [], tmp)
         if attached:
             source = (source + "\n\n" + attached).strip()
         if len(source) < 4:
@@ -501,6 +580,7 @@ async def ppt_make(ctx: TaskContext, cfg: Config, sc=None, *, text: str = "", fi
         lang = _language(language, source)
         plan = await make_plan(ctx, cfg, sk, source=source, input_kind=input_kind, expand=expand, pages=pages,
                                scene=scene, language=lang, extra=extra, research=research)
+        plan["source_notes"] = source_notes
     plan["logo_check"] = logo != "none"
     (tmp / "plan.json").write_text(json.dumps(plan, ensure_ascii=False, indent=1), encoding="utf-8")
     if plan_only:
@@ -560,6 +640,7 @@ async def ppt_make(ctx: TaskContext, cfg: Config, sc=None, *, text: str = "", fi
     fixes = await _client_text(ctx, cfg, files)
     ctx.progress(75, "最终质检…")
     issues = await _check_and_fix(ctx, cfg, sk, plan, project, files, rounds, 75, 77, "最终质检")
+    issues, soft_left = _split(issues)
     if issues:
         detail = "；".join(f"{k}: {v[0]}" for k, v in list(issues.items())[:3])
         raise PptMakeError(f"有 {len(issues)} 页没有通过 ppt-master 质检，无法导出：{detail[:600]}")
@@ -582,12 +663,14 @@ async def ppt_make(ctx: TaskContext, cfg: Config, sc=None, *, text: str = "", fi
             if k in files:
                 await _fix_page(cfg, plan, k, files[k], ["导出后检查发现这一页有形状或文字盖住了右上角的 IBM logo"
                                                          "（x≥1100, y≤64），把那里的内容移走，页眉不要有不透明底条。"])
-        if not await _checker(sk, project, plan.get("logo_check", True)):
+        if not _split(await _checker(sk, project, plan.get("logo_check", True)))[0]:
             await _export(sk, project, raw, transition)
             code, covered = await _logo(sk, raw, final, logo)
         if code == 3:
             leftover.append(f"第 {', '.join(map(str, covered))} 页的 logo 仍被遮挡，请在 PowerPoint 里把盖住右上角的形状改成无填充")
     leftover += [f"{k}: {'; '.join(v[:2])}" for k, v in issues.items()]
+    leftover += [f"{k}（版面，请在 PowerPoint 里看一眼）: " + "; ".join(e.removeprefix(SOFT)[:140] for e in v[:2])
+                 for k, v in soft_left.items()]
     checklist = deck / "作者核对清单.md"
     _checklist(checklist, plan, pptx=final, issues=leftover, fixes=fixes, review=review_notes)
     shutil.rmtree(tmp, ignore_errors=True)
