@@ -119,7 +119,9 @@ def find_action_bursts(cuts: list[float] | None, segments: list[dict[str, Any]],
             continue
         overlap = False
         for g0, g1 in (existing_gaps or []):
-            if not (t1 <= g0 or t0 >= g1):
+            inter = max(0.0, min(t1, g1) - max(t0, g0))
+            # Only consider it duplicate if > 60% of the burst is already inside an existing gap
+            if inter > 0.6 * (t1 - t0):
                 overlap = True
                 break
         if not overlap:

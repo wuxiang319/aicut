@@ -845,7 +845,7 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
             ctx.progress(49.4, f"核实 {len(mutation_lines)} 句重大死伤/动作情节在原片中的真实死因与动作…")
             for ml in mutation_lines:
                 t = ml["time"]
-                cand_shots = _vl.sample_recall_shots(cuts, max(0.0, t - 4.0), t + 3.0, max_shots=4)
+                cand_shots = _vl.sample_recall_shots(cuts, max(0.0, t - 12.0), t + 3.0, max_shots=5)
                 if cand_shots:
                     try:
                         cands = await _vl.build_recall_candidates(cfg, src, cand_shots)
