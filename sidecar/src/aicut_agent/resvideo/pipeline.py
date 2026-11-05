@@ -24,7 +24,7 @@ from ..client import ShotcutClient
 from ..config import Config
 from ..tasks import TaskContext
 from . import prompts as P
-from .footage import Footage, FootageError
+from .footage import MAX_PREVIEW_VIDEO, Footage, FootageError, channels_in
 
 log = logging.getLogger("aicut.resvideo")
 
@@ -255,13 +255,15 @@ def _pieces_for(seg_need: float, shots: list[dict[str, Any]]) -> tuple[list[dict
 
 
 async def _pick_videos(writer, segs: list[dict[str, Any]], cands: list[dict[str, Any]], max_videos: int,
-                       need: list[int] | None = None) -> dict[int, list[str]]:
+                       need: list[int] | None = None, subject: str = "") -> dict[int, list[str]]:
     seg_text = "\n".join(f"第 {k} 段：{s['visual'] or s['text'][:40]}" for k, s in enumerate(segs, 1)
                          if need is None or k in need)
     cand_text = "\n".join(f"{c['id']}：{c['title'][:90]} · {c['channel'][:30]} · {int(c['duration'] // 60)} 分 "
-                          f"{int(c['duration'] % 60)} 秒" for c in cands)
+                          f"{int(c['duration'] % 60)} 秒{' · 作者点名的频道' if c.get('hinted') else ''}" for c in cands)
     data = await writer.ask_json(P.PICK_SYSTEM, P.PICK.format(max_videos=max_videos, segments=seg_text,
-                                                              candidates=cand_text), max_tokens=6000)
+                                                              candidates=cand_text,
+                                                              subject=subject.strip()[:800] or "（未给出）"),
+                                 max_tokens=6000)
     ids = {c["id"] for c in cands}
     out: dict[int, list[str]] = {}
     for k, v in ((data.get("picks") if isinstance(data, dict) else {}) or {}).items():
@@ -354,6 +356,7 @@ async def _stock_fill(ctx: TaskContext, cfg: Config, fx: Footage, seg: dict[str,
     cands = [c for c, th in zip(cands, thumbs) if th]
     thumbs = [th for th in thumbs if th]
     parts: list[dict[str, Any]] = [{"type": "text", "text": P.STOCK_SCORE.format(
+        subject=(getattr(fx, "subject", "") or "（未给出）")[:600],
         text=seg["text"][:160], visual=seg.get("visual", "")[:160], avoid=plan["avoid"] or "（无）")}]
     for k, th in enumerate(thumbs, 1):
         parts += [{"type": "text", "text": f"候选 {k}："}, {"type": "image_url", "image_url": {"url": th}}]
@@ -397,6 +400,7 @@ async def research_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *, to
                          script_text: str | None = None, voice: str = "news_male", voice_name: str | None = None,
                          engine: str | None = None, rate: float | None = None, bgm: dict[str, Any] | None = None,
                          subtitles: bool = True, subtitle_template: str = "", vetting: str = "strict_crop",
+                         strict_vetting: bool = False,
                          title: str = "", output_dir: str | None = None, force: bool = False,
                          export: bool = True) -> dict[str, Any]:
     from ..ai import tts
@@ -454,22 +458,41 @@ async def research_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *, to
     needs = [round((starts[k + 1] if k + 1 < len(starts) else total) - starts[k], 3) for k in range(len(starts))]
 
     # 3. footage: search -> pick -> label shots -------------------------------------------------
-    fx = Footage(ctx, cfg, writer, out, crop_subs=vetting != "strict", crop_wm=vetting == "crop_corner")
-    ctx.progress(21, "在 YouTube 上搜素材…")
+    # strict_vetting (off by default): drop shots with a host on camera, subtitles, tickers, logos, slides or
+    # picture-in-picture. Off, broadcast graphics stay in the footage, which matters for sports / esports
+    # matches: their scoreboard, player cameras and logos made every real match shot "unclean", and the
+    # gaps were then filled with unrelated stock footage.
+    fx = Footage(ctx, cfg, writer, out, crop_subs=vetting != "strict", crop_wm=vetting == "crop_corner",
+                 strict=bool(strict_vetting))
+    # what the author asked for: the picker, the stock fallback and the re-search must know the subject, because
+    # "some other team / some gamer" is a wrong picture when the video is about one team
+    subject = "\n".join(x.strip() for x in (topic, directions, extra) if x and x.strip())
+    fx.subject = subject
+    channels = channels_in(topic, directions, extra)  # e.g. https://www.youtube.com/@lolesports
+    ctx.progress(21, "在 YouTube 上搜素材…" + (f"（含作者点名的 {len(channels)} 个频道）" if channels else ""))
     queries = list(dict.fromkeys(q for s in segs for q in s["queries"][:3]))
     sem = asyncio.Semaphore(4)
 
     async def one(q: str) -> list[dict[str, Any]]:
         async with sem:
             return await fx.search(q, 8)
-    found = await asyncio.gather(*(one(q) for q in queries))
+
+    async def in_channel(q: str, ch: str) -> list[dict[str, Any]]:
+        async with sem:
+            return await fx.search(q, 8, channel=ch)
+
+    # inside the named channels: the first (most specific) query of every segment first, at most 14
+    channel_qs = list(dict.fromkeys([*(s["queries"][0] for s in segs if s["queries"]), *queries]))[:14]
+    found = await asyncio.gather(*(one(q) for q in queries),
+                                 *(in_channel(q, ch) for ch in channels for q in channel_qs))
     cands = sorted({c["id"]: c for lst in found for c in lst}.values(), key=lambda c: -c["score"])
-    cands = [c for c in cands if c["score"] > -4][:80]
+    # videos longer than the preview limit cannot be examined: do not let them take a pick
+    cands = [c for c in cands if c["score"] > -4 and c["duration"] <= MAX_PREVIEW_VIDEO][:80]
     if not cands:
         raise FootageError("YouTube 上没有搜到可用的视频（检查网络，或者 AI > YouTube 视频中文配音 里先登录 YouTube）")
     max_videos = max(6, min(16, round(len(segs) * 0.5)))
     ctx.progress(28, f"AI 从 {len(cands)} 个候选里挑可能有纯素材的视频…")
-    picks = await _pick_videos(writer, segs, cands, max_videos)
+    picks = await _pick_videos(writer, segs, cands, max_videos, subject=subject)
     order: list[str] = []
     for n in sorted(picks):
         for v in picks[n]:
@@ -513,6 +536,7 @@ async def research_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *, to
         try:
             gaps = await writer.ask_json(P.GAP_SYSTEM, P.GAP.format(
                 segments="\n".join(f"第 {k} 段：{segs[k - 1]['text'][:80]}（想要：{segs[k - 1]['visual'][:80]}）" for k in weak),
+                subject=subject.strip()[:800] or "（未给出）",
                 tried="\n".join(tried[:40])), max_tokens=3000)
             for g in (gaps.get("gaps") if isinstance(gaps, dict) else []) or []:
                 extra_q += [str(q).strip() for q in g.get("queries") or [] if str(q).strip()][:3]
@@ -521,11 +545,13 @@ async def research_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *, to
         if not extra_q:
             extra_q = [q for k in weak for q in segs[k - 1]["queries"][:2] + [segs[k - 1]["visual"]] if q]
         extra_q = list(dict.fromkeys(extra_q))[:24]
-        more = await asyncio.gather(*(one(q) for q in extra_q))
+        more = await asyncio.gather(*(one(q) for q in extra_q),
+                                    *(in_channel(q, ch) for ch in channels for q in extra_q[:8]))
         fresh = [c for c in sorted({c["id"]: c for lst in more for c in lst}.values(), key=lambda c: -c["score"])
-                 if c["id"] not in vno and c["score"] > -4][:40]
+                 if c["id"] not in vno and c["score"] > -4 and c["duration"] <= MAX_PREVIEW_VIDEO][:40]
         if fresh:
-            picks2 = await _pick_videos(writer, segs, fresh, max(3, min(8, 2 * len(weak))), need=weak)
+            picks2 = await _pick_videos(writer, segs, fresh, max(3, min(8, 2 * len(weak))), need=weak,
+                                        subject=subject)
             new = list(dict.fromkeys(v for vs in picks2.values() for v in vs))[:8]
             for v in new:
                 vno[v] = len(vno) + 1

@@ -19,6 +19,7 @@ from typing import Any
 
 import httpx
 
+from . import llmcall
 from .config import Config
 from .tasks import TaskContext
 
@@ -60,7 +61,8 @@ def _text_call_payload(cfg: Config, messages: list[dict[str, Any]], vision: bool
 
     base, key = _endpoint(cfg, "llm")
     model = (cfg.get("llm", "vision_model") or cfg.get("llm", "chat_model")) if vision else cfg.get("llm", "chat_model")
-    return base, key, {"model": model, "messages": messages, "temperature": 0.7, "max_tokens": 16000}
+    return base, key, llmcall.apply(cfg, {"model": model, "messages": messages, "temperature": 0.7,
+                                          "max_tokens": 16000})
 
 
 async def ask_text(cfg: Config, messages: list[dict[str, Any]], vision: bool) -> str:
@@ -71,12 +73,15 @@ async def ask_text(cfg: Config, messages: list[dict[str, Any]], vision: bool) ->
                                  timeout=httpx.Timeout(timeout, connect=20)) as client:
         for _attempt in range(2):
             try:
-                r = await client.post("/chat/completions", json=payload)
+                r = await llmcall.post_chat(client, payload)
             except httpx.HTTPError as e:
                 last = f"大模型接口连接失败：{e}"
                 continue
             if r.status_code >= 400:
                 last = f"大模型接口 HTTP {r.status_code}: {r.text[:300]}"
+                if llmcall.is_rejection(r.status_code, r.text, payload):
+                    llmcall.drop(payload, r.text)
+                    continue
                 if r.status_code in (400, 401, 403, 404):
                     break
                 continue

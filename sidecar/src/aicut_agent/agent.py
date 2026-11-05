@@ -32,13 +32,17 @@ from typing import Any
 import httpx
 
 from .ai.llm import _endpoint
-from . import logs
+from . import llmcall, logs
+from .llmcall import StreamAccumulator, _merge_delta  # noqa: F401 - used here and by the tests
 from .config import Config, config_dir
 
 log = logging.getLogger("aicut.agent")
 
 KEEP_IMAGES = 2
 EMPTY_RETRIES = 3  # empty answers from the model in a row before giving up
+CONTINUE_MAX = 12  # "continue" requests in a row when the model's answer is cut off by its output limit
+CONTINUE_PROMPT = ("（系统提示：你上一条回复因为输出长度限制被截断了。请从断开的地方直接接着写，"
+                   "不要重复已经写过的内容，也不要加开场白。）")
 # Tool results older than the newest KEEP_RESULTS ones are cut to RESULT_STUB characters, so that a long
 # turn (no step limit) does not drag an ever growing history to the model.
 KEEP_RESULTS = 20
@@ -215,70 +219,27 @@ def needs_confirmation(name: str, args: dict[str, Any]) -> str | None:
     return None
 
 
+class _BadMaxTokens(RuntimeError):
+    """The endpoint refused the max_tokens we sent (too large for the model, or not supported)."""
+
+
+class _BadReasoning(RuntimeError):
+    """The endpoint / model does not accept reasoning_effort."""
+
+
+def _raise_http(status: int, body: str, payload: dict[str, Any]) -> None:
+    low = body.lower()
+    if llmcall.is_rejection(status, body, payload):
+        raise _BadReasoning(body[:200])
+    if (status in (400, 422) and "max_tokens" in payload
+            and ("max_tokens" in low or "max_completion_tokens" in low or "output token" in low
+                 or "maximum" in low and "token" in low)):
+        raise _BadMaxTokens(body[:200])
+    raise RuntimeError(f"大模型接口 HTTP {status}: {body[:400]}")
+
+
 class _NoStream(RuntimeError):
     pass
-
-
-def _merge_delta(dst: dict[str, Any], src: dict[str, Any]) -> None:
-    """Streaming deltas: strings are appended, dicts merged, everything else replaced."""
-    for k, v in src.items():
-        if v is None:
-            continue
-        if isinstance(v, str) and isinstance(dst.get(k), str) and k not in ("id", "type", "role", "name"):
-            dst[k] += v
-        elif isinstance(v, dict):
-            _merge_delta(dst.setdefault(k, {}), v)
-        else:
-            dst[k] = v
-
-
-class StreamAccumulator:
-    """Builds the assistant message from OpenAI-style SSE lines ('data: {...}').
-    feed() returns the new visible text of that line."""
-
-    def __init__(self):
-        self.msg: dict[str, Any] = {"role": "assistant"}
-        self.calls: dict[int, dict[str, Any]] = {}
-
-    def feed(self, line: str) -> str:
-        line = line.strip()
-        if not line.startswith("data:"):
-            return ""
-        data = line[5:].strip()
-        if not data or data == "[DONE]":
-            return ""
-        try:
-            chunk = json.loads(data)
-        except json.JSONDecodeError:
-            return ""
-        if chunk.get("error"):
-            raise RuntimeError(f"大模型接口出错：{str(chunk['error'])[:300]}")
-        text = ""
-        for choice in chunk.get("choices") or []:
-            if choice.get("finish_reason"):
-                self.finish_reason = choice["finish_reason"]
-            delta = choice.get("delta") or choice.get("message") or {}
-            for tc in delta.get("tool_calls") or []:
-                idx = int(tc.get("index", len(self.calls)))
-                _merge_delta(self.calls.setdefault(idx, {"type": "function", "function": {"name": "", "arguments": ""}}),
-                             {k: v for k, v in tc.items() if k != "index"})
-            rest = {k: v for k, v in delta.items() if k != "tool_calls"}
-            if isinstance(rest.get("content"), str):
-                text += rest["content"]
-            _merge_delta(self.msg, rest)
-        return text
-
-    finish_reason = ""
-
-    def message(self) -> dict[str, Any]:
-        msg = dict(self.msg)
-        if self.calls:
-            msg["tool_calls"] = [self.calls[i] for i in sorted(self.calls)]
-            for n, c in enumerate(msg["tool_calls"]):
-                c.setdefault("id", f"call_{n}")
-        if not msg.get("content"):
-            msg["content"] = msg.get("content") or None
-        return msg
 
 
 def chats_dir() -> Path:
@@ -409,11 +370,29 @@ class ChatSession:
                    "messages": [{"role": "system", "content": self.system_prompt() + await self._context()}]
                    + self.messages,
                    "tools": tools}
+        # Many gateways cap a reply at a small default (a few hundred tokens for some) when max_tokens is
+        # missing, which cut long answers in the middle of a list. Ask for a large limit explicitly.
+        limit_tokens = self.reply_max_tokens()
+        if limit_tokens and not ChatSession._no_max_tokens:
+            payload["max_tokens"] = limit_tokens
+        # the 思考模式 setting (AI 设置 > 大模型), read for every request: a change applies to the next message
+        llmcall.apply(self.cfg, payload)
         for attempt, limit in enumerate(self.LLM_ATTEMPTS, 1):
             timeout = httpx.Timeout(limit, connect=15) if limit else httpx.USE_CLIENT_DEFAULT
             self._streamed = False
             try:
                 return await self._llm_once(client, payload, timeout)
+            except _BadReasoning as e:
+                # Not every model takes reasoning_effort (non-reasoning models answer 400): send without it.
+                llmcall.drop(payload, str(e))
+                continue
+            except _BadMaxTokens as e:
+                # This model / gateway does not accept the limit (or not this large): never send it again.
+                log.warning("LLM endpoint rejected max_tokens=%s, sending requests without it: %s",
+                            payload.get("max_tokens"), e)
+                ChatSession._no_max_tokens = True
+                payload.pop("max_tokens", None)
+                continue
             except (httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError) as e:
                 # Nothing has been shown yet and the request has no side effects: ask again.
                 if self._streamed or attempt == len(self.LLM_ATTEMPTS):
@@ -433,7 +412,7 @@ class ChatSession:
                 ChatSession._no_stream = True
         resp = await client.post("/chat/completions", json=payload, timeout=timeout)
         if resp.status_code >= 400:
-            raise RuntimeError(f"大模型接口 HTTP {resp.status_code}: {resp.text[:400]}")
+            _raise_http(resp.status_code, resp.text, payload)
         choice = resp.json()["choices"][0]
         self._finish = choice.get("finish_reason") or ""
         return choice["message"]
@@ -441,6 +420,13 @@ class ChatSession:
     _streamed = False  # text of the current attempt already shown (no retry then)
     _finish = ""  # finish_reason of the last model answer (for the log)
     _no_stream = False  # the endpoint rejected stream=true once; do not try again
+    _no_max_tokens = False  # the endpoint rejected max_tokens once; do not send it again
+
+    def reply_max_tokens(self) -> int:
+        try:
+            return max(0, int(self.cfg.get("llm", "chat_max_tokens") or 0))
+        except (TypeError, ValueError):
+            return 0
 
     async def _llm_stream(self, client: httpx.AsyncClient, payload: dict[str, Any],
                           timeout: Any = httpx.USE_CLIENT_DEFAULT) -> dict[str, Any]:
@@ -452,10 +438,11 @@ class ChatSession:
                 body = (await resp.aread()).decode("utf-8", "replace")
                 if resp.status_code in (400, 404, 422) and "stream" in body.lower():
                     raise _NoStream(body[:200])
-                raise RuntimeError(f"大模型接口 HTTP {resp.status_code}: {body[:400]}")
+                _raise_http(resp.status_code, body, payload)
             if "text/event-stream" not in resp.headers.get("content-type", "") and \
                     "json" in resp.headers.get("content-type", ""):
                 data = json.loads(await resp.aread())  # the server ignored stream=true
+                self._finish = data["choices"][0].get("finish_reason") or ""
                 return data["choices"][0]["message"]
             async for line in resp.aiter_lines():
                 text = acc.feed(line)
@@ -531,6 +518,7 @@ class ChatSession:
                                          timeout=httpx.Timeout(timeout, connect=15)) as client:
                 step = 0
                 empty = 0
+                cut_off = 0
                 max_steps = self.max_steps()
                 while True:
                     if max_steps and step >= max_steps:
@@ -562,14 +550,25 @@ class ChatSession:
                         step -= 1
                         continue
                     empty = 0
+                    log.info("model answer: %d chars, %d tool calls, finish_reason=%s",
+                             len(msg.get("content") or ""), len(msg.get("tool_calls") or []), self._finish or "?")
                     self.messages.append(msg)
                     if msg.get("content"):
                         self.emit("assistant", text=msg["content"])
                     calls = msg.get("tool_calls") or []
                     if not calls:
+                        if self._finish == "length" and msg.get("content") and cut_off < CONTINUE_MAX:
+                            # Cut off by the output limit in the middle of the answer: let it go on.
+                            cut_off += 1
+                            log.info("answer cut off by the output limit (%d chars), asking to continue %d/%d",
+                                     len(msg["content"]), cut_off, CONTINUE_MAX)
+                            self.messages.append({"role": "user", "content": CONTINUE_PROMPT})
+                            step -= 1
+                            continue
                         if self._take_pending():  # the user added something while it answered
                             continue
                         break
+                    cut_off = 0
                     pending_images: list[str] = []
                     for call in calls:
                         name = call["function"]["name"]

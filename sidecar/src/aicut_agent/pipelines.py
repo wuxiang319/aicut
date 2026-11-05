@@ -257,7 +257,7 @@ async def test_services(ctx: TaskContext, cfg: Config, sc: ShotcutClient) -> dic
     async def llm():
         async with OpenAICompat(cfg, "llm") as api:
             reply = await api.chat([{"role": "user", "content": "回复“好”"}],
-                                   cfg.get("llm", "chat_model"), max_tokens=5)
+                                   cfg.get("llm", "chat_model"), max_tokens=5, thinking=False)
         return f"{api.base}，{cfg.get('llm', 'chat_model')} 回复：{reply.strip()[:20]}"
 
     async def azure():

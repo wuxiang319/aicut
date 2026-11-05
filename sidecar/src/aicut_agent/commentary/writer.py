@@ -8,6 +8,7 @@ from typing import Any
 
 import httpx
 
+from .. import llmcall
 from ..ai.llm import _endpoint
 from ..config import Config
 
@@ -39,7 +40,10 @@ COMMON_RULES = """写作硬规则（来自电影深度解说 / 剧集解说 SOP�
 6. 时间只往前走：后一句的 anchor 不早于前一句（钩子前 2 句除外）；相邻两句尽量用不同台词。
 7. 每句 12~28 个汉字，一句讲一件事，口语化，不堆形容词，不用“其实”“可以说”凑字。数字和外文人名写成中文读法。
 8. 场景里“[画面 V012 · 18 秒]”是没有台词、只靠画面交代的情节（★ = 推动剧情）。★ 的画面段要写进解说：这时 anchor 直接写它的编号
-   （例如 "V012"），scene 写它所在的场景，解说描述画面里发生的事；画面段不能当原声 quote。
+   （例如 "V012"），scene 写它所在的场景；画面段不能当原声 quote。
+   这类句子要和其它句子一个口吻：把它当成剧情事件来讲，主语是人物，写他做了什么、发现了什么、结果如何，并和前后台词讲到的剧情接上
+   （用人物名、因果、承接），不要照抄“[画面]”那行的字。**禁止**出现“此时/这时画面中”“画面里出现了”“镜头”“可以看到”“只见”
+   这类描述图片的说法（写“林夏推开仓库门，地上的血迹让她愣住了”，不写“此时画面中出现了一扇门和血迹”）。
 9. 每一段至少落到一层：关键细节（凭什么看出来）、动机与反差、核心戏剧问题。每 60~90 秒要有一个小钩子（反转、新疑问、原声）。
 10. 原声插句（type=quote）：在反转、摊牌、告白、怒斥、金句处，挑一句清晰的完整台词（2~5 秒，有头有尾），anchor 写整句原文，subtitle 写忠实的中文译文（≤16 字；原片是中文就照抄）。quote 前一句解说做铺垫（不预告台词内容），后一句说后果/反应；前后解说不能依赖原声一定播出（不写“他说道：”）。两条 quote 之间至少隔 3 句解说。
 """
@@ -81,6 +85,7 @@ class Writer:
         }
         if max_tokens:
             payload["max_tokens"] = max_tokens
+        llmcall.apply(self.cfg, payload)  # 思考模式 (AI 设置 > 大模型), read for every call
         last = None
         timeout = max(180.0, float(self.cfg.get("llm", "timeout") or 120))
         async with httpx.AsyncClient(base_url=self.base, headers={"Authorization": f"Bearer {self.key}"},
@@ -88,12 +93,15 @@ class Writer:
             for attempt in range(retries + 1):
                 self.calls += 1
                 try:
-                    resp = await client.post("/chat/completions", json=payload)
+                    resp = await llmcall.post_chat(client, payload)
                 except httpx.HTTPError as e:
                     last = LlmError(f"大模型接口连接失败：{e}")
                     continue
                 if resp.status_code >= 400:
                     last = LlmError(f"大模型接口 HTTP {resp.status_code}: {resp.text[:300]}")
+                    if llmcall.is_rejection(resp.status_code, resp.text, payload):
+                        llmcall.drop(payload, resp.text)  # this model takes no reasoning_effort: ask again without
+                        continue
                     if resp.status_code in (400, 401, 403, 404):
                         break
                     continue
@@ -294,12 +302,36 @@ class Writer:
                         f"该时刻台词：{it.get('dialogue') or '（无）'}")
         user = f"""下面这些解说句和画面对不上。按每句标注的问题改写，同时尽量保留它在故事里的作用（推进剧情/铺垫/反应）。
 12~28 字，口语化，不写画面和台词里没有的具体事实，不要以“他/她说”开头。
+用讲剧情的口吻，主语是人物；不要写“此时画面中”“画面里出现”“镜头”“可以看到”这类描述图片的话。
 
 {chr(10).join(rows)}
 
 输出 JSON：{{"rewrites": [{{"id": "u_001", "text": "新解说"}}]}}"""
         data = await self.ask_json("你是影视解说编辑。只输出 JSON。", user)
         return {r["id"]: r["text"] for r in ((data.get("rewrites") if isinstance(data, dict) else data) or [])
+                if isinstance(r, dict) and r.get("id") and r.get("text")}
+
+    async def restyle_picture_lines(self, items: list[dict[str, Any]], cast: str = "") -> dict[str, str]:
+        """Narration written for dialogue-free stretches that still reads like an image caption
+        ("此时画面中出现了…"). items: [{id, text, seen, prev, next}] -> {id: new text}"""
+        if not items:
+            return {}
+        rows = [f"{it['id']} | 原句「{it['text']}」| 这段画面里发生的事：{it.get('seen', '')} | "
+                f"上一句解说：「{it.get('prev') or '（无）'}」| 下一句解说：「{it.get('next') or '（无）'}」" for it in items]
+        user = f"""下面这些解说句是给没有台词的一段画面写的，但读起来像在描述图片（“此时画面中出现了……”“镜头里……”），
+和前后靠台词写出来的剧情解说格格不入。请改写成同一个解说员的口吻：
+- 把它当成剧情事件来讲，主语是人物，说他做了什么、发现了什么、结果怎样；
+- 和上一句、下一句接得上（承接、因果、人物名保持一致），不要突然换一种说话方式；
+- 12~28 字，口语化；只写“这段画面里发生的事”里有的内容，不加新的具体事实，不猜动机；
+- 不出现“此时/这时”开头，也不出现“画面”“镜头”“图像”“出现了”“可以看到”“只见”。
+{('人物表：' + cast) if cast else ''}
+
+{chr(10).join(rows)}
+
+输出 JSON：{{"rewrites": [{{"id": "u_001", "text": "新解说"}}]}}"""
+        data = await self.ask_json("你是影视解说编辑，负责统一解说文案的口吻。只输出 JSON。", user)
+        return {str(r["id"]): " ".join(str(r["text"]).split())
+                for r in ((data.get("rewrites") if isinstance(data, dict) else data) or [])
                 if isinstance(r, dict) and r.get("id") and r.get("text")}
 
     async def recap_lines(self, prev_scenes_text: str, current_scenes_text: str, dossier: dict[str, Any],

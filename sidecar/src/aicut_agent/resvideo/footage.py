@@ -21,6 +21,7 @@ import logging
 import re
 import shutil
 from pathlib import Path
+from urllib.parse import quote_plus
 from typing import Any
 
 from ..ai.audio import find_ffmpeg
@@ -31,12 +32,28 @@ from . import prompts as P
 log = logging.getLogger("aicut.resvideo")
 
 BAD = {"host", "subtitles", "ticker", "watermark", "slide", "pip", "screen", "title", "blurry"}
+NEVER_OK = {"title", "blurry"}  # rejected even when the overlay check is off
 NEG = re.compile(r"(reaction|reacts?\b|podcast|interview|explained|explainer|analysis|review|vlog|livestream|"
                  r"live stream|\blive\b|commentary|reacting|tier list|ranking|top \d+|my |i tried|news update|"
                  r"解说|分析|评测|点评|直播|访谈|播客|讲解|吐槽|盘点|科普|观察|评论|揭秘|真相|带你|聊聊)", re.I)
 POS = re.compile(r"(footage|b-?roll|\braw\b|4k|official|drone|aerial|cinematic|stock|archive|archival|newsreel|"
                  r"compilation|no commentary|原声|纯享|无解说|实拍|航拍|官方|高清|现场|影像)", re.I)
-MAX_PREVIEW_VIDEO = 1800  # longer videos are not previewed (mostly talks, streams, full programmes)
+MAX_PREVIEW_VIDEO = 3600  # longer videos are not previewed (mostly talks, streams, full programmes);
+# a match day or a full game from an official channel is 30-50 minutes
+HINTED_BONUS = 3.0  # score of a video from a channel the author named
+CHANNEL_RE = re.compile(r"https?://(?:www\.|m\.)?youtube\.com/(@[\w.\-%]+|channel/UC[\w\-]{20,}|c/[\w.\-%]+|user/[\w.\-%]+)",
+                        re.I)
+
+
+def channels_in(*texts: str) -> list[str]:
+    """YouTube channel URLs the author wrote in the topic / directions (https://www.youtube.com/@lolesports)."""
+    out: list[str] = []
+    for t in texts:
+        for m in CHANNEL_RE.finditer(t or ""):
+            url = "https://www.youtube.com/" + m.group(1)
+            if url not in out:
+                out.append(url)
+    return out
 MAX_SHOTS = 60  # shots labelled per video
 SHEET = 12  # shots per contact sheet (4 x 3)
 
@@ -62,12 +79,16 @@ CORNERS = {"tl", "tr", "bl", "br"}
 WM_CUT = 0.22  # assumed size of a corner logo (fraction of the frame) when the model gives none
 
 
-def crop_box(shot: dict[str, Any], crop_subs: bool, crop_wm: bool) -> list[float] | None | bool:
+def crop_box(shot: dict[str, Any], crop_subs: bool, crop_wm: bool, strict: bool = True) -> list[float] | None | bool:
     """The part of the frame to keep, [x0, y0, x1, y1] in 0..1; None = the whole frame; False = unusable.
 
     Strict: any host / subtitles / ticker / watermark / slide / ... rejects the shot, except subtitles
-    only at the bottom (crop_subs: keep what is above them) and, with crop_wm, a small logo in one corner."""
+    only at the bottom (crop_subs: keep what is above them) and, with crop_wm, a small logo in one corner.
+    Not strict: broadcast graphics are part of the footage (a match with its scoreboard, player cameras and
+    logos); only black / title cards and unusably blurry shots are rejected."""
     issues = set(shot.get("issues") or [])
+    if not strict:
+        return False if issues & NEVER_OK else None
     hard = issues & BAD
     corner = str(shot.get("wm_corner") or "").lower()
     if hard - {"watermark"} or ("watermark" in hard and not (crop_wm and corner in CORNERS)):
@@ -100,17 +121,17 @@ def crop_box(shot: dict[str, Any], crop_subs: bool, crop_wm: bool) -> list[float
     return None if (x0, y0, x1, y1) == (0.0, 0.0, 1.0, 1.0) else [round(v, 3) for v in (x0, y0, x1, y1)]
 
 
-def usable(shot: dict[str, Any], crop_subs: bool, crop_wm: bool = False) -> bool:
-    return crop_box(shot, crop_subs, crop_wm) is not False
+def usable(shot: dict[str, Any], crop_subs: bool, crop_wm: bool = False, strict: bool = True) -> bool:
+    return crop_box(shot, crop_subs, crop_wm, strict) is not False
 
 
 class Footage:
     def __init__(self, ctx: TaskContext, cfg: Config, writer, out: Path, *, crop_subs: bool = True,
-                 crop_wm: bool = False):
+                 crop_wm: bool = False, strict: bool = True):
         from .. import ytdub
 
         self.ctx, self.cfg, self.writer, self.out = ctx, cfg, writer, out
-        self.crop_subs, self.crop_wm = crop_subs, crop_wm
+        self.crop_subs, self.crop_wm, self.strict = crop_subs, crop_wm, strict
         self.cache = work_dir(cfg) / "resvideo-cache"
         self.cache.mkdir(parents=True, exist_ok=True)
         self.ytdlp = ytdub.find_ytdlp()
@@ -161,8 +182,14 @@ class Footage:
             return code, text
         return 1, "yt-dlp 失败"
 
-    async def search(self, query: str, n: int = 8) -> list[dict[str, Any]]:
-        code, text = await self.run([f"ytsearch{n}:{query}", "--flat-playlist", "-J"], timeout=120)
+    async def search(self, query: str, n: int = 8, channel: str | None = None) -> list[dict[str, Any]]:
+        """YouTube search, or (channel = a channel URL the author named) a search inside that channel."""
+        if channel:
+            args = [f"{channel.rstrip('/')}/search?query={quote_plus(query)}", "--playlist-end", str(n),
+                    "--flat-playlist", "-J"]
+        else:
+            args = [f"ytsearch{n}:{query}", "--flat-playlist", "-J"]
+        code, text = await self.run(args, timeout=120)
         a = text.find("{")
         if code != 0 or a < 0:
             log.warning("search %s failed: %s", query, text[-300:])
@@ -180,8 +207,14 @@ class Footage:
                     "duration": float(e.get("duration") or 0), "views": e.get("view_count") or 0,
                     "url": f"https://www.youtube.com/watch?v={vid}"}
             item["score"] = score_meta(item)
-            self.meta.setdefault(vid, item)
-            out.append(item)
+            if channel:  # the author pointed at this channel: its videos come first
+                item["hinted"] = True
+                item["score"] += HINTED_BONUS
+            old = self.meta.setdefault(vid, item)
+            if channel and not old.get("hinted"):
+                old["hinted"] = True
+                old["score"] = item["score"]
+            out.append(old)
         return out
 
     # ---------------------------------------------------------------- analysis
@@ -311,7 +344,7 @@ class Footage:
         out = []
         for k, s in enumerate(shots, 1):
             s = dict(s, id=f"v{vno}s{k}", vid=vid, url=meta.get("url"), title=meta.get("title", ""))
-            s["crop"] = crop_box(s, self.crop_subs, self.crop_wm)
+            s["crop"] = crop_box(s, self.crop_subs, self.crop_wm, self.strict)
             s["ok"] = s["crop"] is not False
             self.shots[s["id"]] = s
             out.append(s)
@@ -411,7 +444,8 @@ class Footage:
                     k = int(item.get("n"))
                 except (TypeError, ValueError):
                     continue
-                issues = set(str(x) for x in item.get("issues") or []) & (BAD | {"subtitles", "mismatch"})
+                known = (BAD | {"subtitles", "mismatch"}) if self.strict else (NEVER_OK | {"mismatch"})
+                issues = set(str(x) for x in item.get("issues") or []) & known
                 if 1 <= k <= len(nums) and issues:
                     bad[nums[k - 1]] = sorted(issues)
         return bad

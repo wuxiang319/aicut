@@ -610,7 +610,7 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
             ctx.progress(30.5, f"看没有台词的 {len(gaps)} 段画面…")
             try:
                 visuals = await _cached(work / "visual_gaps.json",
-                                        {**key, "v": 1, "gaps": [list(g) for g in gaps]}, look) or []
+                                        {**key, "v": 2, "gaps": [list(g) for g in gaps]}, look) or []
             except Exception as e:  # noqa: BLE001 - dialogue only, as before
                 report["visual_gaps_error"] = str(e)[:200]
         report["visual_gaps"] = {"stretches": len(gaps), "described": len(visuals),
@@ -727,6 +727,41 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
         if is_quote:
             u.quote_end = sentence_end(tokens, segments, m)
         units.append(u)
+
+    # 4a. Lines about dialogue-free stretches must sound like the rest of the narration -----
+    if visuals:
+        def vis_of(u: Unit) -> dict[str, Any] | None:
+            return vis_map.get(str(u.anchor or "").strip().strip("[]").replace("画面", "").strip())
+
+        narr = [u for u in units if u.kind == "narr"]
+        todo = []
+        for k, u in enumerate(narr):
+            v = vis_of(u)
+            if v is None and not _vl.META_START.match(u.text):
+                continue  # dialogue-anchored lines are only touched when they open like an image caption
+            if _vl.is_meta(u.text):
+                todo.append({"id": u.id, "text": u.text, "seen": (v or {}).get("text", ""),
+                             "prev": narr[k - 1].text if k > 0 else "",
+                             "next": narr[k + 1].text if k + 1 < len(narr) else ""})
+        report["picture_lines_restyled"] = 0
+        if todo:
+            ctx.progress(49.2, f"{len(todo)} 句看图写的解说像在描述图片，改成和台词解说一致的口吻…")
+            cast_names = "；".join(f"{c.get('name')}：{c.get('note', '')}" for c in outline.get("characters", [])[:16]
+                                  if isinstance(c, dict) and c.get("name"))
+            try:
+                new = await writer.restyle_picture_lines(todo, cast_names)
+            except Exception as e:  # noqa: BLE001 - keep the original wording
+                new = {}
+                report["picture_lines_error"] = str(e)[:200]
+            by_unit = {u.id: u for u in units}
+            for uid, text in new.items():
+                u = by_unit.get(uid)
+                if u is None or not text:
+                    continue
+                text = _vl.plain(text)
+                if len(text) >= 6 and not _vl.META_START.match(text):
+                    u.text = text
+                    report["picture_lines_restyled"] += 1
 
     # 4b. Quote check: re-listen to every candidate clip, fix cut-off endings ---------
     quotes = [u for u in units if u.kind == "quote"]

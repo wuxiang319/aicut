@@ -29,6 +29,7 @@ def _endpoint(cfg: Config, section: str) -> tuple[str, str]:
 class OpenAICompat:
     def __init__(self, cfg: Config, section: str = "llm"):
         self.base, key = _endpoint(cfg, section)
+        self._cfg, self._thinking = cfg, section == "llm"
         timeout = float(cfg.get("llm", "timeout") or 120)
         self._client = httpx.AsyncClient(
             base_url=self.base, timeout=httpx.Timeout(timeout, connect=15),
@@ -51,10 +52,23 @@ class OpenAICompat:
         resp = await self._check(await self._client.get("/models"))
         return [m.get("id", "") for m in resp.json().get("data", [])]
 
-    async def chat(self, messages: list[dict[str, Any]], model: str, **kwargs: Any) -> str:
+    async def chat(self, messages: list[dict[str, Any]], model: str, *, thinking: bool = True,
+                   **kwargs: Any) -> str:
+        """thinking=False: a tiny call (connection test, keyword translation) that skips the 思考模式 setting."""
+        from .. import llmcall
+
         payload = {"model": model, "messages": messages, **kwargs}
-        resp = await self._check(await self._client.post("/chat/completions", json=payload))
-        return resp.json()["choices"][0]["message"]["content"]
+        if thinking and self._thinking:
+            llmcall.apply(self._cfg, payload)
+        for _ in range(2):
+            resp = await llmcall.post_chat(self._client, payload)
+            if resp.status_code >= 400 and llmcall.is_rejection(resp.status_code, resp.text, payload):
+                llmcall.drop(payload, resp.text)  # this model takes no reasoning_effort: ask again without
+                continue
+            if resp.status_code >= 400:
+                raise ApiError(f"POST /chat/completions -> HTTP {resp.status_code}: {resp.text[:500]}")
+            return resp.json()["choices"][0]["message"].get("content") or ""
+        raise ApiError("POST /chat/completions -> reasoning_effort rejected")
 
     @staticmethod
     def image_part(path: Path) -> dict[str, Any]:

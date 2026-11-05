@@ -801,6 +801,7 @@ async def make_research_video(topic: str = "", directions: str = "", extra: str 
                               voice_name: str | None = None, rate: float | None = None,
                               bgm_mode: Literal["auto", "library", "online", "none"] = "auto",
                               bgm_library: str | None = None, subtitles: bool = True,
+                              strict_vetting: bool = False,
                               vetting: Literal["strict_crop", "strict", "crop_corner"] = "strict_crop",
                               title: str = "", discard_unsaved: bool = False, export: bool = True,
                               wait_sec: float = 60) -> str:
@@ -809,9 +810,11 @@ async def make_research_video(topic: str = "", directions: str = "", extra: str 
     queries -> voice-over -> YouTube footage vetted shot by shot: several candidates per segment,
     commentary / review / podcast videos pushed down, a 360p preview of each, every shot labelled
     by the vision model (host on camera, subtitles, news ticker, watermark, slide, picture-in-picture,
-    screen recording, title / black) -> only clean shots are used; vetting strict_crop (default) =
-    strict but subtitles only at the bottom are cropped away, strict = no crop, crop_corner = also
-    crop away a small logo in one corner -> shots assigned to segments, gaps searched again, then
+    screen recording, title / black). strict_vetting=false (default): only black / title cards and blurry
+    shots are dropped, broadcast graphics (scoreboard, player cameras, logos, caster overlays) stay, which
+    is what sports / esports match footage needs. strict_vetting=true: only clean shots are used, and
+    vetting strict_crop (default) = subtitles only at the bottom are cropped away, strict = no crop,
+    crop_corner = also crop away a small logo in one corner -> shots assigned to segments, gaps searched again, then
     Pexels / Pixabay -> clips re-checked -> NEW project: footage, voice, subtitles, title, music ->
     the MP4 (result 'video'), 素材来源.txt (video + seconds per segment) and 素材报告.json.
     script_only=true returns the editable script (script_text: '=== 第 N 段', 画面：, 搜索：q1 | q2,
@@ -829,8 +832,8 @@ async def make_research_video(topic: str = "", directions: str = "", extra: str 
     if bgm_library:
         bgm["library"] = bgm_library
     params = {**base, "script_text": script_text, "voice": voice, "voice_name": voice_name, "rate": rate,
-              "bgm": bgm, "subtitles": subtitles, "vetting": vetting, "title": title, "force": discard_unsaved,
-              "export": export}
+              "bgm": bgm, "subtitles": subtitles, "vetting": vetting, "strict_vetting": strict_vetting,
+              "title": title, "force": discard_unsaved, "export": export}
     return await _run_task("research_video", params, wait_sec)
 
 

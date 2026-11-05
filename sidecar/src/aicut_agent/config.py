@@ -74,6 +74,19 @@ SCHEMA: tuple[Section, ...] = (
         Field("timeout", "超时（秒）", 120, type="number"),
         Field("stream", "AI 助手流式输出", True, type="bool",
               help="回复边写边显示；接口不支持时会自动改回一次性返回"),
+        Field("thinking", "思考模式（thinking）", "high", type="choice",
+              choices=(("high", "高 high：想得最仔细，质量最好，回复更慢、更费 token"),
+                       ("medium", "中 medium：速度和质量折中"),
+                       ("low", "低 low：想得少，回复快"),
+                       ("minimal", "最少 minimal：几乎不思考，最快"),
+                       ("none", "关闭 none：不思考（部分模型不支持完全关闭）"),
+                       ("default", "不指定：用模型 / 接口自己的默认值")),
+              help="所有用到大模型的功能（AI 助手、一键解说、调研视频、创建 PPT、PPT 转视频、会议纪要……）共用这一个设置，"
+                   "作为 reasoning_effort 发给大模型。保存后下一次调用就生效，不用重启 AICut（正在跑的任务里已发出的请求不变）；"
+                   "模型或接口不支持这个参数时会自动忽略。连接测试、素材搜索词翻译这类很小的调用不带它"),
+        Field("chat_max_tokens", "AI 助手单次回复上限（token）", 16000, type="number",
+              help="很多接口不传这个值时默认只给几百到几千 token，长回复会被截断。回复仍被截断时 AI 会自动接着写；"
+                   "接口不接受这个值时会自动改成不传。0 = 不传，用接口默认值"),
     )),
     Section("chat", "AI 助手", help="AICut 里的“AI 助手”面板。", fields=(
         Field("confirm", "执行前确认", "never", type="choice",

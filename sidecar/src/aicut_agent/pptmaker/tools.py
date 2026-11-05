@@ -15,6 +15,7 @@ from typing import Any
 
 import httpx
 
+from .. import llmcall
 from ..config import Config
 
 log = logging.getLogger("aicut.pptmaker")
@@ -103,21 +104,24 @@ async def ask(cfg: Config, messages: list[dict[str, Any]], *, vision: bool = Fal
     from ..ai.llm import _endpoint
 
     base, key = _endpoint(cfg, "llm")
-    payload = {"model": _model(cfg, vision), "messages": messages, "temperature": temperature,
-               "max_tokens": max_tokens}
+    payload = llmcall.apply(cfg, {"model": _model(cfg, vision), "messages": messages, "temperature": temperature,
+                                  "max_tokens": max_tokens})
     timeout = max(600.0, float(cfg.get("llm", "timeout") or 120))
     last = ""
     async with httpx.AsyncClient(base_url=base, headers={"Authorization": f"Bearer {key}"},
                                  timeout=httpx.Timeout(timeout, connect=20)) as client:
         for attempt in range(3):
             try:
-                r = await client.post("/chat/completions", json=payload)
+                r = await llmcall.post_chat(client, payload)
             except httpx.HTTPError as e:
                 last = f"大模型接口连接失败：{e}"
                 await asyncio.sleep(3 + attempt * 5)
                 continue
             if r.status_code >= 400:
                 last = f"大模型接口 HTTP {r.status_code}: {r.text[:300]}"
+                if llmcall.is_rejection(r.status_code, r.text, payload):
+                    llmcall.drop(payload, r.text)
+                    continue
                 if r.status_code in (400, 401, 403, 404):
                     break
                 await asyncio.sleep(5 + attempt * 10)

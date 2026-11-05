@@ -389,7 +389,7 @@ async def english_query(cfg: Config, query: str, kind: str) -> str:
                 {"role": "system", "content": "Translate the user's stock-media search into 2-5 short English "
                                               "search keywords. Reply with the keywords only, no quotes."},
                 {"role": "user", "content": f"({KIND_NAMES[kind]}) {query}"}],
-                model=cfg.get("llm", "chat_model"), temperature=0)
+                model=cfg.get("llm", "chat_model"), temperature=0, thinking=False)
     except Exception:  # noqa: BLE001 - no LLM: search the original words
         return query
     words = re.sub(r"[\"'“”。，,\n]+", " ", text).strip()[:80]
