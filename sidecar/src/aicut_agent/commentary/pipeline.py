@@ -608,13 +608,13 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
         async def look() -> list[dict[str, Any]]:
             def prog(done: float, n: int) -> None:
                 ctx.progress(30.5, f"看没有台词的 {n} 段画面（打斗、发现、离开……只靠画面交代的剧情）… {done * 100:.0f}%")
-            got = await visuals_lib.describe(cfg, Writer(cfg), src, gaps, s.get("series_cast", ""), prog)
+            got = await visuals_lib.describe(cfg, Writer(cfg), src, gaps, s.get("series_cast", ""), prog, cuts=cuts)
             return got or None  # nothing described (vision model failed): not cached, retried next time
         if gaps:
             ctx.progress(30.5, f"看没有台词的 {len(gaps)} 段画面…")
             try:
                 visuals = await _cached(work / "visual_gaps.json",
-                                        {**key, "v": 3, "gaps": [list(g) for g in gaps]}, look) or []
+                                        {**key, "v": 4, "gaps": [list(g) for g in gaps]}, look) or []
             except Exception as e:  # noqa: BLE001 - dialogue only, as before
                 report["visual_gaps_error"] = str(e)[:200]
         report["visual_gaps"] = {"stretches": len(gaps), "described": len(visuals),

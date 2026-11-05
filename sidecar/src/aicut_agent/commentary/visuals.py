@@ -92,8 +92,8 @@ def find_action_bursts(cuts: list[float] | None, segments: list[dict[str, Any]],
     if len(valid_cuts) < 3:
         return []
 
-    # Identify individual short shots between cuts
-    shots = [(a, b) for a, b in zip(valid_cuts, valid_cuts[1:]) if 0.8 <= (b - a) <= 3.8]
+    # Identify individual short/action shots between cuts (action stunts/crashes can last up to 5.5s)
+    shots = [(a, b) for a, b in zip(valid_cuts, valid_cuts[1:]) if 0.8 <= (b - a) <= 5.5]
     if not shots:
         return []
 
@@ -130,15 +130,33 @@ def find_action_bursts(cuts: list[float] | None, segments: list[dict[str, Any]],
     return bursts[:max_bursts]
 
 
+def sample_gap_times(a: float, b: float, cuts: list[float] | None = None) -> list[float]:
+    """Sample key timestamps for a gap. If hard cuts exist inside the gap, sample across individual
+    shots so instantaneous stunt/crash actions are never missed."""
+    dur = b - a
+    in_cuts = [c for c in (cuts or []) if a + 0.4 < c < b - 0.4]
+    if in_cuts:
+        points = [a] + in_cuts + [b]
+        shot_mids = [(p0 + p1) / 2 for p0, p1 in zip(points, points[1:]) if p1 - p0 >= 0.6]
+        if 2 <= len(shot_mids) <= 4:
+            return [round(t, 2) for t in shot_mids]
+        if len(shot_mids) > 4:
+            return [round(shot_mids[0], 2),
+                    round(shot_mids[len(shot_mids) // 3], 2),
+                    round(shot_mids[2 * len(shot_mids) // 3], 2),
+                    round(shot_mids[-1], 2)]
+    return [round(a + dur * f, 2) for f in (0.15, 0.5, 0.85)]
+
+
 async def describe(cfg: Config, writer, src: Path, gaps: list[tuple[float, float]], cast: str,
-                   progress=None) -> list[dict[str, Any]]:
+                   progress=None, cuts: list[float] | None = None) -> list[dict[str, Any]]:
     """-> [{id, start, end, text, important}] in time order."""
     from .media import strip_jpeg
 
     picked = sorted(sorted(gaps, key=lambda g: g[0] - g[1])[:MAX_ITEMS])
     items = []
     for k, (a, b) in enumerate(picked):
-        times = [a + (b - a) * f for f in (0.15, 0.5, 0.85)]
+        times = sample_gap_times(a, b, cuts)
         img = await strip_jpeg(cfg, src, times, 320)
         if img:
             items.append({"id": f"V{k + 1:03d}", "start": a, "end": b, "image": img})
