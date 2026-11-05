@@ -3,8 +3,8 @@
 import pytest
 from unittest.mock import AsyncMock
 
-from aicut_agent.commentary.visuals import sample_recall_shots
-from aicut_agent.commentary.writer import Writer
+from aicut_agent.commentary.visuals import sample_recall_shots, find_action_bursts
+from aicut_agent.commentary.writer import Writer, MUTATION_RE
 from aicut_agent.config import Config
 
 
@@ -109,3 +109,37 @@ async def test_polish_narration_flow():
     assert len(res) == 2
     assert res["u_002"] == "顺手摸出暗格里的密信，脸色一沉"
     assert res["u_003"] == "她快步走出房间，将房门反锁"
+
+
+def test_find_action_bursts():
+    # Dense short shots mimicking a crash / fight scene
+    cuts = [100.0, 102.2, 104.1, 105.8, 107.5, 120.0]
+    segments = [{"start": 95.0, "end": 99.5, "text": "hello"}, {"start": 108.0, "end": 112.0, "text": "bye"}]
+    bursts = find_action_bursts(cuts, segments, 90.0, 130.0)
+    assert len(bursts) >= 1
+    # Should catch the burst cluster around 100~108
+    assert bursts[0][0] <= 100.0
+    assert bursts[0][1] >= 107.5
+
+
+@pytest.mark.anyio
+async def test_verify_state_mutations():
+    cfg = Config()
+    writer = Writer(cfg)
+    mock_resp = {
+        "match": False,
+        "actual": "黑色轿车突然疾驰而来撞飞探员",
+        "rewrite": "疾驰而来的汽车猛然撞飞探员，达奇趁乱押着她撤离"
+    }
+    writer.ask_json = AsyncMock(return_value=mock_resp)
+
+    lines = [
+        {"id": "u_106", "text": "追截的探员刹那间中弹倒地，达奇押着惊魂未定的她撤离。", "claimed_action": "中弹"}
+    ]
+    cands_by_line = {
+        "u_106": [{"index": 1, "time": 2115.0, "image": "data:image/jpeg;base64,car"}]
+    }
+    res = await writer.verify_state_mutations(lines, cands_by_line, "达奇；卢西亚娜")
+    assert "u_106" in res
+    assert res["u_106"]["actual"] == "黑色轿车突然疾驰而来撞飞探员"
+    assert "撞飞" in res["u_106"]["rewrite"]

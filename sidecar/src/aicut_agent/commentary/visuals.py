@@ -80,6 +80,54 @@ def find_gaps(segments: list[dict[str, Any]], start: float, cutoff: float,
     return gaps
 
 
+def find_action_bursts(cuts: list[float] | None, segments: list[dict[str, Any]],
+                       start: float, cutoff: float,
+                       existing_gaps: list[tuple[float, float]] | None = None,
+                       max_bursts: int = 15) -> list[tuple[float, float]]:
+    """Detect dense clusters of short shots (0.8s - 3.8s) indicating action stunts, crashes, fights,
+    or rapid cutaways that might fall between dialogue and be missed by the 8s silence gap."""
+    if not cuts or len(cuts) < 3:
+        return []
+    valid_cuts = sorted(c for c in cuts if start <= c <= cutoff)
+    if len(valid_cuts) < 3:
+        return []
+
+    # Identify individual short shots between cuts
+    shots = [(a, b) for a, b in zip(valid_cuts, valid_cuts[1:]) if 0.8 <= (b - a) <= 3.8]
+    if not shots:
+        return []
+
+    # Find clusters where shots are consecutive or very close (gap between shots <= 2.2s)
+    clusters: list[list[tuple[float, float]]] = []
+    curr: list[tuple[float, float]] = [shots[0]]
+    for s in shots[1:]:
+        if s[0] - curr[-1][1] <= 2.2:
+            curr.append(s)
+        else:
+            if len(curr) >= 2:
+                clusters.append(curr)
+            curr = [s]
+    if len(curr) >= 2:
+        clusters.append(curr)
+
+    bursts: list[tuple[float, float]] = []
+    for cl in clusters:
+        t0, t1 = cl[0][0], cl[-1][1]
+        t0 = max(start, t0 - 0.2)
+        t1 = min(cutoff, t1 + 0.2)
+        if t1 - t0 < 1.5:
+            continue
+        overlap = False
+        for g0, g1 in (existing_gaps or []):
+            if not (t1 <= g0 or t0 >= g1):
+                overlap = True
+                break
+        if not overlap:
+            bursts.append((round(t0, 2), round(t1, 2)))
+
+    return bursts[:max_bursts]
+
+
 async def describe(cfg: Config, writer, src: Path, gaps: list[tuple[float, float]], cast: str,
                    progress=None) -> list[dict[str, Any]]:
     """-> [{id, start, end, text, important}] in time order."""
@@ -101,7 +149,8 @@ async def describe(cfg: Config, writer, src: Path, gaps: list[tuple[float, float
             "下面是一部影片里几段**没有台词**的段落，每段一张图，从左到右是这段的开头、中间、结尾三帧。"
             "解说编剧只拿到了台词，看不到这些画面，所以请你替他看：\n"
             "text：用 15~60 字把这一段**当成剧情事件**写成一句陈述——主语是人物（按人物表认人，认不出就写外貌，如“黑衣男子”），"
-            "谓语是他做了什么、发现了什么、拿走了什么、打斗、受伤、离开、相遇、表情变化，再带上在哪、关键物件、字条或屏幕上的文字。"
+            "谓语是他做了什么、发生了什么动作或意外（打斗、枪击、车辆撞击、受伤倒地、潜入搜寻、拿走物件、相遇逃跑、表情变化），再带上在哪、关键物件、字条或屏幕上的文字。"
+            "特别注意动作戏与冲突戏：看清致命或致伤动作的真实原因（例如是车辆撞击还是开枪射击，是谁打倒了谁），写出动作真相，绝不臆测。"
             "像在给没看片的人讲剧情梗概：直接写“某人做了某事”，"
             "**不要**用“画面中/图像里/镜头/此时/出现了/可以看到/只见”这类描述图片的口吻（写“黑衣男子推开仓库门，发现地上有血迹”，"
             "不写“此时画面中出现一名男子和一扇门”）。只写看得到的，不猜测动机；多帧之间要写出先后变化。\n"

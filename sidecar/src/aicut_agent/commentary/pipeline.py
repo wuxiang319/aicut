@@ -600,6 +600,10 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
         from . import visuals as visuals_lib
 
         gaps = visuals_lib.find_gaps(segments, s["start_sec"], cutoff, s["excluded"])
+        if cuts:
+            bursts = visuals_lib.find_action_bursts(cuts, segments, s["start_sec"], cutoff, existing_gaps=gaps)
+            if bursts:
+                gaps = sorted(gaps + bursts, key=lambda g: g[0])
 
         async def look() -> list[dict[str, Any]]:
             def prog(done: float, n: int) -> None:
@@ -610,7 +614,7 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
             ctx.progress(30.5, f"看没有台词的 {len(gaps)} 段画面…")
             try:
                 visuals = await _cached(work / "visual_gaps.json",
-                                        {**key, "v": 2, "gaps": [list(g) for g in gaps]}, look) or []
+                                        {**key, "v": 3, "gaps": [list(g) for g in gaps]}, look) or []
             except Exception as e:  # noqa: BLE001 - dialogue only, as before
                 report["visual_gaps_error"] = str(e)[:200]
         report["visual_gaps"] = {"stretches": len(gaps), "described": len(visuals),
@@ -818,6 +822,55 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
                                 "text": narr_text,
                                 "seen": res.get("seen")
                             })
+
+    # 4a3. State mutation verification: verify fatal/violent actions against real footage
+    report["state_mutations_verified"] = []
+    if src.exists():
+        from .writer import MUTATION_RE
+        mutation_lines = []
+        cands_by_line = {}
+        for u in units:
+            if u.kind != "narr":
+                continue
+            m = MUTATION_RE.search(u.text)
+            if not m:
+                continue
+            claimed = m.group(0)
+            v_desc = (vis_map.get(str(u.anchor or "").strip().strip("[]").replace("画面", "").strip()) or {}).get("text", "")
+            source_context = f"{u.anchor} {v_desc}"
+            if claimed not in source_context:
+                mutation_lines.append({"id": u.id, "text": u.text, "claimed_action": claimed, "time": u.match_start})
+
+        if mutation_lines:
+            ctx.progress(49.4, f"核实 {len(mutation_lines)} 句重大死伤/动作情节在原片中的真实死因与动作…")
+            for ml in mutation_lines:
+                t = ml["time"]
+                cand_shots = _vl.sample_recall_shots(cuts, max(0.0, t - 4.0), t + 3.0, max_shots=4)
+                if cand_shots:
+                    try:
+                        cands = await _vl.build_recall_candidates(cfg, src, cand_shots)
+                        if cands:
+                            cands_by_line[ml["id"]] = cands
+                    except Exception:
+                        pass
+            if cands_by_line:
+                try:
+                    mutation_fixes = await writer.verify_state_mutations(mutation_lines, cands_by_line, cast_names)
+                except Exception as e:  # noqa: BLE001
+                    mutation_fixes = {}
+                    report["state_mutations_error"] = str(e)[:200]
+                by_unit = {u.id: u for u in units}
+                for uid, fix in mutation_fixes.items():
+                    u = by_unit.get(uid)
+                    if u and fix.get("rewrite"):
+                        u.review["mutation_before"] = u.text
+                        u.text = _vl.plain(fix["rewrite"])
+                        report["state_mutations_verified"].append({
+                            "id": uid,
+                            "original": u.review["mutation_before"],
+                            "actual": fix.get("actual"),
+                            "new_text": u.text
+                        })
 
     # 4b. Quote check: re-listen to every candidate clip, fix cut-off endings ---------
     quotes = [u for u in units if u.kind == "quote"]

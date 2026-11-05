@@ -21,6 +21,10 @@ HOOK_STYLES = {
     "detail_mystery": "细节悬念：点出一个观众现在看不懂的细节，承诺后面揭晓",
     "quote_open": "原声开场：用片中最炸的一句台词开口（hook 后紧跟一条原声 quote）",
 }
+MUTATION_RE = re.compile(
+    r"(?:中弹|射杀|击毙|枪杀|打死|开枪|被撞|撞飞|刺杀|刺死|捅死|勒死|毒死|摔死|坠亡|倒在血泊|暴毙|身亡|倒地不起)"
+)
+
 ENDING_STYLES = {
     "auto": "按题材选择",
     "landing": "落点式：一句话收住主角命运，回扣主线",
@@ -557,3 +561,49 @@ class Writer:
         return {str(r["id"]): " ".join(str(r["text"]).split())
                 for r in ((data.get("rewrites") if isinstance(data, dict) else data) or [])
                 if isinstance(r, dict) and r.get("id") and r.get("text")}
+
+    async def verify_state_mutations(self, lines: list[dict[str, Any]],
+                                     candidates_by_line: dict[str, list[dict[str, Any]]],
+                                     cast: str = "") -> dict[str, dict[str, str]]:
+        """Verify lines that claim fatal/violent state mutations against continuous shot frames
+        to prevent hallucinated causes of death/harm.
+        lines: [{id, text, claimed_action}]
+        candidates_by_line: {line_id: [{index, time, image}]}
+        -> {line_id: {"actual": str, "rewrite": str}}"""
+        if not lines or not candidates_by_line:
+            return {}
+        results: dict[str, dict[str, str]] = {}
+        for it in lines:
+            lid = it["id"]
+            cands = candidates_by_line.get(lid)
+            if not cands:
+                continue
+            content: list[dict[str, Any]] = [{"type": "text", "text": (
+                f"解说词断言了重大动作/死伤情节：「{it['text']}」\n"
+                f"其中声称的致伤/致死/受击动作为：【{it.get('claimed_action', '')}】。\n"
+                f"但这可能是大模型未看清画面的主观臆测（例如把车撞脑补成开枪、把意外脑补成暗算）。\n"
+                f"下面是该动作发生时刻前后的原片连续画面截图条。\n"
+                f"请严谨核验画面真相：\n"
+                f"1. 画面中人物究竟发生了什么动作/受击？真正的原因是什么？（是被车辆撞击撞飞、被开枪击中、被钝器/利刃袭击、还是其他？）\n"
+                f"2. 解说词声称的【{it.get('claimed_action', '')}】是否与画面中的真实动作一致？\n"
+                f"- 如果一致：match=true；\n"
+                f"- 如果不一致（声称动作与画面事实冲突）：match=false，用 15~35 字写出画面真相（actual），"
+                f"并把原句改写为符合画面真相的准确解说词（rewrite），12~28 字，保留叙事张力，主语是人物，不出现'画面中'。\n"
+                + (f"人物表：{cast}\n" if cast else "")
+                + '只输出 JSON：{"match": true} 或 {"match": false, "actual": "汽车突然疾驰而来撞飞探员", "rewrite": "疾驰而来的汽车猛然撞飞探员，达奇趁乱押着她撤离"}'
+            )}]
+            for c in cands:
+                content.append({"type": "text", "text": f"动作镜头 {c['index']}（原片约 {c['time']:.1f} 秒）："})
+                content.append({"type": "image_url", "image_url": {"url": c["image"]}})
+            try:
+                data = await self.ask_json("你是严谨的影视动作细节质检员，核实致死/击打动作真实性。只输出 JSON。", content, vision=True)
+            except Exception:
+                continue
+            if isinstance(data, dict) and data.get("match") is False and data.get("rewrite"):
+                text = " ".join(str(data["rewrite"]).split())
+                if len(text) >= 6:
+                    results[lid] = {
+                        "actual": str(data.get("actual", "")).strip(),
+                        "rewrite": text
+                    }
+        return results
