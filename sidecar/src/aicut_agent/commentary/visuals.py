@@ -144,3 +144,41 @@ def for_scenes(visuals: list[dict[str, Any]], scenes: list) -> dict[str, list[di
                 break
         by.setdefault(host.id, []).append(v)
     return by
+
+
+def sample_recall_shots(cuts: list[float] | None, t0: float, t1: float,
+                        max_shots: int = 4) -> list[tuple[float, float]]:
+    """Find candidate short/insert shots between t0 and t1 that might carry non-dialogue plot points."""
+    t0 = max(0.0, float(t0))
+    t1 = max(t0 + 1.0, float(t1))
+    dur = t1 - t0
+    in_range = [c for c in (cuts or []) if t0 + 0.3 < c < t1 - 0.3]
+    points = [t0] + in_range + [t1]
+    shots = [(round(a, 2), round(b, 2)) for a, b in zip(points, points[1:]) if b - a >= 0.8]
+    if not shots:
+        step = min(4.0, dur / max_shots)
+        n = max(1, min(max_shots, int(dur // step) or 1))
+        shots = [(round(t0 + i * step, 2), round(min(t1, t0 + (i + 1) * step), 2)) for i in range(n)]
+
+    def priority(s: tuple[float, float]) -> float:
+        length = s[1] - s[0]
+        # Insert/close-up shots typically last 1.2s to 5.5s
+        return 0.0 if 1.2 <= length <= 5.5 else abs(length - 3.5)
+
+    picked = sorted(sorted(shots, key=priority)[:max_shots], key=lambda s: s[0])
+    return picked
+
+
+async def build_recall_candidates(cfg: Config, src: Path,
+                                  shots: list[tuple[float, float]]) -> list[dict[str, Any]]:
+    """Generate 3-frame strip images for candidate shots."""
+    from .media import strip_jpeg
+
+    candidates = []
+    for idx, (a, b) in enumerate(shots, 1):
+        mid = (a + b) / 2
+        times = [a + (b - a) * f for f in (0.15, 0.5, 0.85)]
+        img = await strip_jpeg(cfg, src, times, 320)
+        if img:
+            candidates.append({"index": idx, "time": mid, "start": a, "end": b, "image": img})
+    return candidates

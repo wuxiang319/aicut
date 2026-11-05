@@ -433,3 +433,127 @@ class Writer:
             if isinstance(f, dict) and f.get("id"):
                 out[str(f["id"])] = f
         return out
+
+    async def critic_plot_gaps(self, lines: list[dict[str, Any]], cast: str = "",
+                              outline: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        """Review narration flow for missing visual plot points or causality vacuums.
+        lines: [{id, text, sec, scene}] -> [{after_id, reason, time_start, time_end, clue}]."""
+        if not lines or len(lines) < 4:
+            return []
+        rows = [f"{it['id']} | 原片约 {int(it.get('sec', 0))} 秒 | 场景 {it.get('scene', '')} | 「{it['text']}」"
+                for it in lines]
+        user = f"""下面是一部影视解说的已写文案（按时间顺序排列，标有原片时间）。
+请从影视叙事和因果逻辑的角度，审查剧情是否遗漏了**仅靠无台词画面/短特写交代、但对前后剧情至关重要**的关键情节。
+
+**检查重点**：
+- 道具/线索凭空出现：后面突然拿出的关键物品（钥匙、手枪、纸条、解药、暗号），前面完全没交代是在哪发现或谁交给他的；
+- 突兀知晓秘密：主角或反派突然知道了某件事，但前面台词毫无征兆，很可能是原片里有几秒眼神、特写、暗中偷听或手机屏幕画面的关键交代；
+- 状态剧变缺动作：前一句还在僵持，后一句某人突然倒地、受伤、被捕或逃走，中间缺了关键的击打、暗算或反击动作。
+
+**判断原则**：
+- 如果整个故事因果链条严密完整、顺畅合理，**请直接返回空列表**，不要无中生有；
+- 只有在因果严重脱节、观众会觉得“这东西哪来的/他怎么突然知道了”时才报告；
+- 每部片最多指出 1~2 处最严重的断层；
+- 断层的 time_start 和 time_end 必须在前后两句解说的时间附近（通常跨度 15~60 秒内）。
+{('人物表：' + cast) if cast else ''}
+
+解说文案：
+{chr(10).join(rows)}
+
+只输出 JSON：
+{{"gaps": [
+  {{
+    "after_id": "u_015",
+    "reason": "缺少男主如何发现抽屉暗格里密信的交代",
+    "time_start": 420.0,
+    "time_end": 450.0,
+    "clue": "寻找男主翻找抽屉、打开暗格、信封或纸条特写的画面"
+  }}
+]}}"""
+        data = await self.ask_json("你是严谨的影视叙事审片员，专门审查故事因果断层。只输出 JSON。", user)
+        gaps = (data.get("gaps") if isinstance(data, dict) else data) or []
+        out = []
+        for g in gaps:
+            if isinstance(g, dict) and g.get("after_id") and g.get("clue"):
+                try:
+                    t0 = float(g.get("time_start") or 0)
+                    t1 = float(g.get("time_end") or 0)
+                except (TypeError, ValueError):
+                    continue
+                if t1 > t0:
+                    out.append({
+                        "after_id": str(g["after_id"]),
+                        "reason": str(g.get("reason", "")),
+                        "time_start": t0,
+                        "time_end": t1,
+                        "clue": str(g["clue"])
+                    })
+        return out[:2]
+
+    async def recall_visual_clue(self, gap: dict[str, Any], candidates: list[dict[str, Any]],
+                                cast: str = "") -> dict[str, Any]:
+        """Given a suspected plot gap and candidate shot strips, ask vision model if the clue is found.
+        candidates: [{index, time, image}]
+        -> {"found": bool, "shot_index": int, "seen": str, "narration": str}"""
+        if not candidates:
+            return {"found": False}
+        content: list[dict[str, Any]] = [{"type": "text", "text": (
+            f"解说文案在前后两句之间出现了因果断层：{gap.get('reason', '')}。\n"
+            f"现在怀疑在原片这个时间段（{gap.get('time_start', 0):.0f}s ~ {gap.get('time_end', 0):.0f}s）的几个短镜头画面中，"
+            f"藏着没有台词的关键交代。\n"
+            f"你要找的线索是：【{gap.get('clue', '')}】。\n"
+            f"下面提供了几组候选画面的三帧截图条（每张图从左到右是该镜头的首帧、中间帧、尾帧）。\n"
+            f"请逐一观察：是否有哪一组画面拍到了上述线索？\n"
+            f"- 如果找到了：found=true，写出对应的镜头编号 shot_index，用 15~35 字写出你在画面中看到的关键事实（seen），"
+            f"并写一句 12~28 字的剧情解说词（narration），主语是人物，当成剧情事件陈述，不要写'画面中出现'；\n"
+            f"- 如果都没拍到或画面无关：found=false。\n"
+            + (f"人物表：{cast}\n" if cast else "")
+            + '只输出 JSON：{"found": true, "shot_index": 1, "seen": "看到的内容", "narration": "解说词"} 或 {"found": false}'
+        )}]
+        for c in candidates:
+            content.append({"type": "text", "text": f"候选镜头 {c['index']}（原片约 {c['time']:.1f} 秒）："})
+            content.append({"type": "image_url", "image_url": {"url": c["image"]}})
+        data = await self.ask_json("你是敏锐的影视细节审查员，负责寻找被忽略的关键画面。只输出 JSON。", content, vision=True)
+        if isinstance(data, dict) and data.get("found"):
+            return {
+                "found": True,
+                "shot_index": int(data.get("shot_index", 1)),
+                "seen": str(data.get("seen", "")).strip(),
+                "narration": str(data.get("narration", "")).strip()
+            }
+        return {"found": False}
+
+    async def polish_narration_flow(self, items: list[dict[str, Any]], cast: str = "") -> dict[str, str]:
+        """Polish narration for natural pronoun references (co-reference chain) and smoother transitions.
+        items: [{id, text, scene, act}] -> {id: new text}."""
+        if not items or len(items) < 2:
+            return {}
+        rows = [f"{it['id']} | 「{it['text']}」" for it in items]
+        user = f"""下面是一部影视解说的全部旁白解说词（按时间先后顺序排列）。
+请作为资深中文影视解说主编，对这篇解说做一次全局语流润色，重点解决两个问题：
+
+1. **指称生硬与人名死板重复**：
+   - 相邻几句解说或在同一个情节段落中，如果主语是同一个人，上一句已经说了名字（如“林夏”），下一句紧接着讲该角色的连续动作时，
+     **优先承前省略主语**（例如：“推开侧门，地上赫然是一道拖拽血痕”），或换用人称代词“她/他”；
+     **严禁连续两句甚至多句死板重复角色全名**（写成“林夏推开门，林夏看到血迹，林夏脸色发白”这种机器腔）；
+   - **适时恢复全名**：只有在换了场景、出现其他角色混淆、或隔了 3 句以上未提及该角色时，才重新呼唤角色名字，确保指称不产生歧义；
+   - **代词多样性**：不要出现连续多句死板的“他……他……他……”，通过伴随动作（“见状……”、“愣神片刻……”、“顺势……”）让语调自然流转。
+
+2. **句间衔接与语感推进**：
+   - 去掉流水账式的“随后/接着/然后”；
+   - 强化因果承接与电影解说的张力，让前一句和后一句听起来是同一个解说员在讲一个跌宕起伏的故事。
+
+**硬性红线**：
+- 每句字数严格保持在 12~28 个汉字；
+- 绝不篡改原句的核心剧情事实，绝不改变事件先后顺序；
+- 只返回确实需要改写的句子 ID 和修改后的新文本；不需要改动的句子不用返回。
+{('人物表：' + cast) if cast else ''}
+
+解说文案列表：
+{chr(10).join(rows)}
+
+只输出 JSON：{{"rewrites": [{{"id": "u_002", "text": "改写后的解说词"}}]}}"""
+        data = await self.ask_json("你是中文影视解说资深主编，专门把解说改得流畅自然。只输出 JSON。", user)
+        return {str(r["id"]): " ".join(str(r["text"]).split())
+                for r in ((data.get("rewrites") if isinstance(data, dict) else data) or [])
+                if isinstance(r, dict) and r.get("id") and r.get("text")}

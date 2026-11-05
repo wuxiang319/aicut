@@ -763,6 +763,62 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
                     u.text = text
                     report["picture_lines_restyled"] += 1
 
+    # 4a2. Plot gap critic & visual recall -----------------------------------
+    cast_names = "；".join(f"{c.get('name')}：{c.get('note', '')}" for c in outline.get("characters", [])[:16]
+                          if isinstance(c, dict) and c.get("name"))
+    report["visual_recall"] = []
+    if s["visual_gaps"] and src.exists():
+        narr_for_critic = [{"id": u.id, "text": u.text, "sec": u.match_start, "scene": u.scene}
+                           for u in units if u.kind == "narr"]
+        try:
+            gaps = await writer.critic_plot_gaps(narr_for_critic, cast_names, outline)
+        except Exception as e:  # noqa: BLE001
+            gaps = []
+            report["critic_gaps_error"] = str(e)[:200]
+        if gaps:
+            ctx.progress(49.3, f"AI 审读发现 {len(gaps)} 处关键因果可能断层，在原片对应时间段核查短镜头画面…")
+            for gap in gaps:
+                cand_shots = _vl.sample_recall_shots(cuts, gap["time_start"], gap["time_end"], max_shots=4)
+                if not cand_shots:
+                    continue
+                try:
+                    cands = await _vl.build_recall_candidates(cfg, src, cand_shots)
+                except Exception:
+                    continue
+                if not cands:
+                    continue
+                try:
+                    res = await writer.recall_visual_clue(gap, cands, cast_names)
+                except Exception:
+                    continue
+                if res.get("found") and res.get("narration"):
+                    after_id = gap["after_id"]
+                    idx = next((k for k, u in enumerate(units) if u.id == after_id), None)
+                    if idx is not None:
+                        s_idx = min(len(cands) - 1, max(0, int(res.get("shot_index", 1)) - 1))
+                        hit_cand = cands[s_idx]
+                        narr_text = _vl.plain(res["narration"])
+                        if len(narr_text) >= 6:
+                            new_u = Unit(
+                                id=f"u_rec_{len(units) + 1:03d}",
+                                kind="narr",
+                                act=units[idx].act,
+                                text=narr_text,
+                                anchor=f"[画面追溯 {hit_cand['start']:.1f}s]",
+                                scene=units[idx].scene,
+                                chapter=units[idx].chapter,
+                                match_start=hit_cand["start"],
+                                match_end=hit_cand["end"]
+                            )
+                            units.insert(idx + 1, new_u)
+                            report["visual_recall"].append({
+                                "after_id": after_id,
+                                "reason": gap.get("reason"),
+                                "time": hit_cand["start"],
+                                "text": narr_text,
+                                "seen": res.get("seen")
+                            })
+
     # 4b. Quote check: re-listen to every candidate clip, fix cut-off endings ---------
     quotes = [u for u in units if u.kind == "quote"]
     quote_notes: list[str] = []
@@ -870,6 +926,30 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
         report["dialogue"].update({"rewritten": sum(1 for u in narr_lines if u.review.get("dialogue_before")),
                                    "after": {k: after_check[k] for k in ("tagged", "ratio")},
                                    "remaining": len(after_check["issues"])})
+
+    # 4e. Polish narration flow: co-reference chains & smooth transitions ----
+    narr_lines = [u for u in units if u.kind == "narr"]
+    report["narration_polished"] = 0
+    if len(narr_lines) >= 2:
+        ctx.progress(49.95, "全篇审读润色：优化指代与人名衔接，增强句间连贯性…")
+        items = [{"id": u.id, "text": u.text, "scene": u.scene, "act": u.act} for u in narr_lines]
+        try:
+            polished = await writer.polish_narration_flow(items, cast_names)
+        except Exception as e:  # noqa: BLE001
+            polished = {}
+            report["polish_error"] = str(e)[:200]
+        if polished:
+            by_id = {u.id: u for u in narr_lines}
+            for uid, text in polished.items():
+                u = by_id.get(uid)
+                if not u or not text:
+                    continue
+                text = _vl.plain(text)
+                if 10 <= len(text) <= 32 and not _vl.META_START.match(text):
+                    u.review["polish_before"] = u.text
+                    u.text = text
+                    report["narration_polished"] += 1
+
     if sum(1 for u in units if u.kind == "narr") < 8:
         raise RuntimeError(f"能对齐到原片台词的解说太少（{len(unmatched)} 句没对上）。可以换一个更大的转写模型再试。")
 
