@@ -526,6 +526,18 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
     (work / "tts").mkdir(parents=True, exist_ok=True)
     report: dict[str, Any] = {"settings": s, "source": meta}
 
+    # One Chinese name per character for the whole series: the registry next to the episodes (or, the first time, the
+    # dossiers of the episodes before this one) decides, whatever batch or single run this is
+    from . import cast as cast_lib
+
+    cast_reg: cast_lib.CastRegistry | None = None
+    if s["kind"] == "recap":
+        cast_reg = cast_lib.CastRegistry(src.parent / cast_lib.FILE)
+        cast_reg.open(src)
+        if cast_reg.people:
+            s["series_cast"] = cast_reg.as_text()
+            report["cast_registry"] = {"people": len(cast_reg.people), "path": str(cast_reg.path)}
+
     # 1. Transcript + shot cuts (in parallel; both cached) ---------------------
     key = _source_key(src)
 
@@ -727,6 +739,19 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
     outline = await writer.outline(scene_text(scenes, segments, visuals=vis_by), s, total_lines, scene_ids)
     if s["title"]:
         outline["title"] = s["title"]
+    if cast_reg is not None:
+        # The model sometimes chooses another transliteration in spite of the list: characters that are the same person
+        # (by their English name) get the registered name, also in the texts that already mention them
+        chars = [c for c in outline.get("characters") or [] if isinstance(c, dict)]
+        renamed = cast_reg.apply(chars)
+        for old, new in renamed:
+            outline = json.loads(json.dumps(outline, ensure_ascii=False).replace(old, new))
+            for e in ledger:
+                e["text"] = e["text"].replace(old, new)
+        added = cast_reg.add([c for c in outline.get("characters") or [] if isinstance(c, dict)])
+        cast_reg.save()
+        report["cast_registry"] = {"people": len(cast_reg.people), "added": added, "renamed": renamed,
+                                   "path": str(cast_reg.path)}
     if ledger:  # the complete, ordered chain replaces the plot points the outline call listed itself
         outline["events"] = story_lib.for_writer(ledger)
     acts = _plan_acts(outline, scene_ids, total_lines, {x.id: x.end - x.start for x in scenes})
