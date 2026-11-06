@@ -1,0 +1,213 @@
+"""事件链 (story ledger): the whole story of the film / episode as a chronological list of events, built from the
+dialogue and from what the vision model saw in the silent stretches, before any narration is written.
+
+The narration is a short retelling (8 minutes of a 47 minute episode), so which events to tell is a choice; what
+must not happen is that the choice leaves a hole the viewer falls into (a detective is about to arrest the heroine,
+the next line has a gangster taking her away, and the car that ran the detective down is nowhere). The ledger makes
+the whole chain visible to the writer, marks the events that must be told, and is checked for jumps between
+neighbours; a jump is looked at again in the footage (several frames per shot) before it is accepted.
+
+An event: {id, start, end, scene, text, importance (3 = must be told), gap, sudden, source, vid}.
+The user can read and edit the ledger as text (to_text / from_text) before the narration is written."""
+
+from __future__ import annotations
+
+import logging
+import re
+from typing import Any
+
+from .scenes import Scene, hms, scene_text
+
+log = logging.getLogger("aicut.commentary.story")
+
+CHUNK_CHARS = 9000   # scene text per extraction request
+MERGE_SPAN = 10.0    # s: one narration line may tell several events only when they are this close in the film
+MAX_BRIDGES = 12     # jumps that are looked at again in the footage, per film / episode
+
+
+def parse_clock(v: Any) -> float | None:
+    """'34:23', '1:02:03', '2093.8' or a number -> seconds."""
+    if isinstance(v, (int, float)):
+        return float(v)
+    try:
+        parts = [float(x) for x in str(v).strip().split(":")]
+    except ValueError:
+        return None
+    if not 1 <= len(parts) <= 3:
+        return None
+    sec = 0.0
+    for p in parts:
+        sec = sec * 60 + p
+    return sec
+
+
+def scene_of(scenes: list[Scene], t: float) -> str:
+    host = scenes[0].id if scenes else ""
+    for sc in scenes:
+        if sc.start <= t + 0.5:
+            host = sc.id
+        else:
+            break
+    return host
+
+
+def chunk_ids(scenes: list[Scene], segments: list[dict[str, Any]], vis_by: dict[str, list[dict[str, Any]]],
+              limit: int = CHUNK_CHARS) -> list[list[str]]:
+    chunks: list[list[str]] = []
+    cur: list[str] = []
+    size = 0
+    for sc in scenes:
+        n = len(scene_text([sc], segments, visuals=vis_by))
+        if cur and size + n > limit:
+            chunks.append(cur)
+            cur, size = [], 0
+        cur.append(sc.id)
+        size += n
+    if cur:
+        chunks.append(cur)
+    return chunks
+
+
+async def extract(writer, scenes: list[Scene], segments: list[dict[str, Any]], vis_by: dict[str, list[dict[str, Any]]],
+                  cast: str = "", progress=None, until: float | None = None) -> list[dict[str, Any]]:
+    """Events of the whole film, chunk by chunk (each chunk is told how the previous one ended)."""
+    by_id = {sc.id: sc for sc in scenes}
+    chunks = chunk_ids(scenes, segments, vis_by)
+    events: list[dict[str, Any]] = []
+    for i, ids in enumerate(chunks):
+        if progress:
+            progress(i / max(1, len(chunks)), len(chunks))
+        text = scene_text(scenes, segments, set(ids), visuals=vis_by)
+        before = [f"{hms(e['start'])} {e['text']}" for e in events[-6:]]
+        got = await writer.extract_events(text, before, cast, first=(i == 0))
+        lo = by_id[ids[0]].start - 5
+        hi = by_id[ids[-1]].end + 90
+        if i == len(chunks) - 1 and until:  # the wordless ending after the last scene belongs to the last chunk
+            hi = max(hi, until + 5)
+        for g in got:
+            t = parse_clock(g.get("t"))
+            if t is None:
+                sc = by_id.get(str(g.get("scene")))
+                t = sc.start if sc else lo + 5
+            else:  # a time outside the chunk is moved to its edge, not to the start of a scene (that scrambled the order)
+                t = min(max(t, lo), hi)
+            events.append({"start": float(t), "text": g["text"], "importance": g["importance"],
+                           "gap": g.get("gap", ""), "sudden": False, "source": "text"})
+    events.sort(key=lambda e: e["start"])
+    return events
+
+
+async def bridge_gaps(cfg, writer, src, events: list[dict[str, Any]], cuts: list[float] | None,
+                      progress=None) -> int:
+    """Events flagged as not following from the one before are looked at in the footage between the two: several
+    frames per shot, asking what happened in between. Returns the number of events found and added."""
+    from . import visuals as V
+    from .media import strip_jpeg
+
+    events.sort(key=lambda e: e["start"])
+    todo = [k for k, e in enumerate(events) if e.get("gap") and k > 0][:MAX_BRIDGES]
+    added: list[dict[str, Any]] = []
+    for n, k in enumerate(todo):
+        if progress:
+            progress(n / max(1, len(todo)), len(todo))
+        prev, nxt = events[k - 1], events[k]
+        a, b = max(prev["start"], nxt["start"] - 60.0), nxt["start"]
+        if b - a < 2.0:
+            continue
+        wins = V.plan_windows([(a, b)], cuts)
+        if len(wins) > 6:
+            wins = wins[:3] + wins[-3:]
+        strips = []
+        for s0, s1 in wins:
+            times = V.frame_times(s0, s1, cuts)
+            img = await strip_jpeg(cfg, src, times, 256)
+            if img:
+                strips.append({"start": s0, "end": s1, "times": times, "image": img})
+        if not strips:
+            continue
+        try:
+            found = await writer.bridge_gap(prev["text"], nxt["text"], nxt["gap"], strips)
+        except Exception as e:  # noqa: BLE001 - the jump stays, the coverage check still sees both events
+            log.warning("bridge %s failed: %s", hms(nxt["start"]), e)
+            continue
+        for f in found:
+            t = parse_clock(f.get("t"))
+            if t is None or not a - 1 <= t <= b + 1:
+                continue
+            added.append({"start": float(t), "text": f["text"], "importance": 3, "gap": "", "sudden": True,
+                          "source": "bridge"})
+    events.extend(added)
+    return len(added)
+
+
+def finalize(events: list[dict[str, Any]], scenes: list[Scene], visuals: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Adds the sudden events the vision model flagged but the extraction left out, orders the events and gives
+    them ids, ends and scenes."""
+    events = sorted(events, key=lambda e: e["start"])
+    for v in visuals:
+        if not v.get("sudden"):
+            continue
+        near = [e for e in events if v["start"] - 1.5 <= e["start"] <= v["end"]]
+        if near:
+            for e in near:
+                e["importance"], e["sudden"] = 3, True
+        else:
+            events.append({"start": float(v["start"]), "text": v["text"], "importance": 3, "gap": "", "sudden": True,
+                           "source": "visual", "vid": v["id"]})
+    events.sort(key=lambda e: e["start"])
+    out: list[dict[str, Any]] = []
+    for e in events:  # the same thing reported twice by neighbouring chunks
+        if out and abs(e["start"] - out[-1]["start"]) < 0.5 and e["text"][:8] == out[-1]["text"][:8]:
+            continue
+        out.append(e)
+    for k, e in enumerate(out):
+        e["id"] = f"E{k + 1:03d}"
+        nxt = out[k + 1]["start"] if k + 1 < len(out) else e["start"] + 30.0
+        e["end"] = round(max(e["start"] + 1.0, min(nxt, e["start"] + 90.0)), 2)
+        e["scene"] = scene_of(scenes, e["start"])
+    return out
+
+
+# --- the ledger as text the user can read and edit ----------------------------------------------------------
+
+HEADER = ("# 事件链：整集（整部）剧情按时间顺序拆成的事件。解说从这里挑着讲，★★★（重要度 3）的一个都不会漏。\n"
+          "# 每行一个事件：编号 | 时间 | 重要度(1~3) | 内容。可以改内容、改重要度、删掉或新增一行（编号写 + 即可）。\n"
+          "# 重要度 3 = 转折 / 真相 / 生死 / 突发意外，必须讲；2 = 推进剧情；1 = 铺垫细节。")
+LINE = re.compile(r"^\s*(E\d+|\+|新)?\s*\|\s*([0-9:.]+)\s*\|\s*([1-3★]+)\s*\|\s*(\S.*?)\s*$")
+
+
+def to_text(events: list[dict[str, Any]]) -> str:
+    rows = [f"{e['id']} | {hms(e['start'])} | {e['importance']} | {e['text']}" for e in events]
+    return HEADER + "\n" + "\n".join(rows) + "\n"
+
+
+def from_text(text: str, scenes: list[Scene]) -> list[dict[str, Any]]:
+    events: list[dict[str, Any]] = []
+    for line in text.splitlines():
+        if line.lstrip().startswith("#"):
+            continue
+        m = LINE.match(line)
+        if not m:
+            continue
+        t = parse_clock(m.group(2))
+        if t is None:
+            continue
+        imp = m.group(3)
+        importance = len(imp) if "★" in imp else int(imp[0])
+        events.append({"start": float(t), "text": m.group(4), "importance": max(1, min(3, importance)),
+                       "gap": "", "sudden": False, "source": "user"})
+    if not events:
+        raise ValueError("事件链里没有读到任何事件。每行的格式是：E012 | 34:23 | 3 | 内容")
+    return finalize(events, scenes, [])
+
+
+def for_writer(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The shape the act writer reads (the dossier's event list)."""
+    return [{"id": e["id"], "time": hms(e["start"]), "start": e["start"], "end": e["end"], "event": e["text"],
+             "scenes": [e["scene"]], "evidence": "", "importance": e["importance"], "vid": e.get("vid", "")}
+            for e in events]
+
+
+def merged_far(spans: list[tuple[str, list[float]]]) -> list[str]:
+    """Line ids that tell events further apart in the film than MERGE_SPAN (the picture cannot show both)."""
+    return [uid for uid, starts in spans if len(starts) >= 2 and max(starts) - min(starts) > MERGE_SPAN + 2.0]

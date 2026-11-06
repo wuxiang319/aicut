@@ -5,7 +5,9 @@ text the writer reads (as "[画面 V012 · 18 秒] …"), where it can also be u
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import math
 import re
 from pathlib import Path
 from typing import Any
@@ -45,8 +47,15 @@ def is_meta(text: str) -> bool:
 
 MIN_GAP = 8.0       # s without dialogue before the picture is described
 CHUNK = 30.0        # long silent stretches are described in parts of this length
-MAX_ITEMS = 60      # per film / episode (the longest stretches first)
+MAX_ITEMS = 90      # silent stretches per film / episode (the longest first)
 BATCH = 6           # stretches per vision request
+SEQ_BATCH = 4       # windows per request when a sequence is read in order
+SEQ_MIN = 45.0      # a wordless run at least this long is read once more as a whole sequence
+SEQ_CHUNK = 100.0   # ... in chunks of at most this many seconds (one frame per second)
+MAX_GAP = 1.5       # seconds between the frames of a window, at most (the cut detector finds almost no cuts in
+                    # dark montages: a 2 minute fight had one 'cut' and was looked at every 4 seconds)
+PROPS = re.compile(r"螺丝刀|小刀|刀|匕首|枪|发烟筒|发焰筒|打火机|钥匙|撬棍|剪刀|针筒|注射|绳|铁棍|扳手|锤")
+LIFT = 1.35         # gamma lift for the frames that are looked at (dark, one-coloured light)
 
 
 def find_gaps(segments: list[dict[str, Any]], start: float, cutoff: float,
@@ -148,54 +157,299 @@ def sample_gap_times(a: float, b: float, cuts: list[float] | None = None) -> lis
     return [round(a + dur * f, 2) for f in (0.15, 0.5, 0.85)]
 
 
+WINDOW_MIN = 5.0    # a silent stretch is described in windows that end at a cut after at least this long
+WINDOW_MAX = 12.0   # ... and are never longer than this (a long single take is cut into even pieces)
+MAX_FRAMES = 10     # frames per window image
+MAX_WINDOWS = 220   # per film / episode; the shortest windows are dropped first
+SHORT_SHOT = 3.5    # shots up to this long get two frames (the key event of an action shot is often brief)
+
+
+def _split_even(a: float, b: float, limit: float) -> list[tuple[float, float]]:
+    n = max(1, math.ceil((b - a) / limit - 1e-6))
+    step = (b - a) / n
+    return [(round(a + i * step, 2), round(a + (i + 1) * step, 2)) for i in range(n)]
+
+
+def plan_windows(gaps: list[tuple[float, float]], cuts: list[float] | None) -> list[tuple[float, float]]:
+    """Cuts every silent stretch into windows of WINDOW_MIN..WINDOW_MAX seconds that begin and end on shot cuts, so
+    that each window can be looked at shot by shot. (A 34 s stretch described from four frames lost the one
+    second in which a car ran down a detective.)"""
+    marks = sorted(cuts or [])
+    out: list[tuple[float, float]] = []
+    for a, b in sorted(gaps):
+        wins: list[tuple[float, float]] = []
+        start = a
+        for c in [m for m in marks if a + 0.5 < m < b - 0.5] + [b]:
+            if c - start < WINDOW_MIN and c != b:
+                continue
+            if c == b and c - start < 2.5 and wins:
+                wins[-1] = (wins[-1][0], b)  # a short remainder joins the window before it
+            else:
+                wins.append((start, c))
+            start = c
+        for s, e in wins:
+            out += _split_even(s, e, WINDOW_MAX) if e - s > WINDOW_MAX * 1.3 else [(round(s, 2), round(e, 2))]
+    return out
+
+
+def frame_times(s: float, e: float, cuts: list[float] | None, max_frames: int = MAX_FRAMES) -> list[float]:
+    """Frame times for a window: every shot gets a frame (thinned evenly when there are more shots than frames);
+    spare frames go to short shots (a second frame near their end, where the sudden event usually is) and then to
+    long takes. One frame per shot at the middle is not enough for a 2 s shot in which something drives into view."""
+    pts = [s] + [c for c in (cuts or []) if s + 0.3 < c < e - 0.3] + [e]
+    shots = [(p0, p1) for p0, p1 in zip(pts, pts[1:]) if p1 - p0 >= 0.4] or [(s, e)]
+    if len(shots) > max_frames:
+        step = len(shots) / max_frames
+        shots = [shots[int(i * step)] for i in range(max_frames)]
+    fracs: list[list[float]] = [[0.5] for _ in shots]
+    spare = max_frames - len(shots)
+    order = sorted(range(len(shots)), key=lambda i: (shots[i][1] - shots[i][0] > SHORT_SHOT,
+                                                     -(shots[i][1] - shots[i][0]) if shots[i][1] - shots[i][0] > SHORT_SHOT
+                                                     else shots[i][1] - shots[i][0]))
+    for i in order:
+        length = shots[i][1] - shots[i][0]
+        if length <= SHORT_SHOT and spare >= 1:
+            fracs[i] = [0.25, 0.9]
+            spare -= 1
+        elif length > 6 and spare >= 2:
+            fracs[i] = [0.15, 0.5, 0.85]
+            spare -= 2
+    times = [round(p0 + (p1 - p0) * f, 2) for (p0, p1), fs in zip(shots, fracs) for f in fs]
+    # an even grid on top of the shots: the cuts found by the detector are not all the cuts there are
+    n = int((e - s) / MAX_GAP)
+    grid = [round(s + (e - s) * (i + 0.5) / n, 2) for i in range(n)] if n >= 2 else []
+    for g in grid:
+        if all(abs(g - t) >= 0.5 for t in times):
+            times.append(g)
+    times.sort()
+    if len(times) > max_frames:  # thin out the densest places first
+        while len(times) > max_frames:
+            k = min(range(1, len(times)), key=lambda i: times[i] - times[i - 1])
+            del times[k]
+    if len(times) < 3 and e - s >= 3.0:  # one long take: look at its beginning, middle and end
+        times = [round(s + (e - s) * f, 2) for f in (0.15, 0.5, 0.85)]
+    return times
+
+
 async def describe(cfg: Config, writer, src: Path, gaps: list[tuple[float, float]], cast: str,
-                   progress=None, cuts: list[float] | None = None) -> list[dict[str, Any]]:
-    """-> [{id, start, end, text, important}] in time order."""
+                   progress=None, cuts: list[float] | None = None, known: list[dict[str, Any]] | None = None,
+                   stats: dict[str, Any] | None = None, segments: list[dict[str, Any]] | None = None,
+                   sequence: bool = True) -> list[dict[str, Any]]:
+    """-> [{id, start, end, text, important}] in time order. Every silent stretch is looked at in windows, shot by
+    shot (see plan_windows / frame_times).
+
+    known: results of an earlier, interrupted run (windows with the same start / end are not asked again).
+    stats is filled with {"windows": n, "failed": windows whose request kept failing, "items": the result}: a result
+    with failed windows must not be cached as complete (a network drop once left the second half of an episode
+    undescribed, and every later run reused that).
+
+    The windows of a wordless sequence are read in order, a few at a time, each batch told what the dialogue said just
+    before and what the earlier windows showed (with their names for the people): windows described one by one,
+    each without the others, gave the same man three different names ("留胡须的男子", "绿衣男子", "同伴") and
+    turned a villain being dragged into a car to be burned into a rescue.
+    segments: the dialogue (for the lines before a sequence)."""
     from .media import strip_jpeg
 
     picked = sorted(sorted(gaps, key=lambda g: g[0] - g[1])[:MAX_ITEMS])
+    windows = plan_windows(picked, cuts)
+    if len(windows) > MAX_WINDOWS:
+        keep = sorted(sorted(windows, key=lambda w: w[0] - w[1])[:MAX_WINDOWS])
+        windows = keep
+    have = {(round(float(v["start"]), 1), round(float(v["end"]), 1)): v for v in (known or [])}
     items = []
-    for k, (a, b) in enumerate(picked):
-        times = sample_gap_times(a, b, cuts)
-        img = await strip_jpeg(cfg, src, times, 320)
+    no_image: set[str] = set()
+    done_before: list[dict[str, Any]] = []
+    for k, (a, b) in enumerate(windows):
+        old = have.get((round(a, 1), round(b, 1)))
+        if old is not None:
+            done_before.append(dict(old, id=f"V{k + 1:03d}"))
+            continue
+        times = frame_times(a, b, cuts)
+        img = await strip_jpeg(cfg, src, times, 256, lift=LIFT)
         if img:
-            items.append({"id": f"V{k + 1:03d}", "start": a, "end": b, "image": img})
-    out: list[dict[str, Any]] = []
-    for i in range(0, len(items), BATCH):
-        batch = items[i:i + BATCH]
-        if progress:
-            progress(i / max(1, len(items)), len(items))
-        content: list[dict[str, Any]] = [{"type": "text", "text": (
-            "下面是一部影片里几段**没有台词**的段落，每段一张图，从左到右是这段的开头、中间、结尾三帧。"
+            items.append({"id": f"V{k + 1:03d}", "start": a, "end": b, "image": img,
+                          "marks": [round(t - a, 1) for t in times]})
+        else:
+            no_image.add(f"V{k + 1:03d}")  # counted as failed below: a window must never go missing silently
+    out: list[dict[str, Any]] = list(done_before)
+    sem = asyncio.Semaphore(3)
+    done = 0
+    failed_ids: set[str] = set(no_image)
+
+    def context_for(batch: list[dict[str, Any]]) -> str:
+        t0 = batch[0]["start"]
+        parts = []
+        lines = [s for s in (segments or []) if t0 - 120 < s["end"] <= t0 + 0.5][-4:]
+        if lines:
+            parts.append("这一批之前最后说的台词（交代了处境，可以据此理解画面）：\n"
+                         + "\n".join(f"- {s['text'].strip()}" for s in lines))
+        prior = sorted((v for v in out if t0 - 45 < v["end"] <= t0 + 0.5), key=lambda v: v["start"])[-4:]
+        if prior:
+            parts.append("紧接在这之前的几段（已经看过，沿用其中对同一个人的称呼）：\n"
+                         + "\n".join(f"- {v['text']}" for v in prior))
+        return "\n".join(parts) + ("\n" if parts else "")
+
+    async def ask(batch: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        nonlocal done
+        content: list[dict[str, Any]] = [{"type": "text", "text": context_for(batch) + (
+            "下面是一部影片里几段**没有台词**的段落。每段一张图，从左到右是按时间先后抽的若干帧，每段下面写了每一帧距这段开头的秒数。"
+            "每个镜头至少抽了一帧；很短的镜头抽了两帧，因为短镜头里常有一闪而过的关键事件。"
             "解说编剧只拿到了台词，看不到这些画面，所以请你替他看：\n"
-            "text：用 15~60 字把这一段**当成剧情事件**写成一句陈述——主语是人物（按人物表认人，认不出就写外貌，如“黑衣男子”），"
-            "谓语是他做了什么、发生了什么动作或意外（打斗、枪击、车辆撞击、受伤倒地、潜入搜寻、拿走物件、相遇逃跑、表情变化），再带上在哪、关键物件、字条或屏幕上的文字。"
-            "特别注意动作戏与冲突戏：看清致命或致伤动作的真实原因（例如是车辆撞击还是开枪射击，是谁打倒了谁），写出动作真相，绝不臆测。"
+            "先逐帧对比：相邻两帧里谁出现了、谁不见了、车辆或人物是不是突然冲进画面、有没有人倒下或被击中、物件有没有换手，"
+            "这些变化就是剧情事件。同一段里出现几个持枪者、几辆车、几个差不多的人时，分别写清各是谁（按人物表认人，认不出就写外貌），"
+            "不要把不同的人合并成一个人。\n"
+            "text：用 20~90 字按先后顺序写这一段发生的事（两三件连着发生的事也要都写）——主语是人物（认不出就写外貌，如“黑衣男子”），"
+            "谓语是他做了什么、发生了什么动作或意外（打斗、枪击、车辆撞击、受伤倒地、潜入搜寻、拿走物件、相遇逃跑、表情变化），"
+            "再带上在哪、关键物件、字条或屏幕上的文字。特别留意手里的小物件（刀、螺丝刀、枪、钥匙、手机、打火机）："
+            "谁在什么时候拿出来、拿在哪只手、之后用在谁身上；被压制、被掐住的人慢慢摸索或伸手去够东西，往往就是反击的开始。"
+            "看清致命或致伤动作的真实原因和谁对谁做的，写出动作真相，绝不臆测；"
+            "帧里没拍到的过程不要编，只写能确定的结果：一个人站在车辆冲过的位置、车过之后他不见了，就是被撞倒或撞飞了，"
+            "写“被越野车撞倒”；只是看不清时写他“在原地消失，一辆黑色越野车冲过”。"
             "像在给没看片的人讲剧情梗概：直接写“某人做了某事”，"
             "**不要**用“画面中/图像里/镜头/此时/出现了/可以看到/只见”这类描述图片的口吻（写“黑衣男子推开仓库门，发现地上有血迹”，"
-            "不写“此时画面中出现一名男子和一扇门”）。只写看得到的，不猜测动机；多帧之间要写出先后变化。\n"
+            "不写“此时画面中出现一名男子和一扇门”）。只写看得到的，不猜测动机。\n"
+            "不要下没有依据的结论：人物之间的关系和意图（同伴、朋友、敌人、营救、保护、报复）没有被台词或前文明确交代时不要写，"
+            "只写动作本身——谁抱着谁、谁把谁往哪里拖、谁拿着什么、谁倒在哪里；前文已经交代清楚的关系可以沿用"
+            "（前文说她被绑走、被关进后备箱，那么车里的人就是绑她的人）。拖拽、追赶的方向要看相邻帧里位置的变化，"
+            "往里还是往外、追还是逃，看不清就写“拖动”。\n"
+            "同一个人在前后段里用同一个称呼（外貌一致就是同一个人，光线变了衣服颜色会变）；新出现的人才起新称呼，"
+            "前文已经出现过的人要认出来。夹在动作戏里、光线和地点明显不同的短镜头多半是闪回或幻觉，写成“闪回：……”，"
+            "不要当成现在发生的事。\n"
             "important：这段画面是否交代了推动剧情的事（行动、发现、冲突、生死、关系变化、反转、关键物件）——"
             "是 true；只是空镜、风景、转场、走路、片头片尾字幕是 false。\n"
+            "sudden：这段里有没有一闪而过的突发事件（撞击、枪响、爆炸、有人闯入、有人突然倒下或消失）——有 true，没有 false。\n"
             + (f"人物表：{cast}\n" if cast else "")
-            + '只输出 JSON：{"items": [{"id": "V001", "text": "…", "important": true}]}')}]
+            + '只输出 JSON：{"items": [{"id": "V001", "text": "…", "important": true, "sudden": false}]}')}]
         for it in batch:
-            content.append({"type": "text", "text": f"段落 {it['id']}（{it['end'] - it['start']:.0f} 秒）"})
+            marks = "、".join(f"{m:g}" for m in it.get("marks", []))
+            content.append({"type": "text", "text": f"段落 {it['id']}（{it['end'] - it['start']:.0f} 秒；各帧距段首 {marks} 秒）"})
             content.append({"type": "image_url", "image_url": {"url": it["image"]}})
-        try:
-            data = await writer.ask_json("你是细心的影视审片员，替看不到画面的编剧描述画面。只输出 JSON。", content,
-                                         vision=True)
-        except Exception as e:  # noqa: BLE001 - this batch stays undescribed
-            log.warning("visual gaps batch failed: %s", e)
-            continue
+        data = None
+        failed_batch = True
+        for attempt in range(3):  # a network blip must not leave a hole in the film
+            async with sem:
+                try:
+                    data = await writer.ask_json("你是细心的影视审片员，替看不到画面的编剧描述画面。只输出 JSON。", content,
+                                                 vision=True)
+                    failed_batch = False
+                    break
+                except Exception as e:  # noqa: BLE001
+                    log.warning("visual gaps batch %s failed (try %d/3): %s", batch[0]["id"], attempt + 1, e)
+            await asyncio.sleep(5 * (attempt + 1) ** 2)
+        if failed_batch:
+            failed_ids.update(it["id"] for it in batch)
+        done += len(batch)
+        if progress:
+            progress(done / max(1, len(items)), len(items))
         got = {str(x.get("id")): x for x in (data.get("items") if isinstance(data, dict) else data) or []
                if isinstance(x, dict)}
+        res = []
         for it in batch:
             r = got.get(it["id"])
             text = plain(str((r or {}).get("text") or ""))
             if text:
-                out.append({"id": it["id"], "start": it["start"], "end": it["end"], "text": text[:120],
-                            "important": bool((r or {}).get("important"))})
+                sudden = bool((r or {}).get("sudden"))
+                res.append({"id": it["id"], "start": it["start"], "end": it["end"], "text": text[:160],
+                            "important": bool((r or {}).get("important")) or sudden, "sudden": sudden})
+        return res
+
+    # runs of windows that follow each other are read in order; different runs at the same time
+    items.sort(key=lambda it: it["start"])
+    runs: list[list[dict[str, Any]]] = []
+    for it in items:
+        if runs and it["start"] - runs[-1][-1]["end"] <= 3.0:
+            runs[-1].append(it)
+        else:
+            runs.append([it])
+
+    async def read_run(run: list[dict[str, Any]]) -> None:
+        for i in range(0, len(run), SEQ_BATCH):
+            out.extend(await ask(run[i:i + SEQ_BATCH]))
+
+    await asyncio.gather(*(read_run(r) for r in runs))
+    out.sort(key=lambda v: v["start"])
+    if sequence:
+        await read_sequences(cfg, writer, src, out, segments or [], cast, progress=None, stats=stats)
+        out.sort(key=lambda v: v["start"])
+    if stats is not None:
+        stats.update({"windows": len(windows), "failed": len(failed_ids), "reused": len(done_before), "items": out})
     return out
+
+
+async def read_sequences(cfg: Config, writer, src: Path, out: list[dict[str, Any]], segments: list[dict[str, Any]],
+                         cast: str = "", progress=None, stats: dict[str, Any] | None = None) -> int:
+    """Second reading of every long wordless run, as a whole: one frame per second of up to SEQ_CHUNK seconds at once,
+    with the dialogue before it and the synopsis of the chunk before. Rewrites the windows' texts in place so that they
+    agree with the sequence (see Writer.read_sequence). Returns how many windows were rewritten."""
+    from .media import grid_jpeg
+
+    out.sort(key=lambda v: v["start"])
+    runs: list[list[dict[str, Any]]] = []
+    for v in out:
+        if runs and v["start"] - runs[-1][-1]["end"] <= 3.0:
+            runs[-1].append(v)
+        else:
+            runs.append([v])
+    jobs: list[list[list[dict[str, Any]]]] = []
+    for run in runs:
+        if run[-1]["end"] - run[0]["start"] < SEQ_MIN:
+            continue
+        chunks: list[list[dict[str, Any]]] = [[]]
+        for v in run:
+            if chunks[-1] and v["end"] - chunks[-1][0]["start"] > SEQ_CHUNK:
+                chunks.append([])
+            chunks[-1].append(v)
+        jobs.append(chunks)
+    changed = 0
+    synopses: list[dict[str, Any]] = []
+    sem = asyncio.Semaphore(2)
+
+    async def read_run(chunks: list[list[dict[str, Any]]]) -> None:
+        nonlocal changed
+        earlier = ""
+        for ch in chunks:
+            a, b = ch[0]["start"], ch[-1]["end"]
+            sheets = []
+            t = a
+            while t < b - 0.5 and len(sheets) < 6:
+                dur = min(30.0, b - t)
+                img = await grid_jpeg(cfg, src, t, dur, lift=LIFT)
+                if img:
+                    sheets.append({"start": t, "end": t + dur, "image": img})
+                t += dur
+            if not sheets:
+                continue
+            lines = [s for s in segments if a - 120 < s["end"] <= a + 0.5][-4:]
+            before = "\n".join(f"- {s['text'].strip()}" for s in lines)
+            # objects that came into the story earlier (a screwdriver taken from a first-aid kit is what the heroine later
+            # feels for on the ground; without it the model called it "a stone")
+            seen = [v for v in out if a - 900 < v["end"] <= a + 0.5 and PROPS.search(v["text"])][-6:]
+            props = "\n".join(f"- {v['start']:.0f} 秒：{v['text']}" for v in seen)
+            async with sem:
+                try:
+                    res = await writer.read_sequence(ch, sheets, before, earlier, cast, props)
+                except Exception as e:  # noqa: BLE001 - the windows keep their own descriptions
+                    log.warning("sequence %s-%s failed: %s", f"{a:.0f}", f"{b:.0f}", e)
+                    continue
+            by = {w["id"]: w for w in ch}
+            for w in res["windows"]:
+                v = by.get(str(w.get("id")))
+                text = plain(str(w.get("text") or ""))
+                if v is not None and text:
+                    v["text"] = text[:160]
+                    v["important"] = bool(w.get("important", v["important"])) or bool(w.get("sudden"))
+                    v["sudden"] = bool(w.get("sudden", v.get("sudden")))
+                    v["seq"] = True
+                    changed += 1
+            if res["synopsis"]:
+                earlier = res["synopsis"]
+                synopses.append({"start": a, "end": b, "text": res["synopsis"]})
+
+    await asyncio.gather(*(read_run(c) for c in jobs))
+    if stats is not None:
+        stats["sequences"] = sorted(synopses, key=lambda s: s["start"])
+        stats["sequence_windows"] = changed
+    return changed
 
 
 def for_scenes(visuals: list[dict[str, Any]], scenes: list) -> dict[str, list[dict[str, Any]]]:

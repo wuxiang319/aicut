@@ -83,45 +83,99 @@ class PrevEpisode:
 
 
 async def load_prev(cfg: Config, path: Path, model: str | None, language: str | None,
-                    progress) -> PrevEpisode:
-    """Transcribes (cached) only the tail of the previous episode, and detects its cuts."""
+                    progress, writer=None) -> PrevEpisode:
+    """The end of the previous episode: its last minutes of dialogue (transcribed, cached) and its shot cuts.
+
+    The last words are often long before the end of the file (a closing scene told by music and picture, then the
+    credits): the tail is measured from the last spoken line, not from the end of the file, and when the last
+    minutes have no speech at all, longer and longer tails are tried. With a writer (vision model) the story
+    end - where the credits begin - is looked for, so the picture of the recap can run over that closing scene."""
+    import glob
+
     meta = await probe(cfg, path)
     duration = meta["duration"]
-    start = max(0.0, duration - TAIL_SECONDS)
     work = path.parent / f"{path.stem}.aicut解说"
     work.mkdir(parents=True, exist_ok=True)
     st = path.stat()
-    key = {"path": str(path), "size": st.st_size, "mtime": int(st.st_mtime), "start": round(start, 1),
-           "model": model, "language": language}
     cache = work / "tail-transcript.json"
     data = None
-    if cache.exists():
+
+    # 1. the episode's own full transcript, when it has been made before (its own commentary run)
+    for f in sorted(glob.glob(str(work / "transcript-*.json"))):
         try:
-            data = json.loads(cache.read_text(encoding="utf-8"))
-            if data.get("_key") != key:
-                data = None
-        except ValueError:
-            data = None
+            full = json.loads(Path(f).read_text(encoding="utf-8"))
+            segs_all = full["segments"] if isinstance(full, dict) else full
+        except (OSError, ValueError, KeyError):
+            continue
+        if segs_all:
+            last = segs_all[-1]["end"]
+            first = max(0.0, last - TAIL_SECONDS)
+            segs = [s for s in segs_all if s["end"] > first]
+            progress("用上一集已有的转写…")
+            cuts = await shot_cuts(cfg, path, start=first)
+            data = {"segments": segs, "cuts": cuts}
+            break
+
+    # 2. otherwise transcribe the end of the file, a longer tail each time until there is speech in it
     if data is None:
-        progress("转写上一集结尾…")
-        with tempfile.TemporaryDirectory(prefix="aicut-prev-") as tmp:
-            wav = Path(tmp) / "tail.wav"
-            if not await extract_wav(cfg, path, start, duration - start, wav):
-                raise RuntimeError(f"读不出上一集的音频：{path}")
-            tr = await transcribe_local(cfg, wav, None if language in (None, "auto") else language,
-                                        lambda *_: None, word_timestamps=True, model=model)
-        segs = []
-        for s in tr.get("segments") or []:
-            seg = {**s, "start": s["start"] + start, "end": s["end"] + start}
-            if s.get("words"):
-                seg["words"] = [{**w, "s": w["s"] + start, "e": w["e"] + start} for w in s["words"]]
-            segs.append(seg)
-        progress("检测上一集结尾的镜头切点…")
-        cuts = await shot_cuts(cfg, path, start=start)
-        data = {"_key": key, "segments": segs, "cuts": cuts}
-        cache.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-    segs = data["segments"]
+        for tail in (TAIL_SECONDS, 20 * 60, 45 * 60):
+            start = max(0.0, duration - tail)
+            key = {"path": str(path), "size": st.st_size, "mtime": int(st.st_mtime), "start": round(start, 1),
+                   "model": model, "language": language}
+            cached = None
+            if cache.exists():
+                try:
+                    cached = json.loads(cache.read_text(encoding="utf-8"))
+                    if cached.get("_key") != key:
+                        cached = None
+                except ValueError:
+                    cached = None
+            if cached is None:
+                progress("转写上一集结尾…")
+                with tempfile.TemporaryDirectory(prefix="aicut-prev-") as tmp:
+                    wav = Path(tmp) / "tail.wav"
+                    if not await extract_wav(cfg, path, start, duration - start, wav):
+                        raise RuntimeError(f"读不出上一集的音频：{path}")
+                    tr = await transcribe_local(cfg, wav, None if language in (None, "auto") else language,
+                                                lambda *_: None, word_timestamps=True, model=model)
+                segs = []
+                for s in tr.get("segments") or []:
+                    seg = {**s, "start": s["start"] + start, "end": s["end"] + start}
+                    if s.get("words"):
+                        seg["words"] = [{**w, "s": w["s"] + start, "e": w["e"] + start} for w in s["words"]]
+                    segs.append(seg)
+                progress("检测上一集结尾的镜头切点…")
+                cuts = await shot_cuts(cfg, path, start=start)
+                cached = {"_key": key, "segments": segs, "cuts": cuts}
+                cache.write_text(json.dumps(cached, ensure_ascii=False), encoding="utf-8")
+            if cached["segments"] or start <= 0:
+                data = cached
+                break
+    segs = (data or {}).get("segments") or []
     if not segs:
         raise RuntimeError("上一集结尾没有识别到台词，无法做前情承接")
+    cuts = sorted((data or {}).get("cuts") or [])
     cutoff = min(duration, segs[-1]["end"] + 1.0)
-    return PrevEpisode(path, segs, cutoff, sorted(data.get("cuts") or []))
+    if writer is not None:
+        from . import ending
+
+        try:
+            ekey = {"path": str(path), "size": st.st_size, "mtime": int(st.st_mtime), "last": round(segs[-1]["end"], 1),
+                    "v": 1}
+            ecache = work / "ending-prev.json"
+            info = None
+            if ecache.exists():
+                try:
+                    saved = json.loads(ecache.read_text(encoding="utf-8"))
+                    if saved.get("_key") == ekey:
+                        info = saved["value"]
+                except (ValueError, KeyError):
+                    info = None
+            if info is None:
+                progress("检查上一集最后一句台词之后还有没有剧情…")
+                info = await ending.story_end(cfg, writer, path, segs[-1]["end"], duration, cuts)
+                ecache.write_text(json.dumps({"_key": ekey, "value": info}, ensure_ascii=False), encoding="utf-8")
+            cutoff = max(cutoff, float(info["cutoff"]))
+        except Exception:  # noqa: BLE001 - the last spoken line, as before
+            pass
+    return PrevEpisode(path, segs, cutoff, cuts)

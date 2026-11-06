@@ -36,6 +36,7 @@ description: 通过 aicut MCP 工具控制正在运行的 AICut 视频剪辑器�
 - **多集 / 整季剧集解说**：`make_commentary_series(episodes=[文件或文件夹], title=剧名, finale_last=…, previous_episode=从中间开始时的上一集)`，一个后台任务逐集生成、每集导出成片、自动前情承接和沿用人名；不要一集一集地分别调用 `make_commentary`。很耗时，开始后告诉用户可以去做别的事。
 - **合并整季解说**：每集解说都做好后，`merge_commentary_series(videos=[各集 -解说.mp4 或文件夹], title=剧名)` 合成一个完整视频：按各集的生成记录剪掉第 2 集起的前情承接 / 开场钩子和中间集的全剧终收尾（`drop_tail_lines` 可再去掉每集结尾的悬念句），集间淡入淡出，写入章节。只处理文件，不动当前工程。
 - **电影 / 剧集解说**：`make_commentary`（开头风格 `hook_style`，结尾风格 `ending_style`=auto|landing|question|warm|reflect|light|echo，想怎么收尾写进 `ending_note`，例如“结尾基于电影内容升华，不要说感谢观看 / 求关注订阅”）；已经做好的解说工程里只改结尾，就用 `revoice_commentary` 改最后几句；改某句解说用 `revoice_commentary(changes=[{line 或 at_sec, text}])`，用户在字幕面板里改了几句则不传 changes 直接调用。
+  写解说前会先把整集整理成事件链（`E012 | 34:23 | 3 | 内容`，3 = 必须讲）；用户想先看或改事件链时：`make_commentary(story_only=true)` 拿到 `story_text`，改完把它作为 `story_text` 再调一次（不碰当前工程）。
 - **模板**：`list_templates` / `apply_template`（片头片尾的 `{title}` 用 `title` 填）/ `save_template`（`from_clip_uuid` 复制片段上的特效）。
 - **在线素材**：`search_stock`（query 用英文关键词，kind=video/image/music/sfx，注意横竖屏）→ 按编号给用户看候选，`preview_stock` 试看试听 → `add_stock(item_id=…)` 下载并放上时间线；`list_stock_library` 查已下载的。不要编造素材 id；CC BY 授权的要提醒署名。
 - **质检与导出**：`check_video`（响度、破音、静音、黑屏，`fix_loudness=true` 自动调整体音量）→ `export_video`；单帧导图用 `export_frame`。

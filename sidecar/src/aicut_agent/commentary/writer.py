@@ -22,7 +22,7 @@ HOOK_STYLES = {
     "quote_open": "原声开场：用片中最炸的一句台词开口（hook 后紧跟一条原声 quote）",
 }
 MUTATION_RE = re.compile(
-    r"(?:中枪|中弹|射杀|击毙|枪杀|打死|开枪|被撞|撞飞|撞倒|冲撞|刺杀|刺死|捅死|勒死|毒死|摔死|坠亡|倒在血泊|横尸|横死|暴毙|身亡|丧命|倒地不起|毙命|遇害)"
+    r"(?:中枪|中弹|射杀|击毙|枪杀|打死|开枪|爆头|狙击|狙杀|枪击|被撞|撞飞|撞倒|冲撞|刺杀|刺死|捅死|勒死|毒死|摔死|坠亡|倒在血泊|横尸|横死|暴毙|身亡|丧命|倒地不起|毙命|遇害)"
 )
 
 ENDING_STYLES = {
@@ -45,6 +45,8 @@ COMMON_RULES = """写作硬规则（来自电影深度解说 / 剧集解说 SOP�
 7. 每句 12~28 个汉字，一句讲一件事，口语化，不堆形容词，不用“其实”“可以说”凑字。数字和外文人名写成中文读法。
 8. 场景里“[画面 V012 · 18 秒]”是没有台词、只靠画面交代的情节（★ = 推动剧情）。★ 的画面段要写进解说：这时 anchor 直接写它的编号
    （例如 "V012"），scene 写它所在的场景；画面段不能当原声 quote。
+   连续的几条★画面如果是同一件事的延续，可以合成一句；但画面里突然发生的意外（撞击、枪响、闯入、有人倒下或被带走）必须单独交代，
+   不能省略，也不能被前后句带过——否则上一句还在僵持、下一句局面就变了，剧情会断。
    这类句子要和其它句子一个口吻：把它当成剧情事件来讲，主语是人物，写他做了什么、发现了什么、结果如何，并和前后台词讲到的剧情接上
    （用人物名、因果、承接），不要照抄“[画面]”那行的字。**禁止**出现“此时/这时画面中”“画面里出现了”“镜头”“可以看到”“只见”
    这类描述图片的说法（写“林夏推开仓库门，地上的血迹让她愣住了”，不写“此时画面中出现了一扇门和血迹”）。
@@ -160,14 +162,30 @@ class Writer:
                         for c in dossier.get("characters", [])[:30])
         all_events = [e for e in dossier.get("events", []) if isinstance(e, dict)]
 
+        ledger = any(e.get("id") for e in all_events)  # the story ledger (commentary/story.py), not the dossier's list
+
         def ev(e: dict[str, Any]) -> str:
             imp = int(e.get("importance") or 2) if str(e.get("importance") or "2").isdigit() else 2
-            return f"- {'★' * min(3, max(1, imp))} {e.get('event')}（{','.join(e.get('scenes', []))}）：{e.get('evidence', '')}"
+            head = f"{e['id']} [{e.get('time', '')}] " if e.get("id") else ""
+            tail = f"：{e['evidence']}" if e.get("evidence") else ""
+            return f"- {head}{'★' * min(3, max(1, imp))} {e.get('event')}（{','.join(e.get('scenes', []))}）{tail}"
         mine = [e for e in all_events if act_scenes and set(e.get("scenes") or []) & act_scenes]
         others = [e for e in all_events if e not in mine]
         events = ("本幕必须讲到的情节点（★★★ 一个都不能漏，★★ 尽量都讲到，★ 篇幅不够时可以一句带过）：\n"
                   + "\n".join(ev(e) for e in mine) + "\n其它幕的情节点（只作上下文，不要在本幕讲）：\n"
-                  + "\n".join(ev(e) for e in others[:40])) if mine else "\n".join(ev(e) for e in all_events[:80])
+                  + "\n".join(ev(e) for e in others[:15 if ledger else 40])) if mine else "\n".join(ev(e) for e in all_events[:80])
+        ledger_rules = """
+事件链写法（上面的情节点是按时间顺序的完整事件链，每条有编号和原片时间）：
+1. 每句解说在 JSON 里用 "events" 列出它讲到的事件编号（可以不止一个）；原声 quote 不用写。
+2. 你只能挑着讲，但相邻两句之间观众必须看得懂因果：被你跳过的事件如果是后面某件事的原因，就要么和后面的事件合成一句，
+   要么在后一句里带半句前因（例如“探员被撞飞后，打手现身……”），不能让上一句还在僵持、下一句局面已经变了。
+3. 一句话讲多个事件时，这几个事件在原片里的时间必须相隔不超过 10 秒（看每条的时间）——这句配的画面是从第一个事件起连续播放的原片，
+   只能同时拍到相隔很近的事；这句的 anchor 取其中最早的那个事件所在的台词或画面段（画面段写它的编号 V###）。
+   相隔更远的事件分成两句讲。
+4. ★★★ 事件（尤其是突然发生的意外：撞击、枪响、闯入、倒下）必须有一句讲到，不能被前后句带过。
+5. 剧情完整比篇幅重要：本幕的句数只是参考，★★★ 事件和它们的前因讲不完时，可以超出，成片时长长一些没有关系；
+   本幕结尾处没有台词、靠画面讲的收尾戏（见事件链最后几条）也要讲完，不要在对白结束的地方就收住。
+""" if ledger else ""
         mode = ("视听拉片（essay）：叙事之外，每幕至少 2 句点评画面里字面可见/可闻的视听证据（构图、色彩、道具、声音、镜头运动、母题）。"
                 if s.get("mode") == "essay" else "剧情解说（story）：叙事密度高，围绕冲突、博弈、反转推进。")
         hook_part = ""
@@ -203,13 +221,13 @@ class Writer:
 {('上一幕最后几句解说：' + ' / '.join(prev_tail)) if prev_tail else ''}
 {('用户的额外要求：' + s['extra']) if s.get('extra') else ''}
 
-{COMMON_RULES}{hook_part}{outro_part}
+{COMMON_RULES}{ledger_rules}{hook_part}{outro_part}
 
 本幕的场景台词（只能从这里选 anchor）：
 {scenes_text}
 
 输出 JSON：{{"lines": [
-  {{"scene": "S012", "anchor": "逐字复制的台词片段", "text": "解说", "chapter": "小标题"}},
+  {{"scene": "S012", "anchor": "逐字复制的台词片段", "text": "解说", "chapter": "小标题"{', "events": ["E031", "E032"]' if ledger else ''}}},
   {{"type": "quote", "scene": "S015", "anchor": "完整的一句原台词", "subtitle": "中文译文", "priority": "high"}},
   {{"role": "outro", "scene": "S200", "anchor": "…", "text": "…", "chapter": "终章"}}
 ]}}"""
@@ -532,6 +550,173 @@ class Writer:
             }
         return {"found": False}
 
+    async def extract_events(self, scenes_text: str, before: list[str], cast: str = "",
+                             first: bool = False) -> list[dict[str, Any]]:
+        """The events of one stretch of the film, in order (the story ledger). before: the last events of the
+        stretch before (so that the first events here are judged against them).
+        -> [{t, scene, text, importance (1-3), gap}]"""
+        context = ("前一段最后发生的事（只用来判断接得上接不上，不要重复写）：\n" + "\n".join(before) + "\n") if before else ""
+        user = f"""下面是一部影片（剧集）的一段，按场景整理：每行“时间 台词”；“[画面 V012 · 8 秒]”开头的行是没有台词的画面里发生的事
+（审片员看图写的），★ 表示推动剧情。
+{context}
+任务：按时间顺序把这一段发生的剧情写成**事件链**。每个事件：
+- t：这个事件开始的那一行的时间（照抄行首的 mm:ss）；
+- scene：它所在的场景编号；
+- text：15~50 字，主语是人物，写谁做了什么、说了什么要紧的话、结果怎样；具体，不要“发生冲突”这类空话；
+- importance：3 = 主线关键（转折、真相揭晓、生死、冲突升级、关键选择、突然发生的意外）；2 = 推进剧情；1 = 铺垫和细节；
+- gap：如果这个事件和上一个事件之间因果上有跳跃——人物突然出现或不见了、局面突然变了、物件凭空出现、有人受伤或死亡却没交代原因——
+  用一句话写缺了什么；接得上就写空字符串 ""。
+
+规则：
+1. 台词和画面事件都要写，不要只写台词。画面事件里的突发意外（撞击、枪响、闯入、倒下、爆炸）各自单独成为一个事件，importance 3。
+2. 只写台词或画面里有证据的事，不推测，不把后面场景才揭晓的内容提前写。台词里提到有人死了、伤了、走了，而画面事件里没有交代原因时，
+   只写“有人说……”，不要编造致死方式、凶手或过程，并在 gap 里写明缺了什么。
+3. 平均每 20~40 秒一个事件；一轮连续的对话合成一个事件，写清谈了什么、谁占了上风、结果。
+4. 每个事件只写一件事；紧接着的两件事（例如“车冲来”和“人倒下”）也分开写。
+{('人物表：' + cast) if cast else ''}
+
+{scenes_text}
+
+输出 JSON：{{"events": [{{"t": "34:23", "scene": "S030", "text": "…", "importance": 3, "gap": ""}}]}}"""
+        data = await self.ask_json("你是严谨的影视剧情分析师，把剧情拆成时间顺序、因果清楚的事件链。只输出 JSON。", user)
+        out = []
+        for g in (data.get("events") if isinstance(data, dict) else data) or []:
+            if not isinstance(g, dict) or not str(g.get("text") or "").strip():
+                continue
+            try:
+                imp = max(1, min(3, int(g.get("importance") or 2)))
+            except (TypeError, ValueError):
+                imp = 2
+            out.append({"t": g.get("t"), "scene": str(g.get("scene") or ""), "text": " ".join(str(g["text"]).split()),
+                        "importance": imp, "gap": " ".join(str(g.get("gap") or "").split())})
+        return out
+
+    async def bridge_gap(self, prev_text: str, next_text: str, reason: str,
+                         strips: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Two neighbouring events do not seem to follow from each other. Looks at the footage between them (strips:
+        [{start, end, times, image}], several frames per shot) -> [{t, text}] for what really happened in between."""
+        content: list[dict[str, Any]] = [{"type": "text", "text": (
+            f"剧情里相邻的两个事件好像缺了一环：\n前一个事件：{prev_text}\n后一个事件：{next_text}\n缺的是：{reason or '中间发生了什么没有交代'}\n"
+            "下面是这两个事件之间的原片画面。每张图从左到右是按时间先后抽的帧（短镜头抽了两帧），每张图的文字写了每一帧的时间（秒）。"
+            "请逐帧对比相邻两帧：谁出现了、谁不见了、车辆或人物是不是突然冲进画面、有没有人倒下或被击中、物件有没有换手，"
+            "找出中间真正发生了什么。\n"
+            "- 找到了：found=true，events 里按先后写出缺的事件，每个 {\"t\": 它发生的时间（秒，用图下标的时间），"
+            "\"text\": 15~50 字，主语是人物，写谁对谁做了什么、结果怎样}；\n"
+            "- 画面里没有拍到、或者看不出：found=false。不要编造画面里没有的过程，只写能确定的事实和结果"
+            "（人站在车冲过的位置、车过之后他不见了，就是被撞倒了；只是看不清就写“在原地消失，一辆车冲过”）。\n"
+            '只输出 JSON：{"found": true, "events": [{"t": 2093.8, "text": "…"}]} 或 {"found": false}')}]
+        for k, st in enumerate(strips, 1):
+            marks = "、".join(f"{t:.1f}" for t in st["times"])
+            content.append({"type": "text", "text": f"第 {k} 组（{st['start']:.1f}~{st['end']:.1f} 秒），各帧时间：{marks} 秒"})
+            content.append({"type": "image_url", "image_url": {"url": st["image"]}})
+        data = await self.ask_json("你是敏锐的影视审片员，负责补上剧情里缺失的一环。只输出 JSON。", content, vision=True)
+        if not (isinstance(data, dict) and data.get("found")):
+            return []
+        return [{"t": e.get("t"), "text": " ".join(str(e.get("text") or "").split())}
+                for e in (data.get("events") or []) if isinstance(e, dict) and str(e.get("text") or "").strip()][:4]
+
+    async def read_sequence(self, windows: list[dict[str, Any]], sheets: list[dict[str, Any]], before: str,
+                            earlier: str, cast: str = "", props: str = "") -> dict[str, Any]:
+        """A whole wordless sequence at once (a fight, a chase, a closing montage), frame by frame, after its windows
+        were each described on their own. The windows only see a few seconds: who dies in a fight is known from the
+        outcome (the man lies still on top of her, later she treats him as a dead body), which no single window shows.
+        windows: [{id, start, end, text}], sheets: [{start, end, image}] (one frame per second, in time order)
+        -> {"synopsis": str, "windows": [{id, text, important, sudden}]}"""
+        rows = "\n".join(f"{w['id']}（{w['start']:.0f}~{w['end']:.0f} 秒）：{w['text']}" for w in windows)
+        content: list[dict[str, Any]] = [{"type": "text", "text": (
+            "下面是一部影片里一整段**没有台词**的戏（动作戏、追逐或结尾蒙太奇）。它已经被切成几个小窗口分别描述过，"
+            "但每个窗口只看到几秒钟，看不出前因后果。现在请你把整段连起来看，逐帧对比，把剧情理顺。\n"
+            + (f"这段之前的台词和处境：\n{before}\n" if before else "")
+            + (f"这段之前一段的经过：{earlier}\n" if earlier else "")
+            + (f"此前已经出现过的随身物件和武器（手里摸到、握着的东西，先想想是不是它们，不要凭空写成石块之类）：\n{props}\n"
+               if props else "")
+            + "要点：\n"
+            "1. 先按时间找出这段里每个人（用外貌称呼，前后一致）、他们的位置和状态变化（站着、被按倒、昏迷、一动不动、被拖动、在火里）。\n"
+            "2. 由结果推原因：搏斗之后某人一动不动、被当作尸体处理（被拖走、被放进车里、被烧），说明他在搏斗中被对方杀死或重创；"
+            "两个人扭打，后来一方压在另一方身上不动，要看清是谁赢了（后来谁站起来、谁在处理谁）。"
+            "画面很暗时，用前后帧的位置和状态变化来判断，不要只看单帧。\n"
+            "3. 区分“画面直接拍到的”和“由结果推断的”：推断的写进 synopsis 时标上[推断]，并写出依据（哪几秒的哪个变化）；"
+            "实在没有依据的不要写。\n"
+            "4. 夹在里面、光线和地点明显不同的短镜头多半是闪回或幻觉（回忆、昏迷中的梦），标成“闪回”，不要当成现在发生的事。\n"
+            "5. 不要下没有依据的关系和意图结论，称呼沿用前文。\n"
+            "输出 synopsis：按先后写这一整段的经过，80~250 字，主语是人物，写清谁对谁做了什么、结果如何、每个人最后的状态；"
+            "再把每个窗口按这个理解重写 text（20~90 字，只写这个窗口的时间范围内发生的事，称呼和 synopsis 一致，闪回标“闪回：”），"
+            "important 和 sudden 的含义不变（推动剧情 / 一闪而过的突发事件）。\n"
+            + (f"人物表：{cast}\n" if cast else "")
+            + "现有的窗口描述（可能有错，以你看到的画面为准）：\n" + rows + "\n"
+            '只输出 JSON：{"synopsis": "…", "windows": [{"id": "V010", "text": "…", "important": true, "sudden": false}]}')}]
+        for k, sh in enumerate(sheets, 1):
+            content.append({"type": "text", "text": (f"第 {k} 张：{sh['start']:.0f}~{sh['end']:.0f} 秒，每格 1 秒，"
+                                                     "从左到右、从上到下按时间排列")})
+            content.append({"type": "image_url", "image_url": {"url": sh["image"]}})
+        data = await self.ask_json("你是细心的影视审片员，把一整段无台词的戏连起来看懂。只输出 JSON。", content, vision=True)
+        if not isinstance(data, dict):
+            return {"synopsis": "", "windows": []}
+        return {"synopsis": " ".join(str(data.get("synopsis") or "").split()),
+                "windows": [w for w in (data.get("windows") or []) if isinstance(w, dict) and w.get("id")]}
+
+    async def label_tail_frames(self, image: str, times: list[float]) -> list[str]:
+        """Frames from the end of a film / episode, left to right -> one label each:
+        story (plot footage), credits (end credits, studio logos, titles on black), black, preview (next-episode
+        preview or a recap of the episode)."""
+        content: list[dict[str, Any]] = [{"type": "text", "text": (
+            f"下面这张图是一部影片（剧集）最后一段里按时间先后抽的 {len(times)} 帧，从左到右。给每一帧一个标签：\n"
+            "- story：剧情画面——有演员、场景、物件的正片画面，包括昏暗的夜景、剪影、只有彩色灯光或火光的画面，"
+            "也包括底部带歌词或字幕的剧情画面；\n"
+            "- credits：片尾字幕——黑色或纯色背景上的滚动文字（职员名单、演员表、公司名称、标志）；\n"
+            "- black：整帧几乎全黑或纯色，没有任何画面内容；\n"
+            "- preview：下集预告或本集回顾的剪辑片段（画面快速闪切，通常伴有“下集预告”之类的字样）。\n"
+            "判断要点：只要画面里有真实拍摄的场景和人物（哪怕很暗），就是 story；只有名单文字的才是 credits。\n"
+            '只输出 JSON：{"labels": ["story", "story", "credits"]}，数量必须是 ' + str(len(times)) + "。")},
+            {"type": "image_url", "image_url": {"url": image}}]
+        data = await self.ask_json("你是严谨的影视后期审片员。只输出 JSON。", content, vision=True)
+        labels = (data.get("labels") if isinstance(data, dict) else data) or []
+        return [str(x).strip().lower() for x in labels if isinstance(x, (str, int))][:len(times)]
+
+    async def write_missing_lines(self, items: list[dict[str, Any]], cast: str = "") -> dict[str, str]:
+        """One narration line for each must-tell event the written narration left out.
+        items: [{id, event, time, prev, next}] -> {id: line}."""
+        if not items:
+            return {}
+        rows = [f"{it['id']} | 原片 {it['time']} 发生的事：{it['event']} | 上一句解说：「{it.get('prev') or '（无）'}」 | "
+                f"下一句解说：「{it.get('next') or '（无）'}」" for it in items]
+        user = f"""下面这些重要情节在现有解说里没有被讲到，前后两句因此接不上（上一句还在僵持，下一句局面已经变了）。
+请给每个情节补一句解说，放在上一句之后、下一句之前：
+- 交代这件事：谁对谁做了什么、结果如何，让上一句和下一句接得上；
+- 只写“发生的事”里有的内容，不加新的具体事实，不猜动机；
+- 12~28 字，口语化，主语是人物，人物名和前后句保持一致；不写“画面”“镜头”“此时”“出现了”“可以看到”。
+{('人物表：' + cast) if cast else ''}
+
+{chr(10).join(rows)}
+
+输出 JSON：{{"lines": [{{"id": "E012", "text": "补写的解说"}}]}}"""
+        data = await self.ask_json("你是中文影视解说编辑，负责补上被漏掉的关键剧情。只输出 JSON。", user)
+        return {str(r["id"]): " ".join(str(r["text"]).split())
+                for r in ((data.get("lines") if isinstance(data, dict) else data) or [])
+                if isinstance(r, dict) and r.get("id") and r.get("text")}
+
+    async def write_sudden_lines(self, items: list[dict[str, Any]], cast: str = "") -> dict[str, str]:
+        """One narration line for each sudden on-screen event (a collision, a shot, someone bursting in) that the
+        written narration left out. items: [{id, event, prev, next}] -> {id: line}."""
+        if not items:
+            return {}
+        rows = [f"{it['id']} | 画面里突然发生的事：{it['event']} | 上一句解说：「{it.get('prev') or '（无）'}」 | "
+                f"下一句解说：「{it.get('next') or '（无）'}」" for it in items]
+        user = f"""下面这些突发事件发生在没有台词的画面里，现有解说漏掉了它们，前后两句剧情因此对不上（上一句还在僵持，下一句局面已经变了）。
+请给每个事件补一句解说，放在上一句之后、下一句之前：
+- 交代这件突然发生的事：谁对谁做了什么、结果如何（被撞倒、被击中、闯入、爆炸……），让上一句和下一句接得上；
+- 只写“突然发生的事”里有的内容，不加新的具体事实，不猜动机；画面里没拍到的过程不编，只写能确定的结果；
+- 12~28 字，口语化，主语是人物，人物名和前后句保持一致；不写“画面”“镜头”“此时”“出现了”“可以看到”。
+{('人物表：' + cast) if cast else ''}
+
+{chr(10).join(rows)}
+
+输出 JSON：{{"lines": [{{"id": "V012", "text": "补写的解说"}}]}}"""
+        data = await self.ask_json("你是中文影视解说编辑，负责补上被漏掉的关键剧情。只输出 JSON。", user)
+        return {str(r["id"]): " ".join(str(r["text"]).split())
+                for r in ((data.get("lines") if isinstance(data, dict) else data) or [])
+                if isinstance(r, dict) and r.get("id") and r.get("text")}
+
     async def polish_narration_flow(self, items: list[dict[str, Any]], cast: str = "") -> dict[str, str]:
         """Polish narration for natural pronoun references (co-reference chain) and smoother transitions.
         items: [{id, text, scene, act}] -> {id: new text}."""
@@ -595,7 +780,7 @@ class Writer:
                 f"- 如果不一致（声称动作与画面事实冲突）：match=false，用 15~35 字写出画面真相（actual），"
                 f"并把原句改写为符合画面真相的准确解说词（rewrite），12~28 字，保留叙事张力，主语是人物，不出现'画面中'。\n"
                 + (f"人物表：{cast}\n" if cast else "")
-                + '只输出 JSON：{"match": true} 或 {"match": false, "actual": "汽车突然疾驰而来撞飞探员", "rewrite": "疾驰而来的汽车猛然撞飞探员，达奇趁乱押着她撤离"}'
+                + '只输出 JSON：{"match": true} 或 {"match": false, "actual": "画面里真实发生的事", "rewrite": "符合画面真相的新解说"}'
             )}]
             for c in cands:
                 content.append({"type": "text", "text": f"动作镜头 {c['index']}（原片约 {c['time']:.1f} 秒）："})

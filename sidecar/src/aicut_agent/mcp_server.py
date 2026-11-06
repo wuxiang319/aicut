@@ -593,6 +593,7 @@ async def make_commentary(source: str, kind: Literal["film", "recap"] = "film",
                           start_sec: float | None = None, credits_start_sec: float | None = None,
                           finale: bool = True, extra: str = "", visual_review: bool | None = None, visual_gaps: bool = True,
                           previous_episode: str | None = None, excluded: str | None = None,
+                          story_only: bool = False, story_text: str | None = None,
                           export: bool = True, wait_sec: float = 50) -> str:
     """One-click commentary video (电影深度解说 / 剧集解说) from a movie or episode file: full-film
     GPU transcription -> LLM dossier and 4-act plan -> Scene-First narration bound to real dialogue
@@ -606,8 +607,14 @@ async def make_commentary(source: str, kind: Literal["film", "recap"] = "film",
     omit for automatic picks from the BGM library. For kind='recap': previous_episode = the
     previous episode's file (its ending opens this commentary as 前情承接, and this episode's
     opening song and "previously on" are found by comparing the sound and skipped); excluded =
-    extra ranges never to use, e.g. "0:00-1:30, 2:10-2:40"."""
+    extra ranges never to use, e.g. "0:00-1:30, 2:10-2:40".
+    Before the narration is written the whole story is put into an event chain (事件链, one line per event
+    "E012 | 34:23 | 3 | what happened"; 3 = must be told), jumps between neighbouring events are looked at again
+    in the footage, and the narration is checked against it. story_only=true stops there and returns
+    'story_text' (no project is touched, no unsaved-changes check); pass the text back, edited, as
+    story_text to write the commentary from it (let the user read it first when asked to)."""
     params = {"source": source, "kind": kind, "target_minutes": target_minutes, "mode": mode,
+              "story_only": story_only, "story_text": story_text or "",
               "title": title, "hook_style": hook_style, "hook_note": hook_note, "ending_style": ending_style,
               "ending_note": ending_note, "voice": voice, "rate": rate_percent, "start_sec": start_sec,
               "cutoff_sec": credits_start_sec, "finale": finale, "extra": extra,

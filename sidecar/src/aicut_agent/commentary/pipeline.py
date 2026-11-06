@@ -87,6 +87,11 @@ def _settings(p: dict[str, Any], cfg: Config) -> dict[str, Any]:
         "visual_review": bool(p.get("visual_review", cfg.get("commentary", "visual_review"))),
         # describe the dialogue-free stretches with the vision model, so picture-only plot is not lost
         "visual_gaps": bool(p.get("visual_gaps", True)),
+        # the story ledger (commentary/story.py): the whole story as a chain of events, built before the narration;
+        # story_only returns it as text for the user to read / edit, story_text is that text coming back edited
+        "story_ledger": bool(p.get("story_ledger", True)),
+        "story_only": bool(p.get("story_only", False)),
+        "story_text": str(p.get("story_text") or ""),
         "hardsub": p.get("hardsub") or cfg.get("commentary", "hardsub") or "auto",
         "hardsub_band": p.get("hardsub_band"),  # optional manual [y0, y1] as fractions of the height
         "prev_source": (p.get("prev_source") or "").strip() if kind == "recap" else "",
@@ -452,7 +457,7 @@ def _review_markers(layout: list[tuple[Unit, int, int]], fps: float, report: dic
                                                   f"{u.review.get('seen', '')} ｜ {u.text}"))
         if u.asr.get("flagged"):
             out.append(mark("读音", p, p + length, f"{u.id} 配音听成「{u.asr.get('heard', '')}」｜ {u.text}"))
-        if u.kind == "narr" and u.role not in ("hook", "recap") and u.shift > 3:
+        if u.kind == "narr" and u.role not in ("hook", "recap", "outro") and u.shift > 3:
             out.append(mark("时间", p, p + length, f"{u.id} 画面比台词晚 {u.shift:.0f} 秒 ｜ {u.text}"))
         if u.id in left:
             out.append(mark("对白", p, p + length, f"{u.id} “谁说/谁问”写法 ｜ {u.text}"))
@@ -511,7 +516,7 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
     if not src.is_file():
         raise RuntimeError(f"找不到原片：{src}")
     info = await sc.call("project.info")
-    if info.get("modified") and not s["force"]:
+    if info.get("modified") and not s["force"] and not s["story_only"]:
         raise RuntimeError("当前工程有未保存的修改。请先保存（或关闭）当前工程再生成解说，生成时会新建工程。")
 
     meta = await probe(cfg, src)
@@ -537,7 +542,24 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
     segments = [x for x in tr["segments"] if x["end"] > s["start_sec"]]
     if not segments:
         raise RuntimeError("没有识别到台词")
-    cutoff = s["cutoff_sec"] or min(meta["duration"], segments[-1]["end"] + 2.0)
+    writer = Writer(cfg)
+    last_speech = float(segments[-1]["end"])
+    if s["cutoff_sec"]:
+        cutoff = s["cutoff_sec"]
+    else:
+        # The story does not stop at the last spoken line: a closing scene told by picture and music comes before the
+        # credits. Cutting at the last line threw the ending of every episode away.
+        from . import ending as ending_lib
+
+        async def find_end() -> dict[str, Any]:
+            return await ending_lib.story_end(cfg, writer, src, last_speech, meta["duration"], cuts)
+        ctx.progress(30, "检查最后一句台词之后还有没有剧情，找出片尾字幕从哪里开始…")
+        try:
+            end_info = await _cached(work / "ending.json", {**key, "v": 1, "last": round(last_speech, 1)}, find_end)
+        except Exception as e:  # noqa: BLE001 - the last spoken line, as before
+            end_info = {"cutoff": min(meta["duration"], last_speech + 2.0), "tail": 0.0, "error": str(e)[:200]}
+        cutoff = float(end_info["cutoff"])
+        report["story_end"] = end_info
     segments = [x for x in segments if x["start"] < cutoff]
     if s["prev_source"] and s["auto_exclude"] and Path(s["prev_source"]).is_file():
         from . import intro
@@ -571,7 +593,7 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
         prev = await episode_lib.load_prev(
             cfg, prev_path, cfg.get("commentary", "whisper_model") or cfg.get("asr", "local_model"),
             s["language"] if s["language"] != "auto" else tr.get("language"),
-            lambda msg: ctx.progress(30, msg))
+            lambda msg: ctx.progress(30, msg), writer=writer)
         report["prev_episode"] = {"path": str(prev_path), "scenes": len(prev.scenes),
                                   "tail_from": round(prev.segments[0]["start"], 1), "cutoff": round(prev.cutoff, 1)}
     scenes = build_scenes(segments, tokens, cutoff=cutoff, cuts=cuts or None)
@@ -605,34 +627,122 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
             if bursts:
                 gaps = sorted(gaps + bursts, key=lambda g: g[0])
 
+        vkey = {**key, "v": 8, "gaps": [list(g) for g in gaps]}
+        partial_path = work / "visual_gaps_partial.json"
+        vstats: dict[str, Any] = {}
+
         async def look() -> list[dict[str, Any]]:
             def prog(done: float, n: int) -> None:
                 ctx.progress(30.5, f"看没有台词的 {n} 段画面（打斗、发现、离开……只靠画面交代的剧情）… {done * 100:.0f}%")
-            got = await visuals_lib.describe(cfg, Writer(cfg), src, gaps, s.get("series_cast", ""), prog, cuts=cuts)
+            known: list[dict[str, Any]] = []
+            try:  # windows already described by an interrupted run of the same file: not asked again
+                saved = json.loads(partial_path.read_text(encoding="utf-8"))
+                if saved.get("_key") == vkey:
+                    known = saved["value"]
+            except (OSError, ValueError, KeyError):
+                pass
+            got = await visuals_lib.describe(cfg, Writer(cfg), src, gaps, s.get("series_cast", ""), prog, cuts=cuts,
+                                             known=known, stats=vstats, segments=segments)
+            if vstats.get("failed"):
+                # Some windows were never described (network / API errors): keep what we have for the next run, but
+                # do not cache it as the result - a cache with holes silently dropped the second half of an episode.
+                partial_path.write_text(json.dumps({"_key": vkey, "value": got}, ensure_ascii=False), encoding="utf-8")
+                return None
+            partial_path.unlink(missing_ok=True)
             return got or None  # nothing described (vision model failed): not cached, retried next time
         if gaps:
             ctx.progress(30.5, f"看没有台词的 {len(gaps)} 段画面…")
             try:
-                visuals = await _cached(work / "visual_gaps.json",
-                                        {**key, "v": 4, "gaps": [list(g) for g in gaps]}, look) or []
+                visuals = await _cached(work / "visual_gaps.json", vkey, look) or []
             except Exception as e:  # noqa: BLE001 - dialogue only, as before
                 report["visual_gaps_error"] = str(e)[:200]
-        report["visual_gaps"] = {"stretches": len(gaps), "described": len(visuals),
-                                 "important": sum(1 for v in visuals if v.get("important"))}
+            failed = int(vstats.get("failed") or 0)
+            if failed:
+                total = int(vstats.get("windows") or 0)
+                visuals = vstats.get("items") or visuals
+                if failed > max(3, 0.03 * total):
+                    # A script written without the pictures of a big part of the film invents what happens there
+                    # (a car crash became a sniper shot): stop and let the next run continue from where this stopped.
+                    raise RuntimeError(
+                        f"没有台词的画面有 {failed}/{total} 段没能看完（多半是网络或大模型接口中断）。已保存进度，"
+                        "网络恢复后重新运行会从断点继续，不会重看已经看完的部分。")
+                report["visual_gaps_warning"] = f"{failed}/{total} 段画面没有看成功，这些位置的解说只靠台词"
+        report["visual_gaps"] = {"stretches": len(gaps), "windows": int(vstats.get("windows") or len(visuals)),
+                                 "described": len(visuals), "failed": int(vstats.get("failed") or 0),
+                                 "reused": int(vstats.get("reused") or 0),
+                                 "important": sum(1 for v in visuals if v.get("important")),
+                                 "sudden": sum(1 for v in visuals if v.get("sudden"))}
     from . import visuals as _vl
 
     vis_by = _vl.for_scenes(visuals, scenes) if visuals else {}
     vis_map = {v["id"]: v for v in visuals}
     (work / "scenes.txt").write_text(scene_text(scenes, segments, visuals=vis_by), encoding="utf-8")
 
+    # 1c. Story ledger: the whole story as a chain of events, jumps between neighbours looked at again in the footage --
+    from . import story as story_lib
+
+    ledger: list[dict[str, Any]] = []
+    if s["story_ledger"]:
+        if s["story_text"].strip():  # edited by the user
+            ledger = story_lib.from_text(s["story_text"], scenes)
+        else:
+            scenes_blob = scene_text(scenes, segments, visuals=vis_by)
+
+            async def make_ledger() -> list[dict[str, Any]] | None:
+                def p1(done: float, n: int) -> None:
+                    ctx.progress(31 + 1.2 * done, f"整理剧情事件链：通读 {n} 段场景…")
+
+                def p2(done: float, n: int) -> None:
+                    ctx.progress(32.2 + 0.6 * done, f"事件链里有 {n} 处衔接不上，回原片逐镜头看中间发生了什么…")
+                evs = await story_lib.extract(writer, scenes, segments, vis_by, s.get("series_cast", ""), p1,
+                                              until=cutoff)
+                if evs and cuts is not None:
+                    report.setdefault("story", {})["bridged"] = await story_lib.bridge_gaps(
+                        cfg, writer, src, evs, cuts, p2)
+                return story_lib.finalize(evs, scenes, visuals) if evs else None
+
+            try:
+                ctx.progress(31, "整理剧情事件链…")
+                ledger = await _cached(work / "story.json",
+                                       {**key, "v": 2, "scenes": _hash(scenes_blob)}, make_ledger) or []
+            except Exception as e:  # noqa: BLE001 - the dossier alone, as before
+                if s["story_only"]:
+                    raise
+                ledger = []
+                report.setdefault("story", {})["error"] = str(e)[:200]
+        if ledger:
+            (work / "story.txt").write_text(story_lib.to_text(ledger), encoding="utf-8")
+        report.setdefault("story", {}).update({"events": len(ledger),
+                                               "must_tell": sum(1 for e in ledger if e["importance"] >= 3),
+                                               "gaps_flagged": sum(1 for e in ledger if e.get("gap"))})
+    if s["story_only"]:
+        if not ledger:
+            raise RuntimeError("没能整理出剧情事件链。" + (report.get("story") or {}).get("error", ""))
+        return {"story_text": story_lib.to_text(ledger), "events": len(ledger),
+                "summary": f"剧情事件链：{len(ledger)} 个事件，其中必须讲到的 {report['story']['must_tell']} 个。"}
+
     # 2. Dossier + outline -----------------------------------------------------
-    writer = Writer(cfg)
     total_lines = max(20, round(s["target_sec"] * _cps(s["rate"]) * 0.85 / 19))
-    ctx.progress(31, f"大模型通读全片 {len(scenes)} 个场景，整理人物、情节和四幕结构…")
+    ctx.progress(33, f"大模型通读全片 {len(scenes)} 个场景，整理人物、情节和四幕结构…")
     outline = await writer.outline(scene_text(scenes, segments, visuals=vis_by), s, total_lines, scene_ids)
     if s["title"]:
         outline["title"] = s["title"]
+    if ledger:  # the complete, ordered chain replaces the plot points the outline call listed itself
+        outline["events"] = story_lib.for_writer(ledger)
     acts = _plan_acts(outline, scene_ids, total_lines, {x.id: x.end - x.start for x in scenes})
+    if ledger:
+        # Completeness comes before the target length: an act with many must-tell events gets as many lines as it takes
+        # (about 1.15 per must-tell event, half a line per ordinary plot event), however long the film gets.
+        pos = {sid: k for k, sid in enumerate(scene_ids)}
+        raised = 0
+        for a in acts:
+            lo, hi = pos[a["first_scene"]], pos[a["last_scene"]]
+            mine = [e for e in ledger if e["scene"] in pos and lo <= pos[e["scene"]] <= hi]
+            need = -(-(23 * sum(1 for e in mine if e["importance"] >= 3)
+                       + 10 * sum(1 for e in mine if e["importance"] == 2)) // 20)
+            if need > a["lines"]:
+                a["lines"], raised = need, raised + 1
+        report.setdefault("story", {})["acts_raised"] = raised
     outline["acts"] = acts
     (work / "dossier.json").write_text(json.dumps(outline, ensure_ascii=False, indent=1), encoding="utf-8")
 
@@ -730,6 +840,9 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
                  priority=ln.get("priority", "normal"), match_start=m.start, match_end=m.end)
         if is_quote:
             u.quote_end = sentence_end(tokens, segments, m)
+        elif ledger:  # the events of the story ledger this line tells
+            known_ids = {e["id"] for e in ledger}
+            u.review["events"] = [str(x) for x in (ln.get("events") or []) if str(x) in known_ids]
         units.append(u)
 
     # 4a. Lines about dialogue-free stretches must sound like the rest of the narration -----
@@ -767,61 +880,56 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
                     u.text = text
                     report["picture_lines_restyled"] += 1
 
-    # 4a2. Plot gap critic & visual recall -----------------------------------
+    # 4a1. Story ledger coverage: every must-tell event (importance 3: turns, deaths, sudden accidents) has to be in the
+    # narration. A line that is missing leaves the previous line standing in a stand-off and the next one in a changed
+    # situation (a car runs a detective down and nobody says so). The missing events get a line each ---------
     cast_names = "；".join(f"{c.get('name')}：{c.get('note', '')}" for c in outline.get("characters", [])[:16]
                           if isinstance(c, dict) and c.get("name"))
-    report["visual_recall"] = []
-    if s["visual_gaps"] and src.exists():
-        narr_for_critic = [{"id": u.id, "text": u.text, "sec": u.match_start, "scene": u.scene}
-                           for u in units if u.kind == "narr"]
-        try:
-            gaps = await writer.critic_plot_gaps(narr_for_critic, cast_names, outline)
-        except Exception as e:  # noqa: BLE001
-            gaps = []
-            report["critic_gaps_error"] = str(e)[:200]
-        if gaps:
-            ctx.progress(49.3, f"AI 审读发现 {len(gaps)} 处关键因果可能断层，在原片对应时间段核查短镜头画面…")
-            for gap in gaps:
-                cand_shots = _vl.sample_recall_shots(cuts, gap["time_start"], gap["time_end"], max_shots=4)
-                if not cand_shots:
+    if ledger:
+        narr = [u for u in units if u.kind == "narr"]
+        told = {i for u in narr for i in (u.review.get("events") or [])}
+
+        def covered(e: dict[str, Any]) -> bool:
+            return e["id"] in told or any(e["start"] - 1.0 <= u.match_start <= e["end"] + 0.5 for u in narr)
+
+        must = [e for e in ledger if e["importance"] >= 3]
+        missing = [e for e in must if not covered(e)]
+        missing.sort(key=lambda e: (not e.get("sudden"), e["start"]))
+        missing = sorted(missing[:15], key=lambda e: e["start"])
+        st = report.setdefault("story", {})
+        st.update({"must_told": len(must) - len(missing), "missing_added": 0})
+        if missing:
+            items = []
+            for e in missing:
+                before = [u for u in narr if u.match_start <= e["start"] + 0.4]
+                after = [u for u in narr if u.match_start > e["start"] + 0.4]
+                items.append({"id": e["id"], "event": e["text"], "time": hms(e["start"]),
+                              "prev": before[-1].text if before else "", "next": after[0].text if after else ""})
+            ctx.progress(49.1, f"{len(missing)} 个必须讲的情节没被解说交代，补写…")
+            try:
+                new = await writer.write_missing_lines(items, cast_names)
+            except Exception as e:  # noqa: BLE001
+                new = {}
+                st["error"] = str(e)[:200]
+            for e in missing:
+                text = _vl.plain(new.get(e["id"], ""))
+                if not (8 <= len(text) <= 40) or _vl.is_meta(text):
                     continue
-                try:
-                    cands = await _vl.build_recall_candidates(cfg, src, cand_shots)
-                except Exception:
-                    continue
-                if not cands:
-                    continue
-                try:
-                    res = await writer.recall_visual_clue(gap, cands, cast_names)
-                except Exception:
-                    continue
-                if res.get("found") and res.get("narration"):
-                    after_id = gap["after_id"]
-                    idx = next((k for k, u in enumerate(units) if u.id == after_id), None)
-                    if idx is not None:
-                        s_idx = min(len(cands) - 1, max(0, int(res.get("shot_index", 1)) - 1))
-                        hit_cand = cands[s_idx]
-                        narr_text = _vl.plain(res["narration"])
-                        if len(narr_text) >= 6:
-                            new_u = Unit(
-                                id=f"u_rec_{len(units) + 1:03d}",
-                                kind="narr",
-                                act=units[idx].act,
-                                text=narr_text,
-                                anchor=f"[画面追溯 {hit_cand['start']:.1f}s]",
-                                scene=units[idx].scene,
-                                chapter=units[idx].chapter,
-                                match_start=hit_cand["start"],
-                                match_end=hit_cand["end"]
-                            )
-                            units.insert(idx + 1, new_u)
-                            report["visual_recall"].append({
-                                "after_id": after_id,
-                                "reason": gap.get("reason"),
-                                "time": hit_cand["start"],
-                                "text": narr_text,
-                                "seen": res.get("seen")
-                            })
+                before = [k for k, u in enumerate(units) if u.kind == "narr" and u.match_start <= e["start"] + 0.4]
+                base = units[before[-1] if before else 0]
+                a = float(e["start"]) + 0.4
+                units.insert((before[-1] if before else 0) + 1,
+                             Unit(id=f"u_ev_{e['id']}", kind="narr", act=base.act, text=text,
+                                  anchor=e.get("vid") or f"[事件 {e['id']}]", scene=base.scene, chapter=base.chapter,
+                                  match_start=a, match_end=min(float(e["end"]), a + 4.0),
+                                  review={"events": [e["id"]]}))
+                st["missing_added"] += 1
+        # a line may tell several events only when they are close in the film (the picture plays on from the first)
+        by_id = {e["id"]: e for e in ledger}
+        far = story_lib.merged_far([(u.id, [by_id[i]["start"] for i in (u.review.get("events") or []) if i in by_id])
+                                    for u in units if u.kind == "narr"])
+        if far:
+            st["merged_far"] = far
 
     # 4a3. State mutation verification: verify fatal/violent actions against real footage
     report["state_mutations_verified"] = []
@@ -908,7 +1016,9 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
             if u.kind == "narr" and not u.audio:
                 u.audio_dur = len(u.text) / cps + 0.15  # estimate until TTS has run
         assign()
-        late = [u for u in units if u.kind == "narr" and u.role not in ("hook", "recap") and u.shift > 3]
+        # outro lines (the closing 终章 with "全剧终") are told over whatever picture is left: they were dropped as
+        # "too late" because their anchors are the last dialogue lines, so the closing lines vanished
+        late = [u for u in units if u.kind == "narr" and u.role not in ("hook", "recap", "outro") and u.shift > 3]
         if not late:
             break
         ctx.progress(49.8, f"{len(late)} 句解说落后画面 3 秒以上，重新对齐…")
@@ -1342,10 +1452,11 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
         if bgm_clips:
             await sc.call("timeline.place_clips", track=a_bgm, clips=bgm_clips, label="AI 解说：配乐")
 
-    # fades: video + narration + BGM out at the end, BGM in quickly at the start
+    # fades: video + BGM out at the end, BGM in quickly at the start. Never the narration: its last clip is the last
+    # sentence (often the closing line), and a fade over its final 1.5 s made the last words inaudible.
     state = await sc.call("timeline.state", blanks=False, verbose=False)
     by_track = {t["index"]: t["clips"] for t in state["tracks"]}
-    for idx in (v_track, a_narr, a_bgm):
+    for idx in (v_track, a_bgm):
         clips = by_track.get(idx) or []
         if clips:
             await sc.call("timeline.fade", uuid=clips[-1]["uuid"], out_sec=min(FADE_OUT, clips[-1]["duration"]["sec"] / 2))

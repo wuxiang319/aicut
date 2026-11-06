@@ -77,6 +77,20 @@ async def _pipe(cfg: Config, args: list[str]) -> bytes | None:
     return data if proc.returncode == 0 and data else None
 
 
+async def grid_jpeg(cfg: Config, path: Path, start: float, dur: float, step: float = 1.0, cols: int = 6,
+                    width: int = 288, lift: float = 1.0) -> str | None:
+    """Frames from start to start + dur, one every `step` seconds, tiled left to right and top to bottom into one JPEG
+    data: URL (the order is the order in time)."""
+    n = max(1, int(dur / step))
+    rows = -(-n // cols)
+    args = ["-hide_banner", "-loglevel", "error", "-ss", f"{max(0.0, start):.3f}", "-t", f"{dur:.3f}", "-i", str(path),
+            "-vf", f"fps=1/{step:g},scale={width}:-2" + (f",eq=gamma={lift:g}" if lift != 1.0 else "")
+            + f",tile={cols}x{rows}", "-frames:v", "1", "-q:v", "6",
+            "-f", "image2pipe", "-vcodec", "mjpeg", "-"]
+    data = await _pipe(cfg, args)
+    return "data:image/jpeg;base64," + base64.b64encode(data).decode() if data else None
+
+
 async def gray_frame(cfg: Config, path: Path, at: float, width: int, height: int) -> bytes | None:
     """One frame as 8-bit luma, exactly width*height bytes (row-major)."""
     data = await _pipe(cfg, ["-hide_banner", "-loglevel", "error", "-ss", f"{max(0.0, at):.3f}", "-i", str(path),
@@ -85,13 +99,17 @@ async def gray_frame(cfg: Config, path: Path, at: float, width: int, height: int
     return data if data and len(data) == width * height else None
 
 
-async def strip_jpeg(cfg: Config, path: Path, times: list[float], width: int = 256) -> str | None:
+async def strip_jpeg(cfg: Config, path: Path, times: list[float], width: int = 256, lift: float = 1.0) -> str | None:
     """Frames at several times side by side (left to right) as one JPEG data: URL."""
     args = ["-hide_banner", "-loglevel", "error"]
     for t in times:
         args += ["-ss", f"{max(0.0, t):.3f}", "-i", str(path)]
-    chains = "".join(f"[{i}:v]scale={width}:-2,setsar=1[v{i}];" for i in range(len(times)))
-    stack = "".join(f"[v{i}]" for i in range(len(times))) + f"hstack=inputs={len(times)}"
+    eq = f",eq=gamma={lift:g}" if lift != 1.0 else ""  # night scenes lit by one coloured lamp are nearly black
+    chains = "".join(f"[{i}:v]scale={width}:-2,setsar=1{eq}[v{i}];" for i in range(len(times)))
+    # hstack needs at least two inputs: a single frame (a window that is one long take) came back empty, and the
+    # window was never described - which lost, among others, the moment a body was dragged into a car
+    stack = ("".join(f"[v{i}]" for i in range(len(times))) + f"hstack=inputs={len(times)}") if len(times) > 1 \
+        else "[v0]null"
     args += ["-filter_complex", chains + stack, "-frames:v", "1", "-q:v", "6",
              "-f", "image2pipe", "-vcodec", "mjpeg", "-"]
     data = await _pipe(cfg, args)
