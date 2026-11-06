@@ -1327,7 +1327,10 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
 
     # 7. Build the timeline ------------------------------------------------
     ctx.progress(85, "在 AICut 里搭建时间线…")
-    await sc.call("project.new", force=True)
+    fps_val = round(float(meta.get("fps") or 25.0))
+    w = 1920 if meta.get("width", 1920) >= 1920 else meta.get("width", 1920)
+    h = 1080 if meta.get("height", 1080) >= 1080 else meta.get("height", 1080)
+    await sc.call("project.new", force=True, profile={"width": w, "height": h, "fps": fps_val})
     first = units[0]
     first_clip = await sc.call("timeline.insert", path=first.source or str(src),
                                in_sec=first.src_in, out_sec=first.src_out)
@@ -1351,8 +1354,11 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
     (work / "timeline-visuals.json").write_text(
         json.dumps({"first": [first.src_in, first.src_out], "visuals": visuals}, ensure_ascii=False),
         encoding="utf-8")
+    PLACE_CHUNK = 60
     if visuals:
-        await sc.call("timeline.place_clips", track=v_track, clips=visuals, label="AI 解说：画面")
+        for i in range(0, len(visuals), PLACE_CHUNK):
+            await sc.call("timeline.place_clips", track=v_track, clips=visuals[i:i + PLACE_CHUNK],
+                          label="AI 解说：画面")
 
     # audio tracks: narration / original audio / BGM
     state = await sc.call("timeline.state", blanks=False, verbose=False)
@@ -1385,7 +1391,9 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
     voice_lufs = sum(lvls) / len(lvls) if lvls else -18.0
     narr_clips = [{"path": u.audio, "in": 0, "out": max(1, fr(u.audio_dur)), "position": p}
                   for (u, p, _) in layout if u.kind == "narr"]
-    await sc.call("timeline.place_clips", track=a_narr, clips=narr_clips, label="AI 解说：配音")
+    for i in range(0, len(narr_clips), PLACE_CHUNK):
+        await sc.call("timeline.place_clips", track=a_narr, clips=narr_clips[i:i + PLACE_CHUNK],
+                      label="AI 解说：配音")
     quote_clips = []
     for (u, p, length) in layout:
         if u.kind == "quote":
