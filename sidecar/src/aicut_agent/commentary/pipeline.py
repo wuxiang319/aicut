@@ -1327,9 +1327,16 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
 
     # 7. Build the timeline ------------------------------------------------
     ctx.progress(85, "在 AICut 里搭建时间线…")
-    fps_val = round(float(meta.get("fps") or 25.0))
-    w = 1920 if meta.get("width", 1920) >= 1920 else meta.get("width", 1920)
-    h = 1080 if meta.get("height", 1080) >= 1080 else meta.get("height", 1080)
+    # An explicit project profile (no "automatic" video mode): with a 4K / HDR source Shotcut otherwise opens a modal
+    # transcode dialog on the first clip, which blocks the remote API until the call times out. At most 1920x1080,
+    # in the source's own proportions (a 3840x1600 film must not become 1920x1080, a portrait video not landscape),
+    # and the source's own frame rate (23.976 stays 23.976).
+    sw, sh = int(meta.get("width") or 1920), int(meta.get("height") or 1080)
+    scale = min(1.0, 1920 / sw, 1080 / sh)
+    w, h = max(16, int(sw * scale) & ~1), max(16, int(sh * scale) & ~1)
+    fps_val = round(float(meta.get("fps") or 25.0), 3)
+    if not 1.0 <= fps_val <= 240.0:
+        fps_val = 25.0
     await sc.call("project.new", force=True, profile={"width": w, "height": h, "fps": fps_val})
     first = units[0]
     first_clip = await sc.call("timeline.insert", path=first.source or str(src),
