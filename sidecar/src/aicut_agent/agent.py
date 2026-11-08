@@ -57,7 +57,7 @@ LONG = {"auto_subtitle": 900, "voiceover": 600, "export_video": 1800, "task_stat
         "make_photo_video": 1800, "make_photo_effect": 600, "check_video": 1800,
         "revoice_commentary": 600, "rough_cut": 1800, "make_short_video": 1800,
         "publish_video": 3600, "publish_login": 360, "youtube_dub": 7200, "transcribe_recording": 7200,
-        "stop_recording": 180, "make_commentary": 3600, "make_commentary_series": 3600,
+        "stop_recording": 180, "make_commentary": 3600, "make_theme_commentary": 3600, "make_commentary_series": 3600,
         "merge_commentary_series": 7200, "muse_status": 660, "muse_generate_clip": 3600,
         "muse_story_plan": 300, "muse_story_make": 7200, "make_ppt_video": 7200}
 
@@ -99,6 +99,9 @@ SYSTEM_PROMPT = """你是 AICut 视频剪辑器（基于 Shotcut）里的剪辑�
   以前下载过的素材用 list_stock_library 查。不要编造素材 id。
 - 一键生成解说（make_commentary）、一键生成小视频（make_short_video）、一键图片成片（make_photo_video）最后一步会自动
   导出 MP4（结果里的 video），不用再调 export_video；用户说“先不导出”时传 export=false。用户在时间线上又改过之后才需要重新导出。
+- 用户要“有观点 / 温情 / 主题式”的电影解说（不是按剧情顺序复述）时用 make_theme_commentary，它和 make_commentary 是两套独立做法，只做电影：
+  先 themes_only=true 拿到几个主题给用户选（theme_index 或改过的 theme_text），不想选就直接调用；script_only=true 可先看稿。
+  会自动处理 HDR、黑边和全屏裁切，只出横屏；很耗时，开始后告诉用户可以去做别的事。
 - 剧集要做多集 / 全集解说：make_commentary_series(episodes=[文件或文件夹]) 一个后台任务逐集生成，每集以导出成片结束，
   自动用上一集做前情承接、沿用人名；title 填剧名；从中间某集开始时 previous_episode 填它的上一集。
   耗时很长（每集十几到几十分钟），开始后告诉用户可以去做别的事，进度在任务里；不要一集一集地分别调用 make_commentary。

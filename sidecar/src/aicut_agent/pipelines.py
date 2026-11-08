@@ -286,6 +286,12 @@ async def commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **params:
     return await make_commentary(ctx, cfg, sc, **params)
 
 
+async def commentary_theme(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **params: Any) -> dict[str, Any]:
+    from .commentary.theme import make_theme_commentary
+
+    return await make_theme_commentary(ctx, cfg, sc, **params)
+
+
 async def commentary_series(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **params: Any) -> dict[str, Any]:
     from .commentary.series import make_series
 
@@ -424,6 +430,7 @@ PIPELINES = {
     "export": export_video,
     "test": test_services,
     "commentary": commentary,
+    "commentary_theme": commentary_theme,
     "commentary_series": commentary_series,
     "merge_series": merge_series,
     "photo_video": photo_video,

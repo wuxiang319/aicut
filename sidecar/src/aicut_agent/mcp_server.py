@@ -625,6 +625,59 @@ async def make_commentary(source: str, kind: Literal["film", "recap"] = "film",
 
 
 @mcp.tool()
+async def make_theme_commentary(source: str, target_minutes: float | None = None, title: str | None = None,
+                                themes_only: bool = False, theme_index: int | None = None, theme_text: str | None = None,
+                                theme_hint: str = "", script_only: bool = False, script_text: str | None = None,
+                                story_text: str | None = None, humor: Literal["none", "light", "more"] = "light",
+                                quotes: bool = True, original_sound: bool = True, hook_note: str = "",
+                                ending_note: str = "", extra: str = "", fill: bool = True, fast_cut: bool = True,
+                                bgm_files: list[str] | None = None, no_bgm: bool = False,
+                                voice: str | None = None, rate_percent: float | None = None,
+                                start_sec: float | None = None, credits_start_sec: float | None = None,
+                                visual_review: bool | None = None, visual_gaps: bool = True,
+                                discard_unsaved: bool = False, export: bool = True, wait_sec: float = 50) -> str:
+    """主题解说 (theme-style commentary) of ONE film: a commentary that makes a point, not a retelling. Separate from
+    make_commentary (that one keeps the film's time line and tells the story event by event; this one is left alone).
+    The film is read once (transcript, silent stretches, event chain: shared cache with make_commentary), then:
+    1. THEMES: the model proposes 3 themes (title, one-sentence thesis, angle, the event it turns on, the cold-open event,
+       main-line events to keep and side events to drop, where the closing words land, music mood). For a film with
+       flashbacks, backstory or stories the characters tell, the events are first sorted into three time lines (present /
+       past / imagined; the theme text shows them as '时间线：过去 E004-E012；想象 E040-E050') and the theme has a
+       '结构': 原片顺序 (the film's order), 过去在前 (the past first, then the present), or 现在-过去-现在 (the present's
+       opening, the past, the rest of the present). Every beat tells one time line, the narrator says when the time line
+       changes, and a told story is not narrated as if it had happened. Both lines can be corrected in theme_text.
+    2. STRUCTURE + LINES: a cold open taken from the middle of the film, the story told on the main line with the comments of a
+       narrator who has a view (warm, thoughtful; quotes of the characters; no stock intensifiers; a light touch of humour),
+       and closing words in the first person. The time line of the film is NOT kept. Facts are checked against the event chain.
+    3. PICTURE: every line gets its own stretch of the film, never shown twice, cut into shots of 2~3 s where the film cuts;
+       HDR (PQ/HLG) is tone-mapped to SDR, black bars are cut and the picture is cropped around its centre to 16:9
+       (fill=true). Horizontal output only.
+    Steps for the user to choose from: call with themes_only=true -> 'themes_text' (3 themes + the event chain in
+    'event_chain'); show them, let the user pick (theme_index=1..3) or edit one (pass the edited block as theme_text).
+    script_only=true stops after the lines are written and returns 'script_text' (one line per sentence:
+    "L012 | B3 | 34:23 | fact | E031 | text"; the time is where in the film its picture starts); pass it back, edited, as
+    script_text to voice and build exactly that. Without these the first (recommended) theme is used and everything is made
+    in one go: new project, saved next to the work files, MP4 '<source name>-主题解说.mp4' (result 'video').
+    target_minutes defaults to 20; rate_percent is the speech speed. humor: none|light|more. quotes=false: no verbatim lines of
+    the characters. original_sound (default true): the film's own sound is otherwise muted; with it, some of the quote lines
+    (about one per two minutes, 1.2~8 s each) play the character's own voice: the spoken line is found in the transcript near
+    the quote's time, re-listened to, shown with the narrator's Chinese wording as the subtitle, the music is ducked under it.
+    A quote whose original is not found stays with the narrator.
+    hook_note / ending_note / extra: wishes for the opening, the closing words, or anything else.
+    It REPLACES the open project (fails if it has unsaved changes) - ask the user first. Takes about as long as make_commentary
+    (HDR films: add about the length of the finished video for converting the footage); poll task_status."""
+    params = {"source": source, "target_minutes": target_minutes, "title": title, "themes_only": themes_only,
+              "theme_index": theme_index, "theme_text": theme_text or "", "theme_hint": theme_hint,
+              "script_only": script_only, "script_text": script_text or "", "story_text": story_text or "",
+              "humor": humor, "quotes": quotes, "orig_quotes": original_sound, "hook_note": hook_note,
+              "ending_note": ending_note, "extra": extra, "fill": fill, "fast_cut": fast_cut, "voice": voice, "rate": rate_percent, "start_sec": start_sec,
+              "cutoff_sec": credits_start_sec, "visual_review": visual_review, "visual_gaps": visual_gaps,
+              "force": discard_unsaved, "export": export,
+              "bgm": {"mode": "none"} if no_bgm else ({"mode": "files", "files": bgm_files} if bgm_files else {"mode": "auto"})}
+    return await _run_task("commentary_theme", params, wait_sec)
+
+
+@mcp.tool()
 async def make_commentary_series(episodes: list[str], previous_episode: str | None = None,
                                  finale_last: bool = True, skip_done: bool = True,
                                  target_minutes: float | None = None, mode: Literal["story", "essay"] = "story",

@@ -33,6 +33,12 @@ description: 通过 aicut MCP 工具控制正在运行的 AICut 视频剪辑器�
 - **字幕**：语音识别 `auto_subtitle`；自己写或翻译的 SRT 用 `import_subtitles`。**配音**：`voiceover`（音色先 `list_voices`）。
 - **口播粗剪**：`rough_cut`（去停顿 `mode=silence`、去重说 `mode=retakes`、按文稿 `mode=script`）。用户没说剪多狠时先 `dry_run=true` 标出来给他看。剪完提醒已有字幕不会跟着动。剪指定时间段用 `remove_ranges`（所有轨一起剪，后面前移）。
 - 一键生成类工具（`make_commentary`、`make_short_video`、`make_photo_video`）最后一步会自动导出 MP4（结果里的 `video`），不用再调 `export_video`；用户说先不导出时传 `export=false`。
+- **电影主题解说（有观点、温情；只做电影）**：`make_theme_commentary(source=…)`，和 `make_commentary` 是两套独立做法（后者按时间顺序讲剧情，不要混用）。
+  流程：先 `themes_only=true` 拿到 3 个主题（`themes_text`，每个含主旨、冷开场、保留 / 删减的事件、结尾方向）→ 给用户看，用户选（`theme_index=1..3`）或改后传回 `theme_text` → 生成。
+  想先看稿：`script_only=true` 拿到 `script_text`，改完作为 `script_text` 传回再生成。用户不想选就直接调用，自动用推荐的主题。
+  有闪回 / 回忆 / 片中人物讲故事的片子，主题里会多“时间线”（哪些事件是过去 / 想象）和“结构”（原片顺序 / 过去在前 / 现在-过去-现在）两行，AI 判断的，给用户看时一并说明，用户可以改。
+  画面自动处理：HDR 转 SDR、去黑边、`fill=true` 裁成 16:9 全屏、`fast_cut=true` 长句切成两三秒一个镜头；只出横屏。`humor`=none|light|more，`quotes=false` 不念角色原话；`original_sound`（默认 true）：找得到原声的原话直接播角色自己的声音（约每两分钟一处），其余仍静音。
+  成片 `<原片>-主题解说.mp4`，文件在 `<原片>.aicut解说\theme\`。会替换当前工程；很耗时，开始后告诉用户可以去做别的事。
 - **多集 / 整季剧集解说**：`make_commentary_series(episodes=[文件或文件夹], title=剧名, finale_last=…, previous_episode=从中间开始时的上一集)`，一个后台任务逐集生成、每集导出成片、自动前情承接和沿用人名；不要一集一集地分别调用 `make_commentary`。很耗时，开始后告诉用户可以去做别的事。
 - **合并整季解说**：每集解说都做好后，`merge_commentary_series(videos=[各集 -解说.mp4 或文件夹], title=剧名)` 合成一个完整视频：按各集的生成记录剪掉第 2 集起的前情承接 / 开场钩子和中间集的全剧终收尾（`drop_tail_lines` 可再去掉每集结尾的悬念句），集间淡入淡出，写入章节。只处理文件，不动当前工程。
 - **电影 / 剧集解说**：`make_commentary`（开头风格 `hook_style`，结尾风格 `ending_style`=auto|landing|question|warm|reflect|light|echo，想怎么收尾写进 `ending_note`，例如“结尾基于电影内容升华，不要说感谢观看 / 求关注订阅”）；已经做好的解说工程里只改结尾，就用 `revoice_commentary` 改最后几句；改某句解说用 `revoice_commentary(changes=[{line 或 at_sec, text}])`，用户在字幕面板里改了几句则不传 changes 直接调用。

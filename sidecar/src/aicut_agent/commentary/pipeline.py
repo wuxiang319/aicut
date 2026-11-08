@@ -1337,10 +1337,26 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
     fps_val = round(float(meta.get("fps") or 25.0), 3)
     if not 1.0 <= fps_val <= 240.0:
         fps_val = 25.0
+    # HDR sources (PQ / HLG): MLT reads them as BT.709 and the exported video comes out dim and flat. The footage that is
+    # used is converted to 1080p SDR first (ffmpeg tone mapping); other sources are used as they are.
+    from . import sdrproxy
+
+    def sdr_progress(done: int, total: int) -> None:
+        ctx.progress(84 + done / max(1, total), f"HDR 转 SDR：生成画面副本 {done}/{total}…")
+    try:
+        sdr = await sdrproxy.remap_hdr(cfg, work / "sdr", [(u.source or str(src), u.src_in, u.src_out) for u in units],
+                                       w, h, fps_val, sdr_progress)
+    except RuntimeError as e:  # no tone mapping filters in this ffmpeg: the original footage, as before
+        sdr = [None] * len(units)
+        report["sdr_error"] = str(e)[:200]
+    report["sdr_clips"] = sum(1 for x in sdr if x)
     await sc.call("project.new", force=True, profile={"width": w, "height": h, "fps": fps_val})
     first = units[0]
-    first_clip = await sc.call("timeline.insert", path=first.source or str(src),
-                               in_sec=first.src_in, out_sec=first.src_out)
+    if sdr[0]:
+        first_clip = await sc.call("timeline.insert", path=sdr[0][0], in_sec=0, out_sec=sdr[0][1] / fps_val)
+    else:
+        first_clip = await sc.call("timeline.insert", path=first.source or str(src),
+                                   in_sec=first.src_in, out_sec=first.src_out)
     pinfo = await sc.call("project.info")
     fps = float(pinfo["profile"]["fps"])
 
@@ -1356,8 +1372,9 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
         pos += length
     total_frames = pos
     v_track = first_clip["track"]
-    visuals = [{"path": u.source or str(src), "in": fr(u.src_in), "out": fr(u.src_in) + length, "position": p}
-               for (u, p, length) in layout[1:]]
+    visuals = [({"path": sdr[i][0], "in": 0, "out": min(length, sdr[i][1]), "position": p} if sdr[i] else
+                {"path": u.source or str(src), "in": fr(u.src_in), "out": fr(u.src_in) + length, "position": p})
+               for i, (u, p, length) in enumerate(layout) if i > 0]
     (work / "timeline-visuals.json").write_text(
         json.dumps({"first": [first.src_in, first.src_out], "visuals": visuals}, ensure_ascii=False),
         encoding="utf-8")

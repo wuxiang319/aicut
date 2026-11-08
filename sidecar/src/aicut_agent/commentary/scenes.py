@@ -8,15 +8,18 @@ from bisect import bisect_left
 from dataclasses import dataclass, field
 from typing import Any
 
-_CJK = re.compile(r"[\u3400-\u9fff\uf900-\ufaff]")
+# One token per character for the scripts that are not written with spaces between words, and for Korean syllables:
+# Chinese, Japanese kana, Korean Hangul (syllables and jamo). Without the last two a Korean or Japanese line has no tokens,
+# so no anchor can ever be found in it and no clip can be compared with what was said.
+_CJK = re.compile(r"[\u3400-\u9fff\uf900-\ufaff\u3040-\u30ff\u31f0-\u31ff\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]")
 _LATIN = re.compile(r"[a-z0-9']+")
 
 
 def tokenize(text: str) -> list[str]:
-    """Lowercase latin words and single CJK characters; punctuation dropped."""
+    """Lowercase latin words and single CJK / kana / Hangul characters; punctuation dropped."""
     text = unicodedata.normalize("NFKC", text).lower().replace("’", "'")
     out: list[str] = []
-    for chunk in re.findall(r"[\u3400-\u9fff\uf900-\ufaff]|[a-z0-9']+", text):
+    for chunk in re.findall(_CJK.pattern + "|[a-z0-9']+", text):
         out.append(chunk.strip("'") if not _CJK.match(chunk) else chunk)
     return [t for t in out if t]
 
