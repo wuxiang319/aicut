@@ -132,7 +132,8 @@ def scene_text(scenes: list[Scene], segments: list[dict[str, Any]],
         if only is not None and sc.id not in only:
             continue
         out.append(f"{sc.id} [{hms(sc.start)}-{hms(sc.end)}]")
-        rows = [(segments[si]["start"], f"  {hms(segments[si]['start'])} {segments[si]['text'].strip()}"
+        rows = [(segments[si]["start"], f"  {hms(segments[si]['start'])} "
+                 + (f"[{segments[si]['speaker']}] " if segments[si].get("speaker") else "") + segments[si]["text"].strip()
                  + (f" ｜字幕：{segments[si]['zh']}" if segments[si].get("zh") else ""))
                 for si in sc.segs]
         for v in (visuals or {}).get(sc.id, []):

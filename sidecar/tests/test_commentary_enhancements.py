@@ -3,7 +3,7 @@
 import pytest
 from unittest.mock import AsyncMock
 
-from aicut_agent.commentary.visuals import sample_recall_shots, find_action_bursts
+from aicut_agent.commentary.visuals import sample_recall_shots, find_action_bursts, plain
 from aicut_agent.commentary.writer import Writer, MUTATION_RE
 from aicut_agent.config import Config
 
@@ -143,3 +143,20 @@ async def test_verify_state_mutations():
     assert "u_106" in res
     assert res["u_106"]["actual"] == "黑色轿车突然疾驰而来撞飞探员"
     assert "撞飞" in res["u_106"]["rewrite"]
+
+
+def test_plain_strips_bracket_and_summary_tags():
+    assert plain("【结局】医疗船夜航中遭浮木排猛烈冲撞倾覆，整艘船被激流吞没。") == \
+           "医疗船夜航中遭浮木排猛烈冲撞倾覆，整艘船被激流吞没。"
+    assert plain("【真相】博伊乌纳是雨林的守护神，只诛杀贪婪的侵略者。") == \
+           "博伊乌纳是雨林的守护神，只诛杀贪婪的侵略者。"
+    assert plain("【身份】莉娜手臂上的雅瓜里族刺青仅有单边") == \
+           "莉娜手臂上的雅瓜里族刺青仅有单边"
+    assert plain("【动机】机修工莉娜之所以跟随医疗船深入偏远河流") == \
+           "机修工莉娜之所以跟随医疗船深入偏远河流"
+    assert plain("[结局] 众人终于在绝境中成功获救离开雨林") == \
+           "众人终于在绝境中成功获救离开雨林"
+    assert plain("真相：这一切其实不过是贪婪矿工设下的圈套") == \
+           "这一切其实不过是贪婪矿工设下的圈套"
+    assert plain("此时画面中出现了【真相】大批武装人员赶到现场") == \
+           "大批武装人员赶到现场"

@@ -48,6 +48,7 @@ from .checks import PAD_OUT as QUOTE_PAD_OUT, keeps_names, narration_asr, verify
 from .media import loudness, probe, shot_cuts, strip_jpeg
 from .pipeline import FADE_OUT, GAP, OUTRO_RATE_DELTA, _cached, _cps, _dialogue_at, _hash, _source_key, _transcript
 from . import proofread as proofread_lib
+from . import softsubs as softsubs_lib
 from .scenes import build_scenes, build_tokens, hms, scene_text
 from .themewriter import ThemeWriter
 
@@ -139,6 +140,7 @@ def _settings(p: dict[str, Any], cfg: Config) -> dict[str, Any]:
         "markers": bool(p.get("markers", True)),
         # the finished lines read once more against the whole film (commentary/proofread.py); wrong lines are rewritten
         "proofread": proofread_lib.enabled(cfg, p.get("proofread")),
+        "soft_subs": softsubs_lib.enabled(cfg, p.get("soft_subs")),   # the film's own text subtitles as the transcript
         "force": bool(p.get("force", False)),
         "export": bool(p.get("export", True)),
     }
@@ -180,9 +182,11 @@ async def _prepare(ctx: TaskContext, cfg: Config, s: dict[str, Any], src: Path, 
             report["shot_cuts_error"] = str(e)[:200]
             return None
 
-    tr, cuts_raw = await asyncio.gather(_transcript(ctx, cfg, src, work, s["language"], 1, 30),
+    tr, cuts_raw = await asyncio.gather(_transcript(ctx, cfg, src, work, s["language"], 1, 30, s["soft_subs"]),
                                         _cached(work / "shots.json", key, detect_cuts))
     cuts = sorted(cuts_raw or [])
+    if tr.get("soft_subs"):
+        report["transcript"] = tr["soft_subs"]
     segments = [x for x in tr["segments"] if x["end"] > s["start_sec"]]
     if not segments:
         raise RuntimeError("没有识别到台词")
@@ -217,7 +221,9 @@ async def _prepare(ctx: TaskContext, cfg: Config, s: dict[str, Any], src: Path, 
         band = report["hardsub"].get("band")
     subs: list[dict[str, Any]] = []
     speech: list[dict[str, Any]] = segments
-    if s.get("subtitle_ocr"):  # the hard subtitles read as text (subocr.py); same cache file as the other mode
+    if s.get("subtitle_ocr") and tr.get("soft_subs"):   # the dialogue is already the film's own subtitle track
+        report["subtitle_ocr"] = {"skipped": "台词已取自原片自带的文字字幕轨"}
+    elif s.get("subtitle_ocr"):  # the hard subtitles read as text (subocr.py); same cache file as the other mode
         if band:
             try:
                 ocr = await subocr_lib.run(cfg, writer, src, band, s["start_sec"], cutoff, work, key,
@@ -679,8 +685,8 @@ async def _tidy(ctx: TaskContext, s: dict[str, Any], lines: list[dict[str, Any]]
         notes[label] = done
         return done
 
-    for ln in lines:  # "此时画面中……" -> who does what
-        ln["text"] = VL.plain(ln["text"]) if VL.is_meta(ln["text"]) else ln["text"]
+    for ln in lines:  # "此时画面中……" -> who does what (and drop bracket tags)
+        ln["text"] = VL.plain(ln["text"])
     ctx.progress(50, "整理文案：去掉流水账用语、强化词和重复…")
     await rewrite(lambda ln: bool(TP.sign_off_in(ln["text"])), "去掉“感谢、点赞、关注、下期”这类结束套话，换成与内容相关的话，不要喊口号", "sign_off")
     lines[:] = [ln for ln in lines if not (TP.sign_off_in(ln["text"]) and TP.cn_len(ln["text"]) <= 16)]
@@ -1052,6 +1058,8 @@ async def make_theme_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient
 
     stages.mark("合成配音")
     # ---- voice -------------------------------------------------------------------------------------------------
+    for ln in lines:
+        ln.text = VL.plain(ln.text)
     engine = s["engine"]
     voice = s["voice"] or (cfg.get("commentary", "voice") if engine == "azure" else tts.default_voice(cfg, engine))
     sem = asyncio.Semaphore(s["tts_concurrency"])
@@ -1430,7 +1438,7 @@ async def _build(ctx: TaskContext, cfg: Config, sc: ShotcutClient, s: dict[str, 
     max_chars = float(cfg.get("asr", "max_line_chars") or 18)
     for (ln, p, _n) in layout:
         t0 = p / fps
-        cues += segments_to_cues([{"start": t0, "end": t0 + ln.audio_dur, "text": ln.text}], max_chars)
+        cues += segments_to_cues([{"start": t0, "end": t0 + ln.audio_dur, "text": VL.plain(ln.text)}], max_chars)
     srt = tdir / "commentary.srt"
     srt.write_text(to_srt(cues), encoding="utf-8", newline="\n")
     imported = await sc.call("subtitles.import", path=str(srt), name="解说字幕", language="chi")

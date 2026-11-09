@@ -30,13 +30,20 @@ META_ANY = re.compile(r"(?:此时|这时|此刻)[，,]?(?:的)?(?:画面|图像|
 
 # The tags the event chain puts in front of storyline facts ("【结局】…"). They are notes for the writer: the model sometimes
 # copies one into the line it writes, and it was then voiced and subtitled.
-EVENT_LABEL = re.compile(r"[【\[](?:规则|身份|叙事层次|真相|结局|动机|推断|推测)[】\]]\s*")
+EVENT_LABEL = re.compile(
+    r"[【\[](?:规则|身份|叙事层次|真相|结局|动机|推断|推测|背景|转折|反转|高潮|伏笔|线索|细节|行动|危机|揭秘|悬念)[】\]]\s*[:：]?"
+)
+LEADING_TAG = re.compile(r"^[\s，,：:]*[【\[][^】\]]{1,8}[】\]]\s*[:：]?\s*")
+LEADING_COLON_TAG = re.compile(r"^[\s，,：:]*(?:真相|结局|背景|动机|身份|规则|叙事层次|反转|伏笔|推测|推断)[:：]\s*")
 
 
 def plain(text: str) -> str:
     """Drop leading 'picture/camera' framing so the sentence starts with who does what (and the event-chain tags)."""
-    t = " ".join(EVENT_LABEL.sub("", text or "").split())
+    t = " ".join((text or "").split())
     for _ in range(3):
+        t = EVENT_LABEL.sub("", t).strip()
+        t = LEADING_TAG.sub("", t).strip()
+        t = LEADING_COLON_TAG.sub("", t).strip()
         n = META_LEAD.sub("", t, count=1).lstrip("，,：:、 ")
         if n == t or len(n) < 6:
             break

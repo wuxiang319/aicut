@@ -162,6 +162,8 @@ SCHEMA: tuple[Section, ...] = (
         Field("bgm_gap_db", "BGM 低于人声（dB）", 17, type="number", help="SOP 目标 14~20 dB"),
         Field("visual_review", "AI 看图审查", True, type="bool",
               help="用视觉模型逐镜核对画面与解说（首/中/尾三帧 + 说话人），对不上的句子自动改写，最多 3 轮"),
+        Field("soft_subs", "优先用原片自带的文字字幕当台词", True, type="bool",
+              help="mkv / mp4 里如果自带和声音同一种语言的文字字幕（SubRip、ASS 等，不是画在画面上的硬字幕），直接把它当台词：人名和用词准确、有时间，几乎不花时间，也不会像 Whisper 那样在长片后半段整段漏掉；带 SDH 的字幕轨还标出了说话人（如“[莉娜]”）。没有可用的字幕轨、字幕太少、或语言和声音对不上时，仍用 Whisper。不勾选时一律用 Whisper"),
         Field("proofread", "写完后通读校对", True, type="bool",
               help="解说写好、配音之前，让大模型把全篇解说和全片素材（台词、画面描述、故事线）对着通读一遍，找出被后面剧情推翻的结论"
                    "（比如说某人窒息而亡，其实她几秒后又露出头来）、人物对错人、素材里没有的结果，有依据的直接改写，"

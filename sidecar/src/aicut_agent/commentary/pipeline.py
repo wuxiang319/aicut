@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import re
 import time
 from dataclasses import asdict, dataclass, field
@@ -22,6 +23,7 @@ from ..tasks import TaskContext
 from . import bgm as bgm_lib
 from . import closing as closing_lib
 from . import proofread as proofread_lib
+from . import softsubs as softsubs_lib
 from . import review_guard
 from . import tuning
 from .timing import Stages
@@ -36,6 +38,8 @@ from .checks import keeps_names, narration_asr, snap_window, speaker_claim, veri
 from .media import loudness, probe, shot_cuts, strip_jpeg
 from .resolve import find_anchor, find_anchor_between, sentence_end
 from .scenes import build_scenes, build_tokens, hms, scene_text
+
+log = logging.getLogger("aicut.commentary.pipeline")
 
 GAP = 0.12          # pause after each narration sentence (seconds)
 OUTRO_RATE_DELTA = -6
@@ -115,6 +119,8 @@ def _settings(p: dict[str, Any], cfg: Config) -> dict[str, Any]:
         "comprehension": bool(p.get("comprehension", False)),
         # the finished narration read once more against the whole film (commentary/proofread.py); wrong lines are rewritten
         "proofread": proofread_lib.enabled(cfg, p.get("proofread")),
+        # the film's own text subtitles as the transcript when the file has them in the language of its sound
+        "soft_subs": softsubs_lib.enabled(cfg, p.get("soft_subs")),
         "story_text": str(p.get("story_text") or ""),
         "tts_concurrency": tuning.number(cfg, "tts_concurrency", 4),
         "check_concurrency": tuning.number(cfg, "check_concurrency", 4),
@@ -175,7 +181,17 @@ def _hash(*parts: Any) -> str:
 
 
 async def _transcript(ctx: TaskContext, cfg: Config, src: Path, work: Path, language: str,
-                      lo: float, hi: float) -> dict[str, Any]:
+                      lo: float, hi: float, soft: bool = False) -> dict[str, Any]:
+    if soft:   # the film's own text subtitles (commentary/softsubs.py) instead of ten minutes of Whisper
+        try:
+            got = await softsubs_lib.load(cfg, src, language)
+        except Exception as e:  # noqa: BLE001 - Whisper, as before
+            log.info("soft subtitles not used: %s", e)
+            got = None
+        if got:
+            info = got["soft_subs"]
+            ctx.progress(hi, f"使用原片自带的文字字幕（第 {info['stream']} 轨{'，SDH' if info['sdh'] else ''}，{info['lines']} 句台词），不用 Whisper 转写")
+            return got
     model = cfg.get("commentary", "whisper_model") or cfg.get("asr", "local_model")
     st = src.stat()
     cache = work / f"transcript-{model}-{language}.json"
@@ -621,9 +637,11 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
             report["shot_cuts_error"] = str(e)[:200]
             return None
 
-    tr, cuts = await asyncio.gather(_transcript(ctx, cfg, src, work, s["language"], 1, 30),
+    tr, cuts = await asyncio.gather(_transcript(ctx, cfg, src, work, s["language"], 1, 30, s["soft_subs"]),
                                     _cached(work / "shots.json", key, detect_cuts))
     cuts = sorted(cuts or [])
+    if tr.get("soft_subs"):
+        report["transcript"] = tr["soft_subs"]
     segments = [x for x in tr["segments"] if x["end"] > s["start_sec"]]
     if not segments:
         raise RuntimeError("没有识别到台词")
@@ -707,7 +725,9 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
     # found. They are attached to the transcript lines (field "zh") and the rest become Z items.
     subs: list[dict[str, Any]] = []
     speech: list[dict[str, Any]] = segments
-    if s["subtitle_ocr"]:
+    if s["subtitle_ocr"] and tr.get("soft_subs"):   # the dialogue is already the film's own subtitle track: nothing to read
+        report["subtitle_ocr"] = {"skipped": "台词已取自原片自带的文字字幕轨"}
+    elif s["subtitle_ocr"]:
         if band:
             ctx.progress(30.2, "读原片自带的中文字幕（OCR）…")
             try:
@@ -979,6 +999,8 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
         role = ln.get("role", "")
         if not is_quote and ln.get("act") == 1 and ln.get("chapter") == "钩子" and hook_left > 0:
             role, hook_left = "hook", hook_left - 1
+        if not is_quote:
+            text = _vl.plain(text)
         u = Unit(id=f"{'q' if is_quote else 'u'}_{len(units) + 1:03d}", kind="quote" if is_quote else "narr",
                  act=int(ln.get("act", 1)), text=text.strip(), anchor=ln.get("anchor", ""),
                  scene=ln.get("scene"), chapter=ln.get("chapter", ""), role=role,
@@ -1304,6 +1326,9 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
     if reset:
         report["outro_reset"] = reset
     # 5. Narration TTS -------------------------------------------------------
+    for u in units:
+        if u.kind == "narr":
+            u.text = _vl.plain(u.text)
     engine = s["engine"]
     voice = s["voice"] or (cfg.get("commentary", "voice") if engine == "azure" else tts.default_voice(cfg, engine))
     narr = [u for u in units if u.kind == "narr"]
@@ -1718,10 +1743,11 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
     max_chars = float(cfg.get("asr", "max_line_chars") or 18)
     for (u, p, length) in layout:
         t0 = p / fps
+        clean_text = _vl.plain(u.text) if u.kind == "narr" else u.text
         if u.kind == "narr":
-            cues += segments_to_cues([{"start": t0, "end": t0 + u.audio_dur, "text": u.text}], max_chars)
+            cues += segments_to_cues([{"start": t0, "end": t0 + u.audio_dur, "text": clean_text}], max_chars)
         else:
-            cues.append({"start": t0, "end": t0 + length / fps, "text": u.text})
+            cues.append({"start": t0, "end": t0 + length / fps, "text": clean_text})
     srt = work / "commentary.srt"
     srt.write_text(to_srt(cues), encoding="utf-8", newline="\n")
     imported = await sc.call("subtitles.import", path=str(srt), name="解说字幕", language="chi")
