@@ -15,12 +15,15 @@ import asyncio
 import datetime as dt
 import json
 import logging
+import math
 import re
 import time
 from pathlib import Path
 from typing import Any
 
 from ..client import ShotcutClient
+from ..commentary import tuning
+from ..commentary.timing import Stages
 from ..config import Config
 from ..tasks import TaskContext
 from . import prompts as P
@@ -297,6 +300,27 @@ async def _assign(writer, segs: list[dict[str, Any]], needs: list[float], shots:
     return out
 
 
+WEAK_CONF = 6   # a segment whose shots fit with less than this is searched again
+USE_MIN = 5     # shots that fit with less than this are not used at all: stock footage or the previous picture instead
+POOL_CAP = 150  # candidate videos the picker reads in one round
+
+
+async def _gap_queries(writer, segs: list[dict[str, Any]], weak: list[int], subject: str, tried: list[str]) -> list[str]:
+    """New YouTube search words for the segments that have no picture yet (never the ones already tried)."""
+    extra: list[str] = []
+    try:
+        gaps = await writer.ask_json(P.GAP_SYSTEM, P.GAP.format(
+            segments="\n".join(f"第 {k} 段：{segs[k - 1]['text'][:80]}（想要：{segs[k - 1]['visual'][:80]}）" for k in weak),
+            subject=subject.strip()[:800] or "（未给出）", tried="\n".join(tried[-60:])), max_tokens=3000)
+        for g in (gaps.get("gaps") if isinstance(gaps, dict) else []) or []:
+            extra += [str(q).strip() for q in g.get("queries") or [] if str(q).strip()][:3]
+    except Exception as e:  # noqa: BLE001 - fall back to the original wording
+        log.warning("gap queries: %s", e)
+    if not extra:
+        extra = [q for k in weak for q in segs[k - 1]["queries"][:2] + [segs[k - 1]["visual"]] if q]
+    return [q for q in dict.fromkeys(extra) if q not in tried][:max(24, min(60, 3 * len(weak)))]
+
+
 STOCK_MIN = 6  # below this a stock picture is more likely wrong than useful: the segment keeps the previous picture
 
 
@@ -393,6 +417,144 @@ async def _stock_fill(ctx: TaskContext, cfg: Config, fx: Footage, seg: dict[str,
     return None, f"素材库里没有足够搭的画面{best}，这一段沿用上一段的画面，建议手动换"
 
 
+async def _find_footage(ctx: TaskContext, cfg: Config, writer, fx: Footage, segs: list[dict[str, Any]], needs: list[float],
+                        subject: str, channels: list[str], stages: Stages
+                        ) -> tuple[dict[int, tuple[list[str], int]], list[str], dict[str, Any]]:
+    """Search YouTube, let the model pick videos, label every shot, assign shots to segments; the segments that have no
+    picture that fits yet are searched for again (new words, the candidates that were not picked before) for up to
+    rv_rounds rounds or rv_max_videos videos. -> (segment -> (shots, confidence), the videos analysed, report)."""
+    ctx.progress(21, "在 YouTube 上搜素材…" + (f"（含作者点名的 {len(channels)} 个频道）" if channels else ""))
+    queries = list(dict.fromkeys(q for s in segs for q in s["queries"][:3]))
+    sem = asyncio.Semaphore(tuning.number(cfg, "rv_search_concurrency", 6, section="resvideo"))
+
+    async def one(q: str) -> list[dict[str, Any]]:
+        async with sem:
+            return await fx.search(q, 8)
+
+    async def in_channel(q: str, ch: str) -> list[dict[str, Any]]:
+        async with sem:
+            return await fx.search(q, 8, channel=ch)
+
+    # inside the named channels: the first (most specific) query of every segment first, at most 14
+    channel_qs = list(dict.fromkeys([*(s["queries"][0] for s in segs if s["queries"]), *queries]))[:14]
+    await asyncio.gather(*(one(q) for q in queries), *(in_channel(q, ch) for ch in channels for q in channel_qs))
+    # every search result is kept in fx.meta: a video that was found but not picked in one round is still a candidate in
+    # the next (it used to be forgotten, and the search for the gaps only looked at the new results)
+
+    def pool(excluded: set[str], fresh: set[str] = frozenset()) -> list[dict[str, Any]]:
+        # videos longer than the preview limit cannot be examined: do not let them take a pick. What the last search
+        # found comes first (it was written for the segments that are still open), then the rest by title score
+        return sorted((c for c in fx.meta.values() if c["id"] not in excluded and c["score"] > -4
+                       and c["duration"] <= MAX_PREVIEW_VIDEO),
+                      key=lambda c: (c["id"] not in fresh, -c["score"]))[:POOL_CAP]
+    if not pool(set()):
+        raise FootageError("YouTube 上没有搜到可用的视频（检查网络，或者 AI > YouTube 视频中文配音 里先登录 YouTube）")
+    max_total = tuning.number(cfg, "rv_max_videos", 40, 6, 80, section="resvideo")
+    max_rounds = tuning.number(cfg, "rv_rounds", 3, 1, 5, section="resvideo")
+    seg_needs = {k: s["visual"] or s["text"][:40] for k, s in enumerate(segs, 1)}
+    report: dict[str, Any] = {"videos": [], "segments": [], "rounds": [], "queries": len(queries)}
+    vno: dict[str, int] = {}
+    order: list[str] = []
+    picks: dict[int, list[str]] = {}
+    tried = list(dict.fromkeys(q for s in segs for q in s["queries"]))
+    everything = list(range(1, len(segs) + 1))
+    weak = list(everything)
+    assign: dict[int, tuple[list[str], int]] = {}
+    held: dict[int, tuple[list[str], int]] = {}  # what a segment had before it was searched for again
+    planned = done = 0
+
+    async def analyze(v: str) -> None:
+        nonlocal done
+        wanted = {n: seg_needs[n] for n, vs in picks.items() if v in vs and n in seg_needs} or seg_needs
+        try:
+            shots = await fx.analyze(v, vno[v], wanted)
+            ok = sum(1 for s in shots if s["ok"])
+            report["videos"].append({"id": v, "title": fx.meta.get(v, {}).get("title"), "url": fx.meta.get(v, {}).get("url"),
+                                     "shots": len(shots), "clean": ok,
+                                     "rejected": {k: sum(1 for s in shots if k in s["issues"]) for k in
+                                                  ("host", "subtitles", "subtitles_bottom", "ticker", "watermark",
+                                                   "slide", "pip", "screen", "title", "blurry")}})
+        except Exception as e:  # noqa: BLE001 - one video failing only loses its shots
+            log.warning("analyze %s: %s", v, e)
+            report["videos"].append({"id": v, "error": str(e)[:200]})
+        done += 1
+        ctx.progress(min(66.0, 30 + 36 * done / max(1, planned)), f"逐个镜头检查素材：{done}/{planned} 个视频…")
+
+    for rnd in range(1, max_rounds + 1):
+        info: dict[str, Any] = {"round": rnd, "segments_to_cover": list(weak)}
+        fresh: set[str] = set()
+        if rnd > 1:
+            stages.mark("补找素材：换搜索词")
+            known = set(fx.meta)
+            ctx.progress(30 + 36 * done / max(1, planned),
+                         f"{len(weak)} 段没有配到对得上的画面，换搜索词再找（第 {rnd} 轮）…")
+            extra_q = await _gap_queries(writer, segs, weak, subject, tried)
+            info["new_queries"] = extra_q
+            tried += extra_q
+            await asyncio.gather(*(one(q) for q in extra_q),
+                                 *(in_channel(q, ch) for ch in channels for q in extra_q[:8]))
+            fresh = set(fx.meta) - known
+        stages.mark("搜索和挑视频")
+        cands = pool(set(vno), fresh)
+        left = max_total - len(order)
+        info["candidates"] = len(cands)
+        if not cands or left <= 0:
+            info["stopped"] = "没有新的候选视频" if not cands else "已用完可分析的视频数量"
+            report["rounds"].append(info)
+            break
+        want = min(left, max(8, math.ceil(0.8 * len(weak))) if rnd == 1 else max(4, min(14, 2 * len(weak))))
+        ctx.progress(28 if rnd == 1 else 30 + 36 * done / max(1, planned),
+                     f"AI 从 {len(cands)} 个候选里挑可能有对应画面的视频（第 {rnd} 轮，最多 {want} 个）…")
+        got = await _pick_videos(writer, segs, cands, want, need=None if rnd == 1 else weak, subject=subject)
+        new: list[str] = []
+        for rank in range(2):   # every segment's first choice before any second choice: a cut keeps every segment covered
+            for n in sorted(got):
+                if rank < len(got[n]) and got[n][rank] not in vno and got[n][rank] not in new:
+                    new.append(got[n][rank])
+        new = new[:want]
+        info["picked"] = [{"id": v, "title": (fx.meta.get(v, {}).get("title") or "")[:70],
+                           "segments": [n for n, vs in got.items() if v in vs]} for v in new]
+        log.info("footage round %d: %d segments to cover, %d candidates, picked %d videos", rnd, len(weak), len(cands), len(new))
+        if not new:
+            info["stopped"] = "AI 没有从候选里挑出能用的视频"
+            report["rounds"].append(info)
+            break
+        for v in new:
+            vno[v] = len(vno) + 1
+        for n, vs in got.items():
+            picks.setdefault(n, []).extend(v for v in vs if v in new)
+        order += new
+        planned += len(new)
+        stages.mark("逐个检查镜头")
+        await asyncio.gather(*(analyze(v) for v in new))
+        stages.mark("按解说配镜头")
+        held.update({k: assign.pop(k) for k in weak if k in assign})
+        taken = {x for ids, _c in assign.values() for x in ids}
+        clean = [s for s in fx.shots.values() if s["ok"] and s["id"] not in taken]
+        ctx.progress(min(66.0, 30 + 36 * done / max(1, planned)), f"AI 按解说配镜头（{len(clean)} 个干净镜头）…")
+        if clean:
+            assign.update(await _assign(writer, segs, needs, clean, only=None if rnd == 1 else weak))
+        weak = [k for k in everything if k not in assign or not assign[k][0] or assign[k][1] < WEAK_CONF]
+        info["still_weak"] = list(weak)
+        report["rounds"].append(info)
+        if not weak:
+            break
+    # the best earlier picture of a segment that is still weak comes back when it is good enough and nobody else took it
+    for k, (ids, c) in held.items():
+        cur = assign.get(k)
+        if not ids or c < USE_MIN or (cur and cur[0] and cur[1] >= c):
+            continue
+        if set(ids) & {x for kk, (i2, _c) in assign.items() if kk != k for x in i2}:
+            continue
+        assign[k] = (ids, c)
+    # a picture that does not fit is worse than none: those segments get stock footage, or keep the previous picture
+    for k in [k for k, (ids, c) in assign.items() if c < USE_MIN or not ids]:
+        del assign[k]
+    report["unmatched_after_search"] = [k for k in everything if k not in assign]
+    report["video_budget"] = {"used": len(order), "max": max_total}
+    return assign, order, report
+
+
 # ---------------------------------------------------------------- the task
 
 async def research_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *, topic: str = "", directions: str = "",
@@ -410,6 +572,7 @@ async def research_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *, to
     from ..subtitles import segments_to_cues, to_srt
 
     t0 = time.time()
+    stages = Stages("文案和调研")
     writer = Writer(cfg)
     notes: list[str] = []
     bgm = bgm or {"mode": "auto"}
@@ -434,17 +597,22 @@ async def research_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *, to
     # 2. voice-over -------------------------------------------------------------------------
     engine = engine or cfg.get("tts", "engine")
     rate = float(cfg.get("tts", "rate") or 0) if rate is None else float(rate)
+    stages.mark("配音")
     candidates = await _voice(cfg, engine, voice, voice_name)
     voice_used = ""
-    durs: list[float] = []
-    for k, seg in enumerate(segs, 1):
-        ctx.progress(12 + 8 * k / len(segs), f"配音 {k}/{len(segs)}…")
+    durs: list[float] = [0.0] * len(segs)
+    sem_t = asyncio.Semaphore(tuning.number(cfg, "rv_tts_concurrency", 4, section="resvideo"))
+    spoken = 0
+
+    async def speak(k: int, seg: dict[str, Any]) -> None:
+        nonlocal voice_used, spoken
         wav = out / "voice" / f"seg{k:02d}.wav"
         wav.parent.mkdir(exist_ok=True)
         err: Exception | None = None
         for name in ([voice_used] if voice_used else candidates):
             try:
-                await tts.synthesize_to_wav(cfg, engine, seg["text"], name, rate, wav)
+                async with sem_t:
+                    await tts.synthesize_to_wav(cfg, engine, seg["text"], name, rate, wav)
                 voice_used, err = name, None
                 break
             except Exception as e:  # noqa: BLE001
@@ -452,7 +620,11 @@ async def research_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *, to
         if err:
             raise RuntimeError(f"配音失败：{str(err)[:200]}")
         seg["wav"] = str(wav)
-        durs.append(max(1.2, wav_duration(wav)))
+        durs[k - 1] = max(1.2, wav_duration(wav))
+        spoken += 1
+        ctx.progress(12 + 8 * spoken / len(segs), f"配音 {spoken}/{len(segs)}…")
+    await speak(1, segs[0])   # the first segment settles which voice works; the others follow side by side
+    await asyncio.gather(*(speak(k, seg) for k, seg in enumerate(segs[1:], 2)))
     spans, total = timings(durs)
     starts = [0.0] + [spans[k][0] for k in range(1, len(spans))]
     needs = [round((starts[k + 1] if k + 1 < len(starts) else total) - starts[k], 3) for k in range(len(starts))]
@@ -462,6 +634,7 @@ async def research_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *, to
     # picture-in-picture. Off, broadcast graphics stay in the footage, which matters for sports / esports
     # matches: their scoreboard, player cameras and logos made every real match shot "unclean", and the
     # gaps were then filled with unrelated stock footage.
+    stages.mark("搜索和挑视频")
     fx = Footage(ctx, cfg, writer, out, crop_subs=vetting != "strict", crop_wm=vetting == "crop_corner",
                  strict=bool(strict_vetting))
     # what the author asked for: the picker, the stock fallback and the re-search must know the subject, because
@@ -469,102 +642,9 @@ async def research_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *, to
     subject = "\n".join(x.strip() for x in (topic, directions, extra) if x and x.strip())
     fx.subject = subject
     channels = channels_in(topic, directions, extra)  # e.g. https://www.youtube.com/@lolesports
-    ctx.progress(21, "在 YouTube 上搜素材…" + (f"（含作者点名的 {len(channels)} 个频道）" if channels else ""))
-    queries = list(dict.fromkeys(q for s in segs for q in s["queries"][:3]))
-    sem = asyncio.Semaphore(4)
+    assign, order, report = await _find_footage(ctx, cfg, writer, fx, segs, needs, subject, channels, stages)
 
-    async def one(q: str) -> list[dict[str, Any]]:
-        async with sem:
-            return await fx.search(q, 8)
-
-    async def in_channel(q: str, ch: str) -> list[dict[str, Any]]:
-        async with sem:
-            return await fx.search(q, 8, channel=ch)
-
-    # inside the named channels: the first (most specific) query of every segment first, at most 14
-    channel_qs = list(dict.fromkeys([*(s["queries"][0] for s in segs if s["queries"]), *queries]))[:14]
-    found = await asyncio.gather(*(one(q) for q in queries),
-                                 *(in_channel(q, ch) for ch in channels for q in channel_qs))
-    cands = sorted({c["id"]: c for lst in found for c in lst}.values(), key=lambda c: -c["score"])
-    # videos longer than the preview limit cannot be examined: do not let them take a pick
-    cands = [c for c in cands if c["score"] > -4 and c["duration"] <= MAX_PREVIEW_VIDEO][:80]
-    if not cands:
-        raise FootageError("YouTube 上没有搜到可用的视频（检查网络，或者 AI > YouTube 视频中文配音 里先登录 YouTube）")
-    max_videos = max(6, min(16, round(len(segs) * 0.5)))
-    ctx.progress(28, f"AI 从 {len(cands)} 个候选里挑可能有纯素材的视频…")
-    picks = await _pick_videos(writer, segs, cands, max_videos, subject=subject)
-    order: list[str] = []
-    for n in sorted(picks):
-        for v in picks[n]:
-            if v not in order:
-                order.append(v)
-    order = order[:max_videos]
-    vno = {v: i for i, v in enumerate(order, 1)}
-    seg_needs = {k: s["visual"] or s["text"][:40] for k, s in enumerate(segs, 1)}
-    report: dict[str, Any] = {"videos": [], "segments": []}
-    done = 0
-    second = False
-
-    async def analyze(v: str) -> None:
-        nonlocal done
-        wanted = {n: seg_needs[n] for n, vs in picks.items() if v in vs and n in seg_needs} or seg_needs
-        try:
-            shots = await fx.analyze(v, vno[v], wanted)
-            ok = sum(1 for s in shots if s["ok"])
-            report["videos"].append({"id": v, "title": fx.meta.get(v, {}).get("title"), "url": fx.meta.get(v, {}).get("url"),
-                                     "shots": len(shots), "clean": ok,
-                                     "rejected": {k: sum(1 for s in shots if k in s["issues"]) for k in
-                                                  ("host", "subtitles", "subtitles_bottom", "ticker", "watermark",
-                                                   "slide", "pip", "screen", "title", "blurry")}})
-        except Exception as e:  # noqa: BLE001 - one video failing only loses its shots
-            log.warning("analyze %s: %s", v, e)
-            report["videos"].append({"id": v, "error": str(e)[:200]})
-        done += 1
-        ctx.progress(min(62.0, 30 + 32 * done / max(1, len(order))) if not second else 66 + 2 * done / max(1, len(order)),
-                     f"逐个镜头检查素材：{done}/{len(order)} 个视频…")
-    await asyncio.gather(*(analyze(v) for v in order))
-    clean = [s for s in fx.shots.values() if s["ok"]]
-
-    # 4. assign shots to segments, second pass for the gaps ------------------------------------
-    ctx.progress(63, f"AI 按解说配镜头（{len(clean)} 个干净镜头）…")
-    assign = await _assign(writer, segs, needs, clean) if clean else {}
-    weak = [k for k in range(1, len(segs) + 1) if k not in assign or not assign[k][0] or assign[k][1] < 5]
-    if weak:
-        ctx.progress(66, f"{len(weak)} 段没有配到合适的画面，换搜索词再找…")
-        tried = list(dict.fromkeys(q for s in segs for q in s["queries"]))
-        extra_q: list[str] = []
-        try:
-            gaps = await writer.ask_json(P.GAP_SYSTEM, P.GAP.format(
-                segments="\n".join(f"第 {k} 段：{segs[k - 1]['text'][:80]}（想要：{segs[k - 1]['visual'][:80]}）" for k in weak),
-                subject=subject.strip()[:800] or "（未给出）",
-                tried="\n".join(tried[:40])), max_tokens=3000)
-            for g in (gaps.get("gaps") if isinstance(gaps, dict) else []) or []:
-                extra_q += [str(q).strip() for q in g.get("queries") or [] if str(q).strip()][:3]
-        except Exception as e:  # noqa: BLE001 - fall back to the original wording
-            log.warning("gap queries: %s", e)
-        if not extra_q:
-            extra_q = [q for k in weak for q in segs[k - 1]["queries"][:2] + [segs[k - 1]["visual"]] if q]
-        extra_q = list(dict.fromkeys(extra_q))[:24]
-        more = await asyncio.gather(*(one(q) for q in extra_q),
-                                    *(in_channel(q, ch) for ch in channels for q in extra_q[:8]))
-        fresh = [c for c in sorted({c["id"]: c for lst in more for c in lst}.values(), key=lambda c: -c["score"])
-                 if c["id"] not in vno and c["score"] > -4 and c["duration"] <= MAX_PREVIEW_VIDEO][:40]
-        if fresh:
-            picks2 = await _pick_videos(writer, segs, fresh, max(3, min(8, 2 * len(weak))), need=weak,
-                                        subject=subject)
-            new = list(dict.fromkeys(v for vs in picks2.values() for v in vs))[:8]
-            for v in new:
-                vno[v] = len(vno) + 1
-            order += new
-            for n, vs in picks2.items():
-                picks.setdefault(n, []).extend(vs)
-            second = True
-            await asyncio.gather(*(analyze(v) for v in new))
-            used = {x for k, (ids, _c) in assign.items() if k not in weak for x in ids}
-            clean = [s for s in fx.shots.values() if s["ok"] and s["id"] not in used]
-            if clean:
-                assign.update(await _assign(writer, segs, needs, clean, only=weak))
-
+    stages.mark("下载和剪辑素材")
     # 5. cut, download, verify -------------------------------------------------------------------
     used_shots: set[str] = {x for ids, _c in assign.values() for x in ids}
     credits: list[str] = []
@@ -606,13 +686,14 @@ async def research_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *, to
         fetched += 1
         ctx.progress(68 + 12 * fetched / len(segs), f"下载并处理素材：{fetched}/{len(segs)} 段…")
 
-    sem_b = asyncio.Semaphore(3)
+    sem_b = asyncio.Semaphore(tuning.number(cfg, "rv_build_concurrency", 6, section="resvideo"))
 
     async def build_limited(k: int) -> None:
         async with sem_b:
             await build(k)
     await asyncio.gather(*(build_limited(k) for k in range(1, len(segs) + 1)))
 
+    stages.mark("复查成片素材")
     ctx.progress(81, "复查成片素材（露脸 / 字幕 / 水印）…")
     flat = [(n, p, segs[k]["text"]) for n, (k, p) in
             enumerate(((k, p) for k, files in enumerate(seg_clips) for p in files), 1)]
@@ -655,6 +736,7 @@ async def research_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *, to
         raise FootageError("所有段落都没有找到干净的素材")
 
     # 6. timeline -------------------------------------------------------------------------
+    stages.mark("搭建时间线")
     ctx.progress(84, "在 AICut 里搭建时间线…")
     from ..commentary.media import loudness
 
@@ -759,8 +841,10 @@ async def research_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *, to
     export_line = "时间线上可以换镜头、改字幕；满意后 AI > 快速导出 MP4。"
     if export:
         from ..pipelines import export_result
-
+        stages.mark("导出成片")
         video, export_line = await export_result(ctx, sc, out / f"{safe}.mp4", 90, 99.5)
+    report["timings"] = stages.done()
+    (out / "素材报告.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     yt_pieces = sum(len(i.get("pieces") or []) for i in seg_info)
     stock_n = sum(1 for i in seg_info if str(i.get("fallback", "")).startswith(("素材库", "复查")))
     rejected = sum(v.get("shots", 0) - v.get("clean", 0) for v in report["videos"])
@@ -771,7 +855,11 @@ async def research_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *, to
                f"配音：{vlabel}；配乐：{music_note}（{mood}）。\n"
                + "".join(f"注意：{x}\n" for x in notes)
                + (f"注意：第 {', '.join(map(str, empty))} 段没有找到素材，沿用了上一段的画面\n" if empty else "")
-               + f"素材来源和每段用的时间点：{out / '素材来源.txt'}\n工程：{project}\n用时 {(time.time() - t0) / 60:.0f} 分钟。\n"
+               + (f"补找素材：{len(report['rounds'])} 轮，共分析 {len(order)} 个视频"
+                  + (f"；仍有 {len(report['unmatched_after_search'])} 段没找到对得上的画面" if report["unmatched_after_search"] else "")
+                  + "。\n")
+               + f"素材来源和每段用的时间点：{out / '素材来源.txt'}\n工程：{project}\n"
+               + f"用时 {(time.time() - t0) / 60:.0f} 分钟（{Stages.text(report['timings'])}）。\n"
                + export_line)
     return {"summary": summary, "project": str(project), "video": video, "folder": str(out), "duration_sec": total,
             "segments": len(segs), "title": title, "report": str(out / "素材报告.json"),

@@ -8,8 +8,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from .scenes import has_subtitles, sub_note
 from .themeplan import BANNED, ERA_NAMES, IMAGINED, PAST, STRUCTURES, expand_ids, parse_eras
-from .writer import Writer
+from .writer import THINK, THINK_OTHER, Writer
 
 HUMOR = {
     "none": "不开玩笑，全程平实克制。",
@@ -42,6 +43,15 @@ def voice_guide(humor: str, quotes: bool) -> str:
         banned="、".join(BANNED[:12]),
         humor=HUMOR.get(humor, HUMOR["light"]),
         quote_rule="" if quotes else "（这一版不要用 quote 句，台词都转述成叙述。）")
+
+
+STORY_HEAD = ("（人物译名、规则、结局都以它为准；标了“推断”“推测”的内容片中没有明确依据，不要当事实讲；"
+              "写着“片中没交代清楚”的，不要替它编）")
+
+
+def story_block(storyline: str, head: str = "全片故事线") -> str:
+    """The whole-film storyline for the prompts; empty (nothing added at all) when the run has none."""
+    return f"\n{head}{STORY_HEAD}：\n{storyline.strip()}\n" if storyline and storyline.strip() else ""
 
 
 def _era_tag(e: dict[str, Any]) -> str:
@@ -81,16 +91,17 @@ class ThemeWriter(Writer):
 
     # ------------------------------------------------------------------ themes
     async def propose_themes(self, scenes_text: str, events: list[dict[str, Any]], cast: str = "",
-                             n: int = 3, hint: str = "", file_name: str = "") -> dict[str, Any]:
+                             n: int = 3, hint: str = "", file_name: str = "", storyline: str = "") -> dict[str, Any]:
         system = "你是拥有百万粉丝的影视解说博主的主编，擅长从一部电影里提炼出让观众回味的观点，再围绕它讲故事。" + JSON_NOTE
+        chars_rule = "沿用故事线里的人物和译名，一个人只有一个名字" if storyline else "统一的中文译名"
         user = f"""下面是一部电影的事件链（按时间顺序，每行“编号 [时间] 重要度 事件”，★★★ 是转折或真相）和按场景整理的台词与无台词画面描述。
 
 事件链：
 {_events_block(events)}
 
 场景台词：
-{scenes_text}
-
+{scenes_text}{(chr(10) + sub_note(scenes_text)) if has_subtitles(scenes_text) else ''}
+{story_block(storyline)}
 {('已知的人物译名：' + cast) if cast else ''}
 {('原片文件名（可以帮助判断片名）：' + file_name) if file_name else ''}
 {('用户的想法：' + hint) if hint else ''}
@@ -110,7 +121,7 @@ class ThemeWriter(Writer):
   film = 原片顺序；story = 过去在前，先把过去的事讲完，再回到现在；frame = 现在-过去-现在，先抛出现在的处境，中间讲过去，最后回到现在。
   按主旨选，不要为了花样而重排；拿不准就写 film。
 
-另外给出：片名（能推断就写，推断不出写“本片”）、一句话剧情 logline、题材 genre、人物表 characters（统一的中文译名）、recommend（你最推荐第几个主题）。
+另外给出：片名（能推断就写，推断不出写“本片”）、一句话剧情 logline、题材 genre、人物表 characters（{chars_rule}）、recommend（你最推荐第几个主题）。
 
 输出 JSON：
 {{"title": "片名", "logline": "…", "genre": ["剧情"],
@@ -119,12 +130,13 @@ class ThemeWriter(Writer):
    "cold_open": {{"event": "E015", "why": "…"}}, "keep": ["E001", "E002"], "drop": ["E010"], "drop_note": "…",
    "ending": "…", "mood": ["温情", "忧伤"], "structure": "film"}}],
  "recommend": 1}}"""
-        data = await self.ask_json(system, user, max_tokens=8000)
+        data = await self.ask_json(system, user, max_tokens=8000, think=THINK)
         return data if isinstance(data, dict) else {"themes": data}
 
     # ------------------------------------------------------------------ structure
     async def plan_beats(self, theme: dict[str, Any], events: list[dict[str, Any]], cast: str, total_lines: int,
-                         target_minutes: float, hook_note: str = "", extra: str = "") -> list[dict[str, Any]]:
+                         target_minutes: float, hook_note: str = "", extra: str = "", storyline: str = "",
+                         overview: bool = False) -> list[dict[str, Any]]:
         system = "你是资深的影视解说编剧，负责搭解说的结构。" + JSON_NOTE
         keep = set(theme.get("keep") or [])
         drop = set(theme.get("drop") or [])
@@ -140,6 +152,10 @@ class ThemeWriter(Writer):
             timeline_rule = (f"7. 事件链里标了【过去】【想象】的是另一条时间线。**每一段只讲同一条时间线上的事件**，不要把现在和过去（或想象）混在一段里；"
                              f"每段的 events 仍按电影里的先后排列。这条解说的结构是“{STRUCTURES.get(theme.get('structure', 'film'), '原片顺序')}”，"
                              "段落最后的先后顺序由程序按这个结构排好，你只管把段分对。")
+        overview_rule = ""
+        if overview:
+            overview_rule = ("8. 冷开场之后，程序会另加一段“整体介绍”，把全片的背景、人物和来龙去脉先讲给观众。**这一段你不要排**；"
+                             "故事段因此不必再从头交代背景，把句数用在这个角度要讲深、讲透的事件上，每段仍要把因果讲清。\n")
         user = f"""要为一部电影做 {target_minutes:.0f} 分钟左右的主题解说，全片约 {total_lines} 句。主题已经定了：
 
 标题：{theme.get('title', '')}
@@ -150,7 +166,7 @@ class ThemeWriter(Writer):
 结尾方向：{theme.get('ending', '')}
 {('用户对开场的要求：' + hook_note) if hook_note else ''}{('用户的额外要求：' + extra) if extra else ''}
 人物：{cast}
-
+{story_block(storyline)}
 事件链（编号 [时间] 重要度 标记 内容）：
 {chr(10).join(rows)}
 
@@ -167,8 +183,9 @@ class ThemeWriter(Writer):
    片长很短的事件（几十秒）不要硬分很多句；想多讲的地方，把相邻的事件合进同一段。
 {timeline_rule}
 
+{overview_rule}
 输出 JSON：{{"beats": [{{"id": "B1", "role": "cold_open", "title": "…", "events": ["E015"], "lines": 5, "purpose": "…", "mood": "悬疑"}}]}}"""
-        data = await self.ask_json(system, user, max_tokens=6000)
+        data = await self.ask_json(system, user, max_tokens=6000, think=THINK)
         beats = data.get("beats") if isinstance(data, dict) else data
         out = []
         for b in beats or []:
@@ -184,7 +201,8 @@ class ThemeWriter(Writer):
                          around: list[dict[str, Any]], material: str, cast: str, prev_tail: list[str],
                          humor: str, quotes: bool, first_story: bool, extra: str = "", ending_note: str = "",
                          hook_note: str = "", already: list[str] | None = None, era: str = "present",
-                         transition: str = "") -> list[dict[str, Any]]:
+                         transition: str = "", storyline: str = "", overview_done: bool = False,
+                         after_overview: bool = False) -> list[dict[str, Any]]:
         system = "你是资深的中文影视解说编剧，擅长温情、发人深思的电影解说。" + JSON_NOTE
         role = beat.get("role")
         role_rules = ""
@@ -206,6 +224,22 @@ class ThemeWriter(Writer):
 - 不新增剧情；不提自己的名字，不说“感谢”“点赞”“关注”“下期”“就分享到这里”；
 - 呼应开头的悬念或主旨；type 一律写 essay；每句的 at 取片中与这句话相衬的一个画面（人物神情、关键物件、有代表性的场景，
   可以来自全片任何地方，每句不同）。{('用户对结尾的要求：' + ending_note) if ending_note else ''}"""
+        elif role == "overview":
+            reveal = theme.get("reveal") or {}
+            keep_back = (f"核心揭示（{reveal.get('event', '')}{('：' + reveal['why']) if reveal.get('why') else ''}）这一件不要讲穿，"
+                         "只说“直到后来才知道……”这样的话，把它留给后面的段落；其余的结局要交代清楚（人物最后怎样了）") \
+                if reveal.get("event") else "结局要交代清楚（人物最后怎样了）"
+            role_rules = f"""
+这一段是整体介绍，要让没看过这部片的观众听完就知道它讲了什么，后面的段落才跟得上：
+- 约 {int(beat.get('lines') or 8)} 句，type 一律写 fact（不要 view、quote、essay）：这里只讲故事，不点评，不抒情；
+- 先用两三句交代背景：故事发生在哪里、主要人物是谁、各自什么身份和关系、处在什么处境；
+- 然后按**真实发生的先后顺序**（不是影片讲述的顺序）把主线讲一遍：起因、几个转折、人物做了什么选择、结局怎样。一句一件事，带上因果，
+  不堆人名（出场的人物要有身份，一个人只用一个称呼）；
+- 片中有特殊的规则、设定、叙事层次（梦境、故事里的故事、另一条时间线）时，在讲到之前先说清楚；
+- {keep_back}；
+- 事实只来自故事线和事件，标了“推断”“推测”的不当事实讲，故事线里写“片中没交代清楚”的不要替它编；
+- 冷开场已经讲过的那一拍，最多半句带过，不要再讲一遍；
+- 每句的 at 照抄下面“全片的重要时刻”里的某个时间（mm:ss），挑与这句话讲的人和事最贴的那一刻，各句不同。"""
         elif role == "turn":
             role_rules = "\n这一段是全片的情绪高点：把核心揭示讲透，放慢节奏，原话（quote）和点评（view）集中在这里。"
         callback = ""
@@ -222,9 +256,19 @@ class ThemeWriter(Writer):
                             "不要当成真实发生的事来叙述。")
             if transition:
                 era_part += "\n" + transition
+        if overview_done and role not in ("cold_open", "essay", "overview"):
+            role_rules += ("\n前面已经有一段整体介绍，把全片的背景和来龙去脉讲过了：这一段**不要再复述梗概和背景**，"
+                           "只把这些事件讲深——人物为什么这么做、这对他意味着什么、你怎么看。")
         bridge = ""
+        if after_overview and not first_story:
+            bridge = ("\n整体介绍刚讲完全片梗概，这是接下来的第一段细讲：第 1 句是过渡句（type=bridge），把观众从梗概带到这个角度，"
+                      "如“故事大致就是这样，但我更想聊的是……”，≤20 字，不要重复梗概。")
         if first_story:
             bridge = "\n这是冷开场之后的第一段故事：第 1 句是过渡句（type=bridge），把观众带回故事开头，如“要弄清这一切，得从……说起”，≤20 字。"
+        sub_part = ""
+        if has_subtitles(material):
+            sub_part = ("\n" + sub_note(material) + "\n原话 quote 句：该句台词后面有“｜字幕：”时，中文以这条字幕为准（去掉多余标点，"
+                        "太长就取意缩短到 28 字以内），不要自己重新翻译；人名也按字幕。")
         n = int(beat.get("lines") or 8)
         cap = int(beat.get("cap") or 0)
         limit = (f"这一段的原片素材只有这么长，每句要配约 4 秒不重复的画面，所以**最多 {cap} 句**，不要超过；"
@@ -235,7 +279,7 @@ class ThemeWriter(Writer):
 切入角度：{theme.get('angle', '')}
 这一段的任务：{beat.get('purpose', '')}
 人物：{cast}
-{('用户的额外要求：' + extra) if extra else ''}
+{story_block(storyline)}{('用户的额外要求：' + extra) if extra else ''}
 
 这一段要讲的事件（编号 [起止时间] 重要度 内容）：
 {_events_block(events, with_end=True)}
@@ -245,7 +289,7 @@ class ThemeWriter(Writer):
 
 {('上一段最后几句解说：' + ' / '.join(prev_tail)) if prev_tail else ''}
 {voice_guide(humor, quotes)}
-{role_rules}{bridge}{callback}{era_part}
+{role_rules}{bridge}{callback}{era_part}{sub_part}
 
 每句解说用这些字段：
 - text：解说词；
@@ -259,7 +303,7 @@ class ThemeWriter(Writer):
 {material}
 
 输出 JSON：{{"lines": [{{"text": "…", "type": "fact", "events": ["E015"], "at": "12:34"}}]}}"""
-        data = await self.ask_json(system, user, max_tokens=7000, temperature=0.7)
+        data = await self.ask_json(system, user, max_tokens=7000, temperature=0.7, think=THINK)
         lines = data.get("lines") if isinstance(data, dict) else data
         return [ln for ln in (lines or []) if isinstance(ln, dict) and str(ln.get("text") or "").strip()]
 
@@ -285,14 +329,14 @@ class ThemeWriter(Writer):
 {_events_block(ledger)}
 
 原片的台词与画面描述：
-{material or '（无）'}
+{material or '（无）'}{(chr(10) + sub_note(material)) if has_subtitles(material) else ''}
 
 旁白：
 {chr(10).join(rows)}
 
 有问题的给出修改后的句子 fix：**只改错的那一小部分，其余原样保留，意思不要变成别的事**，12~28 字，口语化。没有问题就返回空列表。
 输出 JSON：{{"issues": [{{"id": "L012", "problem": "哪里不对", "fix": "改好的句子"}}]}}"""
-        data = await self.ask_json(system, user, max_tokens=4000, temperature=0.2)
+        data = await self.ask_json(system, user, max_tokens=4000, temperature=0.2, think=THINK_OTHER)
         out: dict[str, dict[str, str]] = {}
         for r in (data.get("issues") if isinstance(data, dict) else data) or []:
             if isinstance(r, dict) and r.get("id") and r.get("fix"):

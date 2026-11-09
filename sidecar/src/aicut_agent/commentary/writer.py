@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from typing import Any
@@ -9,6 +10,9 @@ from typing import Any
 import httpx
 
 from .. import llmcall
+from . import story as story_lib
+from . import tuning
+from .scenes import has_subtitles, hms, sub_note
 from ..ai.llm import _endpoint
 from ..config import Config
 
@@ -55,6 +59,25 @@ COMMON_RULES = """写作硬规则（来自电影深度解说 / 剧集解说 SOP�
 """
 
 
+# Calls that depend on the model's own ability (understanding the whole film, planning, writing and checking the
+# narration) never run below this thinking effort, whatever the global setting; the rest (anchor repair, rewrites of
+# a few lines, per-line picture checks, pronunciation) follow the user's setting.
+THINK_WRITE = "@write"     # the kinds of call of commentary/tuning.py; the effort of each is a setting
+THINK_EVENTS = "@events"
+THINK_OTHER = "@other"
+THINK = THINK_WRITE
+VIDEO_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+# A video of any length costs the video model far more prompt tokens than this; an answer that reports less means the
+# gateway dropped the video (the chat model behind this gateway silently answered "no video was attached").
+MIN_VIDEO_PROMPT_TOKENS = 300
+# The thinking of the model counts towards max_tokens (Gemini behind the gateway): a call that thinks for 5000 tokens under a
+# limit of 6000 comes back after ~400 tokens of the answer with finish_reason "stop", a JSON cut off mid-way. The limit a
+# caller names is for the answer; this much is added for the thinking (only a cap: nothing is spent unless it is used).
+THINK_ROOM = {"medium": 6000, "high": 14000}
+MAX_OUT = 65536
+RATE_RETRIES = 3   # a 429 (rate limit / quota) is waited out up to this many times: 4, 8, 16 s; it costs no retry
+
+
 class LlmError(RuntimeError):
     pass
 
@@ -80,42 +103,83 @@ class Writer:
         self.base, self.key = _endpoint(cfg, "llm")
         self.model = cfg.get("llm", "chat_model")
         self.vision_model = cfg.get("llm", "vision_model") or self.model
+        self.video_model = cfg.get("commentary", "video_model_name") or VIDEO_MODEL
         self.calls = 0
 
     async def ask_json(self, system: str, user: Any, *, vision: bool = False, retries: int = 2,
-                       max_tokens: int | None = None, temperature: float = 0.6) -> Any:
+                       max_tokens: int | None = None, temperature: float = 0.6, think: str | None = None,
+                       model: str | None = None, stream: bool = True, usage: dict[str, Any] | None = None) -> Any:
+        """think: the least thinking effort this call may run at (THINK for the calls whose quality depends on the model's
+        own ability); the user's 思考模式 setting applies when it is higher, and when it is off.
+        model: another model than the chat / vision model (the video model). stream=False: one plain request;
+        usage (a dict) is then filled with the answer's token counts."""
         payload: dict[str, Any] = {
-            "model": self.vision_model if vision else self.model,
+            "model": model or (self.vision_model if vision else self.model),
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "temperature": temperature,
         }
         if max_tokens:
             payload["max_tokens"] = max_tokens
-        llmcall.apply(self.cfg, payload)  # 思考模式 (AI 设置 > 大模型), read for every call
+        force = None
+        if isinstance(think, str) and think.startswith("@"):   # a kind of call: its own setting (AI 设置 > 一键解说)
+            force, think = tuning.think_force(self.cfg, think[1:]), None
+        llmcall.apply(self.cfg, payload, think, force)  # 思考模式 (AI 设置 > 大模型), read for every call
+        asked = payload.get("max_tokens")
+        room = THINK_ROOM.get(str(payload.get("reasoning_effort") or ""), 0)
+        if asked and room:
+            payload["max_tokens"] = min(MAX_OUT, int(asked) + room)
         last = None
         timeout = max(180.0, float(self.cfg.get("llm", "timeout") or 120))
         async with httpx.AsyncClient(base_url=self.base, headers={"Authorization": f"Bearer {self.key}"},
                                      timeout=httpx.Timeout(timeout, connect=20)) as client:
-            for attempt in range(retries + 1):
+            attempt, limited = -1, 0
+            while attempt < retries:
+                attempt += 1
                 self.calls += 1
                 try:
-                    resp = await llmcall.post_chat(client, payload)
+                    resp = await llmcall.post_chat(client, payload, stream)
                 except httpx.HTTPError as e:
                     last = LlmError(f"大模型接口连接失败：{e}")
+                    await asyncio.sleep(min(10.0, 2.0 * (attempt + 1)))
                     continue
                 if resp.status_code >= 400:
                     last = LlmError(f"大模型接口 HTTP {resp.status_code}: {resp.text[:300]}")
                     if llmcall.is_rejection(resp.status_code, resp.text, payload):
                         llmcall.drop(payload, resp.text)  # this model takes no reasoning_effort: ask again without
                         continue
+                    if resp.status_code in (400, 422) and asked and payload.get("max_tokens") != asked \
+                            and "max" in resp.text.lower() and "token" in resp.text.lower():
+                        payload["max_tokens"] = asked   # a model with a smaller limit: the caller's own number
+                        continue
+                    if resp.status_code == 429 and limited < RATE_RETRIES:
+                        limited += 1
+                        attempt -= 1   # waiting out a rate limit does not use up one of the retries
+                        await asyncio.sleep(min(30.0, 4.0 * 2 ** (limited - 1)))
+                        continue
                     if resp.status_code in (400, 401, 403, 404):
                         break
+                    if resp.status_code >= 500:
+                        await asyncio.sleep(min(10.0, 2.0 * (attempt + 1)))
                     continue
-                content = resp.json()["choices"][0]["message"].get("content") or ""
+                body = resp.json()
+                if usage is not None:
+                    usage.update(body.get("usage") or {})
+                choice = body["choices"][0]
+                content = choice["message"].get("content") or ""
+                if choice.get("finish_reason") == "length" and attempt < retries:
+                    # cut off by max_tokens (the model's thinking counts towards it): a cut-off answer can still hold a
+                    # valid fragment (an events list) that would pass for the answer, so it is asked again with room
+                    last = LlmError("大模型的回答被 max_tokens 截断")
+                    payload["max_tokens"] = min(65536, int(payload.get("max_tokens") or 8192) * 2)
+                    continue
                 try:
                     return _extract_json(content)
                 except LlmError as e:
                     last = e
+                    # most often the answer was cut off (the thinking took the room): it gets more room as well as the hint
+                    payload["max_tokens"] = min(MAX_OUT, int(payload["max_tokens"]) * 2) if payload.get("max_tokens") else None
+                    if payload["max_tokens"] is None:
+                        del payload["max_tokens"]
                     payload["messages"] = payload["messages"][:2] + [
                         {"role": "assistant", "content": content[:4000]},
                         {"role": "user", "content": "上面的输出不是有效 JSON。请只输出 JSON，不要任何解释。"}]
@@ -123,15 +187,16 @@ class Writer:
 
     # ------------------------------------------------------------------
     async def outline(self, scenes_text: str, s: dict[str, Any], total_lines: int,
-                      scene_ids: list[str]) -> dict[str, Any]:
+                      scene_ids: list[str], storyline: str = "") -> dict[str, Any]:
         kind = "电影深度解说" if s["kind"] == "film" else "剧集解说"
+        note = sub_note(scenes_text)
         system = f"你是资深的中文影视解说编剧，正在为一部影片做{kind}的取证和结构规划。只输出 JSON。"
         user = f"""下面是原片按场景整理的台词转写（场景编号 [起止时间]，每行“时间 台词”）。
 “[画面 V012 · 18 秒]”开头的行是没有台词的段落里画面上发生的事（审片员看图写的），★ 表示推动剧情；它们和台词一样是剧情证据，
 很多关键情节（打斗、发现、离开、生死、反转）只在画面里交代，不要漏掉。
 
-{scenes_text}
-
+{scenes_text}{(chr(10) + note) if note else ""}
+{(chr(10) + storyline + "上面是这部片的完整故事线，人物表（characters）以它为准，名字照抄，不要另起译名；情节点和结构也要和它一致。" + chr(10)) if storyline else ""}
 任务：
 {("本剧前几集已经出现的人物（这一集里再出现时沿用同样的中文译名）：" + s["series_cast"] + chr(10)) if s.get("series_cast") else ""}1. 通读全部场景，整理 dossier：人物（中文译名，统一全片用名）、按时间顺序的**全部**关键情节点（每条写清发生在哪些场景、证据是谁说了什么/做了什么/画面里发生了什么，
    importance 标重要程度：3 = 主线关键（反转、真相、生死、决定性的冲突或选择），2 = 推进剧情，1 = 铺垫或支线）、主题。宁可多列，不要漏掉主线情节。
@@ -150,12 +215,12 @@ class Writer:
   "events": [{{"event": "…", "scenes": ["S010", "S012"], "evidence": "…", "importance": 3}}],
   "acts": [{{"act": 1, "title": "…", "first_scene": "S001", "last_scene": "S030", "lines": 60, "bgm_mood": "悬疑"}}],
   "hook": {{"scene": "S120", "anchor": "逐字台词", "text": "≤14 字的钩子解说", "style": "所用钩子类型"}}}}"""
-        return await self.ask_json(system, user)
+        return await self.ask_json(system, user, think=THINK)
 
     async def act_lines(self, act: dict[str, Any], scenes_text: str, dossier: dict[str, Any],
                         s: dict[str, Any], is_first: bool, is_last: bool,
                         prev_tail: list[str], has_recap: bool = False,
-                        act_scenes: set[str] | None = None) -> list[dict[str, Any]]:
+                        act_scenes: set[str] | None = None, storyline: str = "") -> list[dict[str, Any]]:
         kind = "电影深度解说" if s["kind"] == "film" else "剧集解说"
         n = int(act.get("lines") or 40)
         cast = "；".join(f"{c.get('name')}（{c.get('orig', '')}）{c.get('note', '')}"
@@ -164,11 +229,14 @@ class Writer:
 
         ledger = any(e.get("id") for e in all_events)  # the story ledger (commentary/story.py), not the dossier's list
 
+        quota = story_lib.quotas([e for e in all_events if e.get("start") is not None]) if ledger else {}
+
         def ev(e: dict[str, Any]) -> str:
             imp = int(e.get("importance") or 2) if str(e.get("importance") or "2").isdigit() else 2
             head = f"{e['id']} [{e.get('time', '')}] " if e.get("id") else ""
             tail = f"：{e['evidence']}" if e.get("evidence") else ""
-            return f"- {head}{'★' * min(3, max(1, imp))} {e.get('event')}（{','.join(e.get('scenes', []))}）{tail}"
+            want = f" ［至少 {quota[e['id']]} 句］" if e.get("id") in quota and e in mine else ""
+            return f"- {head}{'★' * min(3, max(1, imp))} {e.get('event')}（{','.join(e.get('scenes', []))}）{tail}{want}"
         mine = [e for e in all_events if act_scenes and set(e.get("scenes") or []) & act_scenes]
         others = [e for e in all_events if e not in mine]
         events = ("本幕必须讲到的情节点（★★★ 一个都不能漏，★★ 尽量都讲到，★ 篇幅不够时可以一句带过）：\n"
@@ -183,9 +251,38 @@ class Writer:
    只能同时拍到相隔很近的事；这句的 anchor 取其中最早的那个事件所在的台词或画面段（画面段写它的编号 V###）。
    相隔更远的事件分成两句讲。
 4. ★★★ 事件（尤其是突然发生的意外：撞击、枪响、闯入、倒下）必须有一句讲到，不能被前后句带过。
-5. 剧情完整比篇幅重要：本幕的句数只是参考，★★★ 事件和它们的前因讲不完时，可以超出，成片时长长一些没有关系；
+5. ★★★ 事件后面的“至少 N 句”是这件事该得到的最少句数：事件挤在一起的地方（打斗、追逐、爆炸、坍塌、对决）是全片的高潮，
+   要把过程讲完——谁对谁做了什么、转折在哪、结果怎样——不能用一句话带过一整场戏，更不能把最后的结果（爆炸、坠落、死亡、得救）漏掉。
+   其它事件可以合并，高潮处不行。
+6. 剧情完整比篇幅重要：本幕的句数只是参考，★★★ 事件和它们的前因讲不完时，可以超出，成片时长长一些没有关系；
    本幕结尾处没有台词、靠画面讲的收尾戏（见事件链最后几条）也要讲完，不要在对白结束的地方就收住。
 """ if ledger else ""
+        storyline_rules = f"""
+全片故事线（背景知识，事实以此为准；人名只用这里的写法）：
+{storyline}
+故事线写法（在上面“只描述这句台词所在画面里正在发生的事”的基础上放宽这一点）：
+1. 每句解说仍然绑定这句台词或这段画面的 anchor，主要讲这个画面里发生的事；但可以用半句交代故事线里的背景，让没看过片的观众听得懂：
+   人物第一次出现时带一句身份和关系；讲述的层次切换时点明（“接下来是翔太上吊前对着手机讲的”“回到现在的调查”）；
+   剧情依赖的规则或设定，在第一次用到的地方点明；真相和反转的依据要说清楚，不要只丢结论。
+2. 事件链里标着【规则】【身份】【叙事层次】【真相】【结局】【动机】的情节点来自故事线，是观众必须明白的事，★★★ 一个都不能漏。
+3. 不写故事线里没有的事实；故事线里标了【推断】【推测】的和“没交代清楚”的地方，不要当事实讲，也不要替它编。
+4. 讲解句（"role": "explain"）：规则、身份、叙事层次、真相的依据，半句交代不下时，可以单独写一句讲解句。它讲的是故事，不是画面：
+   - 一句话讲清一件事：某条规则怎么起作用、某人是谁和谁什么关系、这段自白/录音是谁在什么时候说的、某个证据为什么推翻了某个说法。14~40 字；
+   - 声画不必逐句对应：anchor 选和这件事相关的台词或画面段（讲谁就选有谁出场的，讲树的规则就选树出现的），配音时只要画面是相关的就行，
+     不必是此刻正在发生的那件事；
+   - 放在观众最需要它的地方：规则放在第一次用到之前，身份放在人物第一次重要出场的地方，叙事层次放在切换的地方；
+   - 用 "events" 写出它讲的事件链编号（来自故事线的那几条）；每幕最多 {max(2, n // 8)} 句，只讲故事线里明确的事实。
+   格式：{{"role": "explain", "scene": "S005", "anchor": "逐字台词", "text": "讲解句", "chapter": "小标题", "events": ["E031"]}}
+""" if storyline else ""
+        sub_rules = """
+字幕与锚点（场景台词里带“｜字幕：”或“[字幕 Z…]”）：
+1. 台词行后面的“｜字幕：……”是屏幕上的官方中文字幕：解说里的人名、事实以字幕为准；anchor 仍然只能从**原语（日语）台词**里逐字复制，
+   不要复制“｜字幕：”后面的中文。
+2. “[字幕 Z012 · 12 秒]”是语音识别没听到的对白：要讲它时，anchor 直接写它的编号 Z012（和画面段 V### 一样），scene 写它所在的场景；
+   它不能当原声 quote。
+3. “[画面文字 Z…]”是画面里的文字，不是对白，不要写成谁说的话。
+4. 原声 quote 的 subtitle：那句台词后面有“｜字幕：……”时，subtitle 直接用这条字幕（去掉多余标点，≤16 字；太长就取意），不要自己翻译。
+""" if has_subtitles(scenes_text) else ""
         mode = ("视听拉片（essay）：叙事之外，每幕至少 2 句点评画面里字面可见/可闻的视听证据（构图、色彩、道具、声音、镜头运动、母题）。"
                 if s.get("mode") == "essay" else "剧情解说（story）：叙事密度高，围绕冲突、博弈、反转推进。")
         hook_part = ""
@@ -212,6 +309,10 @@ class Writer:
                 outro_part = "\n本幕（本集）结尾落在最有悬念或最有情绪的一拍上，给下一集留钩子；不要写“全剧终”。"
                 if s.get("ending_note"):
                     outro_part += f"用户对结尾的要求：{s['ending_note']}"
+        # the closing is asked for in the last act only; the example of its line is shown there only too (it was in the
+        # prompt of every act, and the model marked the last line of other acts "outro" as well)
+        outro_example = (',\n  {{"role": "outro", "scene": "S200", "anchor": "…", "text": "…", "chapter": "终章"}}'
+                         if outro_part and is_last else "")
         user = f"""你在写一部影片的{kind}，现在写第 {act['act']} 幕《{act.get('title', '')}》，约 {n} 句解说（其中可含 {max(1, n // 25)}~{max(2, n // 15)} 条原声 quote 候选）。
 模式：{mode}
 人物：{cast}
@@ -221,17 +322,16 @@ class Writer:
 {('上一幕最后几句解说：' + ' / '.join(prev_tail)) if prev_tail else ''}
 {('用户的额外要求：' + s['extra']) if s.get('extra') else ''}
 
-{COMMON_RULES}{ledger_rules}{hook_part}{outro_part}
+{COMMON_RULES}{ledger_rules}{storyline_rules}{sub_rules}{hook_part}{outro_part}
 
 本幕的场景台词（只能从这里选 anchor）：
 {scenes_text}
 
 输出 JSON：{{"lines": [
   {{"scene": "S012", "anchor": "逐字复制的台词片段", "text": "解说", "chapter": "小标题"{', "events": ["E031", "E032"]' if ledger else ''}}},
-  {{"type": "quote", "scene": "S015", "anchor": "完整的一句原台词", "subtitle": "中文译文", "priority": "high"}},
-  {{"role": "outro", "scene": "S200", "anchor": "…", "text": "…", "chapter": "终章"}}
+  {{"type": "quote", "scene": "S015", "anchor": "完整的一句原台词", "subtitle": "中文译文", "priority": "high"}}{outro_example}
 ]}}"""
-        data = await self.ask_json(f"你是资深的中文影视解说编剧，擅长{kind}。只输出 JSON。", user)
+        data = await self.ask_json(f"你是资深的中文影视解说编剧，擅长{kind}。只输出 JSON。", user, think=THINK)
         lines = data.get("lines") if isinstance(data, dict) else data
         return [ln for ln in (lines or []) if isinstance(ln, dict) and ln.get("anchor")]
 
@@ -414,8 +514,9 @@ class Writer:
                          for it in items)
         user = f"""下面是解说配音的回听结果：把合成好的配音再用语音识别听一遍，和原文对比。
 语音识别本身会出错（同音字、繁体字、标点、人名的不同写法），这些**不算**读错，不要改。
-只有配音确实读错了才改写：数字或单位读错、外文/字母读法不对、多音字读错、漏读或多读了字、人名读成了别的音。
+只有配音确实读错了才改写：数字或单位读错、外文/字母读法不对、多音字读错、漏读或多读了字。
 改写成“应当怎么读”的写法：数字写成汉字读法（“72小时”→“七十二小时”），外文名写成中文译名，避开多音字（换个说法），意思不变。
+**人物的名字一律不要改**（字幕上显示的名字必须和故事线一致，不能换成读音相近的字）：识别结果里人名的写法和原文不同，只是识别的问题，不算读错。
 
 {rows}
 
@@ -551,7 +652,7 @@ class Writer:
         return {"found": False}
 
     async def extract_events(self, scenes_text: str, before: list[str], cast: str = "",
-                             first: bool = False) -> list[dict[str, Any]]:
+                             first: bool = False, storyline: str = "") -> list[dict[str, Any]]:
         """The events of one stretch of the film, in order (the story ledger). before: the last events of the
         stretch before (so that the first events here are judged against them).
         -> [{t, scene, text, importance (1-3), gap}]"""
@@ -573,12 +674,13 @@ class Writer:
    只写“有人说……”，不要编造致死方式、凶手或过程，并在 gap 里写明缺了什么。
 3. 平均每 20~40 秒一个事件；一轮连续的对话合成一个事件，写清谈了什么、谁占了上风、结果。
 4. 每个事件只写一件事；紧接着的两件事（例如“车冲来”和“人倒下”）也分开写。
-{('人物表：' + cast) if cast else ''}
-
-{scenes_text}
+{('人物表（人名只用这里的写法；转写里的别的写法是同一个人）：' + cast) if cast else ''}
+{(chr(10) + storyline + '上面是整部片的故事线，只用来统一人名、弄清这一段是谁在讲什么时候的事；事件只写下面这一段里发生的事。' + chr(10)) if storyline else ''}
+{scenes_text}{(chr(10) + sub_note(scenes_text)) if has_subtitles(scenes_text) else ''}
 
 输出 JSON：{{"events": [{{"t": "34:23", "scene": "S030", "text": "…", "importance": 3, "gap": ""}}]}}"""
-        data = await self.ask_json("你是严谨的影视剧情分析师，把剧情拆成时间顺序、因果清楚的事件链。只输出 JSON。", user)
+        data = await self.ask_json("你是严谨的影视剧情分析师，把剧情拆成时间顺序、因果清楚的事件链。只输出 JSON。", user,
+                                   think=THINK_EVENTS)
         out = []
         for g in (data.get("events") if isinstance(data, dict) else data) or []:
             if not isinstance(g, dict) or not str(g.get("text") or "").strip():
@@ -609,7 +711,8 @@ class Writer:
             marks = "、".join(f"{t:.1f}" for t in st["times"])
             content.append({"type": "text", "text": f"第 {k} 组（{st['start']:.1f}~{st['end']:.1f} 秒），各帧时间：{marks} 秒"})
             content.append({"type": "image_url", "image_url": {"url": st["image"]}})
-        data = await self.ask_json("你是敏锐的影视审片员，负责补上剧情里缺失的一环。只输出 JSON。", content, vision=True)
+        data = await self.ask_json("你是敏锐的影视审片员，负责补上剧情里缺失的一环。只输出 JSON。", content, vision=True,
+                                   think=THINK_OTHER)
         if not (isinstance(data, dict) and data.get("found")):
             return []
         return [{"t": e.get("t"), "text": " ".join(str(e.get("text") or "").split())}
@@ -655,6 +758,142 @@ class Writer:
         return {"synopsis": " ".join(str(data.get("synopsis") or "").split()),
                 "windows": [w for w in (data.get("windows") or []) if isinstance(w, dict) and w.get("id")]}
 
+    # --- the video model (commentary/video.py decides when it is used) ----------------------------------------------
+    async def ask_video_json(self, system: str, text: str, clip_url: str, temperature: float = 0.3) -> Any:
+        """One question about one video clip, answered by the video model. Raises LlmError when the answer shows that the
+        gateway did not pass the video on."""
+        usage: dict[str, Any] = {}
+        content = [{"type": "text", "text": text}, {"type": "video_url", "video_url": {"url": clip_url}}]
+        data = await self.ask_json(system, content, model=self.video_model, stream=False, usage=usage,
+                                   temperature=temperature)
+        seen = usage.get("prompt_tokens")
+        if seen is not None and int(seen) < MIN_VIDEO_PROMPT_TOKENS:
+            raise LlmError(f"接口没有接收视频（提示词只有 {seen} 个 token）")
+        return data
+
+    async def verify_mutation_video(self, it: dict[str, Any], clip_url: str, cast: str = "") -> dict[str, str]:
+        """verify_state_mutations() for one line, against the clip around the claimed action (the film's clock in the
+        corner). it: {id, text, claimed_action} -> {} when the line agrees with the picture,
+        {"actual", "rewrite"} when it does not."""
+        text = (
+            f"解说词断言了重大动作/死伤情节：「{it['text']}」\n"
+            f"其中声称的致伤/致死/受击动作为：【{it.get('claimed_action', '')}】。\n"
+            "但这可能是没看清画面的主观臆测（例如把车撞脑补成开枪、把意外脑补成暗算）。下面是该动作发生时刻前后的原片连续视频。\n"
+            "请严谨核验画面真相：\n"
+            "1. 视频中人物究竟发生了什么动作/受击？真正的原因是什么？（被车辆撞飞、被开枪击中、被钝器/利刃袭击、自己动手、还是其他？）\n"
+            f"2. 解说词声称的【{it.get('claimed_action', '')}】是否与视频中的真实动作一致？\n"
+            "- 一致：match=true；\n"
+            "- 视频里根本看不出这件事、或者这段视频不是在讲这件事：match=true（不确定时不要改）；\n"
+            "- 明确冲突（声称的动作与视频里看到的事实矛盾）：match=false，用 15~35 字写出视频里的真相（actual），"
+            "并把原句改写为符合真相的解说词（rewrite），12~28 字，保留叙事张力，主语是人物，不出现“画面中”。\n"
+            + (f"人物表：{cast}\n" if cast else "")
+            + '全部用中文。只输出 JSON：{"match": true} 或 {"match": false, "actual": "视频里真实发生的事", "rewrite": "符合真相的新解说"}')
+        data = await self.ask_video_json("你是严谨的影视动作细节质检员，核实致死/击打动作真实性。只输出 JSON，文字用中文。", text, clip_url)
+        if isinstance(data, dict) and data.get("match") is False and data.get("rewrite"):
+            rewrite = " ".join(str(data["rewrite"]).split())
+            if len(rewrite) >= 6:
+                return {"actual": str(data.get("actual", "")).strip(), "rewrite": rewrite}
+        return {}
+
+    async def read_sequence_video(self, windows: list[dict[str, Any]], clip_url: str, before: str, earlier: str,
+                                  cast: str = "", props: str = "") -> dict[str, Any]:
+        """read_sequence() for the video model: the whole wordless sequence as one continuous clip with the film's clock
+        burned into the corner. windows: [{id, start, end, text}] (the clock times are the film's own)
+        -> {"synopsis": str, "windows": [{id, text, important, sudden}]}"""
+        from .video import clock
+
+        rows = "\n".join(f"{w['id']}（{clock(w['start'])}~{clock(w['end'])}）：{w['text']}" for w in windows)
+        text = (
+            "下面是一部影片里一整段**没有台词**的戏（动作戏、追逐或结尾蒙太奇），是一段连续的视频，左上角的时钟是原片的时间（时:分:秒）。"
+            "它已经被切成几个小窗口分别描述过，但每个窗口只看到几秒钟，看不出前因后果。现在请你把整段连起来看，把剧情理顺。\n"
+            + (f"这段之前的台词和处境：\n{before}\n" if before else "")
+            + (f"这段之前一段的经过：{earlier}\n" if earlier else "")
+            + (f"此前已经出现过的随身物件和武器（手里摸到、握着的东西，先想想是不是它们，不要凭空写成石块之类）：\n{props}\n"
+               if props else "")
+            + "要点：\n"
+            "1. 先按时间找出这段里每个人（用外貌称呼，前后一致）、他们的位置和状态变化（站着、被按倒、昏迷、一动不动、被拖动、挣扎、在火里）。"
+            "一闪而过的动作（踢蹬、抓挠、伸手、转头）和小物件也要看。\n"
+            "2. 由结果推原因：搏斗之后某人一动不动、被当作尸体处理，说明他在搏斗中被对方杀死或重创；"
+            "两个人扭打，后来一方压在另一方身上不动，要看清是谁赢了。\n"
+            "3. 区分“画面直接拍到的”和“由结果推断的”：推断的写进 synopsis 时标上[推断]，并写出依据；实在没有依据的不要写。\n"
+            "4. 夹在里面、光线和地点明显不同的短镜头多半是闪回或幻觉，标成“闪回”，不要当成现在发生的事。"
+            "影片常把同一件事的不同瞬间交叉剪辑，先后顺序要看清楚，不要想当然。\n"
+            "5. 不要下没有依据的关系和意图结论，称呼沿用前文。\n"
+            "6. 每个窗口对应的时间范围就是下面括号里的时钟范围，请按画面左上角的时钟，只写这个范围内发生的事。\n"
+            "全部用中文输出。synopsis：按先后写这一整段的经过，80~250 字，主语是人物，写清谁对谁做了什么、结果如何、每个人最后的状态；"
+            "再把每个窗口按这个理解重写 text（20~90 字，称呼和 synopsis 一致，闪回标“闪回：”），"
+            "important（这个窗口交代了推动剧情的事）和 sudden（有一闪而过的突发事件）的含义不变。\n"
+            + (f"人物表：{cast}\n" if cast else "")
+            + "现有的窗口描述（是看截图写的，可能有错，以你看到的视频为准）：\n" + rows + "\n"
+            '只输出 JSON：{"synopsis": "…", "windows": [{"id": "V010", "text": "…", "important": true, "sudden": false}]}')
+        data = await self.ask_video_json("你是细心的影视审片员，把一整段无台词的戏连起来看懂。只输出 JSON，文字用中文。", text, clip_url)
+        if not isinstance(data, dict):
+            return {"synopsis": "", "windows": []}
+        return {"synopsis": " ".join(str(data.get("synopsis") or "").split()),
+                "windows": [w for w in (data.get("windows") or []) if isinstance(w, dict) and w.get("id")]}
+
+    async def look_video(self, clip_url: str, start: float, end: float, before: str = "", cast: str = "") -> str:
+        """What happens in one wordless stretch (a clip with the film's clock in the corner), written for a narrator who
+        cannot see it. Returns "" when nothing usable came back."""
+        from .video import clock
+
+        text = (
+            f"这是一部影片里一段没有台词的视频，左上角的时钟是原片的时间。请只描述时钟在 {clock(start)}~{clock(end)} 之间发生的事"
+            "（前后多出的一两秒是为了看清开头和结尾，不用写）。\n"
+            + (f"这段之前的处境：\n{before}\n" if before else "")
+            + "按先后顺序写：谁（用外貌称呼，认得出就用人物表里的名字）做了什么，结果如何。一闪而过的动作和手里的小物件也要写；"
+            "有人倒下、被撞、被击中、闯入、消失，要写清是怎么发生的；看不清的地方写“看不清”，不要编造，也不要推测人物之间的关系和动机。"
+            "全部用中文，20~100 字，像在给没看过片的人讲剧情，不要用“画面中”“镜头”“可以看到”这类口吻。\n"
+            + (f"人物表：{cast}\n" if cast else "")
+            + '只输出 JSON：{"text": "…"}')
+        data = await self.ask_video_json("你是细心的影视审片员，替看不到画面的编剧描述画面。只输出 JSON，文字用中文。", text, clip_url)
+        return " ".join(str(data.get("text") or "").split()) if isinstance(data, dict) else ""
+
+    async def merge_visual_views(self, items: list[dict[str, Any]]) -> dict[str, str]:
+        """Two descriptions of the same wordless stretch: A written from a few still frames, B from the continuous video.
+        items: [{id, a, b}] -> {id: merged text}. Text only."""
+        if not items:
+            return {}
+        rows = "\n".join(f"{it['id']} | 甲（看截图）：{it['a']} | 乙（看连续视频）：{it['b']}" for it in items)
+        user = f"""下面每一段没有台词的画面有两份描述：甲是对着几张截图写的，乙是对着连续视频写的。请合并成一份准确的描述（20~100 字）：
+- 两份都写到的事，照写；
+- 乙里写到、甲没有写的**明确的**动作、物件、突发事件（连续视频更容易看到一闪而过的东西，如悬空晃动的脚、掉在地上的手机），补进去；
+  但对人物关系、动机、伤势的推测（“受伤”“被打”“朋友”“报复”）没有甲印证就不要写；
+- 甲的说法是明确的，而乙写的是“看不清是……还是……”：照甲写，**不要**把甲的明确说法改成“看不清”，也不要把乙的“看不清”写进结果；
+- 两份对同一件事的明确说法互相矛盾时，照甲写，不要写乙的说法；
+- 称呼沿用甲（它沿用了前文的称呼）；主语是人物，不写“画面中”“镜头”“可以看到”。
+
+{rows}
+
+输出 JSON：{{"items": [{{"id": "V010", "text": "合并后的描述"}}]}}"""
+        data = await self.ask_json("你是严谨的影视审片编辑，负责合并两份画面描述。只输出 JSON。", user)
+        out: dict[str, str] = {}
+        for r in ((data.get("items") if isinstance(data, dict) else data) or []):
+            if isinstance(r, dict) and r.get("id") and str(r.get("text") or "").strip():
+                out[str(r["id"])] = " ".join(str(r["text"]).split())
+        return out
+
+    async def bridge_gap_video(self, prev_text: str, next_text: str, reason: str, clip_url: str,
+                               start: float, end: float) -> list[dict[str, Any]]:
+        """bridge_gap() for the video model: the clip between two events of the chain (the film's clock in the corner)
+        -> [{t (seconds, from the clock), text}]"""
+        from .video import clock
+
+        text = (
+            f"剧情里相邻的两个事件好像缺了一环：\n前一个事件：{prev_text}\n后一个事件：{next_text}\n缺的是：{reason or '中间发生了什么没有交代'}\n"
+            f"下面是这两个事件之间的原片视频，左上角的时钟是原片的时间（{clock(start)}~{clock(end)}）。"
+            "请连续观看，找出中间真正发生了什么：谁出现了、谁不见了、车辆或人物是不是突然冲进画面、有没有人倒下或被击中、物件有没有换手。\n"
+            "- 找到了：found=true，events 里只写**真正补上这个缺口**的最多 2 个事件（不要把这一段里发生的所有事都列出来，也不要重复写前后两个事件已经写了的事），每个 {\"clock\": 它发生时钟上的时间（时:分:秒）, "
+            "\"text\": 15~50 字，主语是人物，写谁对谁做了什么、结果怎样}；\n"
+            "- 视频里没有拍到、或者看不出：found=false。不要编造视频里没有的过程，只写能确定的事实和结果。\n"
+            "全部用中文。只输出 JSON：{\"found\": true, \"events\": [{\"clock\": \"00:34:23\", \"text\": \"…\"}]} 或 {\"found\": false}")
+        data = await self.ask_video_json("你是敏锐的影视审片员，负责补上剧情里缺失的一环。只输出 JSON，文字用中文。", text, clip_url)
+        if not (isinstance(data, dict) and data.get("found")):
+            return []
+        found = [{"t": e.get("clock"), "text": " ".join(str(e.get("text") or "").split())}
+                 for e in (data.get("events") or []) if isinstance(e, dict) and str(e.get("text") or "").strip()]
+        return found[:2]  # a few more than the stills ever gave would all become must-tell events
+
     async def label_tail_frames(self, image: str, times: list[float]) -> list[str]:
         """Frames from the end of a film / episode, left to right -> one label each:
         story (plot footage), credits (end credits, studio logos, titles on black), black, preview (next-episode
@@ -673,6 +912,33 @@ class Writer:
         labels = (data.get("labels") if isinstance(data, dict) else data) or []
         return [str(x).strip().lower() for x in labels if isinstance(x, (str, int))][:len(times)]
 
+    async def pick_closing_footage(self, lines: list[dict[str, str]], moments: list[dict[str, Any]]) -> dict[str, str]:
+        """The closing lines (summing the film up) play over highlights of the film itself. lines: [{id, text}], moments:
+        [{key, t, text}] -> {line id: moment key}."""
+        system = "你是资深的影视剪辑师，负责给解说结尾的总结升华配画面。只输出 JSON。"
+        rows = "\n".join(f"{m['key']} [{hms(m['t'])}] {m.get('text') or '（无描述）'}" for m in moments)
+        said = "\n".join(f"{ln['id']} | {ln['text']}" for ln in lines)
+        user = f"""影片已经讲完了，下面是结尾的总结升华解说。结尾时正片画面已经放完（后面是片尾字幕），所以这几句要配影片里**之前出现过的高光画面**。
+请给每一句选一个最贴合这句话的时刻：这句话说到谁、说到什么经历、什么情绪，就选哪个时刻。
+
+要求：
+1. 每一句选不同的时刻，彼此相隔至少半分钟；
+2. 画面整体由早到晚，像回顾一遍全片，但一句话说到的内容更贴哪个时刻就选哪个，不要硬凑顺序；
+3. 最后一句（谢幕语）选一个温暖、安静或有余味的时刻；
+4. 只能从下面的时刻里选，写它的编号。
+
+高光时刻（编号 [时间] 内容）：
+{rows}
+
+结尾解说（编号 | 句子）：
+{said}
+
+输出 JSON：{{"picks": [{{"id": "u_310", "moment": "M05"}}]}}"""
+        data = await self.ask_json(system, user, max_tokens=3000, temperature=0.3)
+        picks = data.get("picks") if isinstance(data, dict) else data
+        return {str(p["id"]): str(p["moment"]) for p in (picks or [])
+                if isinstance(p, dict) and p.get("id") and p.get("moment")}
+
     async def write_missing_lines(self, items: list[dict[str, Any]], cast: str = "") -> dict[str, str]:
         """One narration line for each must-tell event the written narration left out.
         items: [{id, event, time, prev, next}] -> {id: line}."""
@@ -685,6 +951,9 @@ class Writer:
 - 交代这件事：谁对谁做了什么、结果如何，让上一句和下一句接得上；
 - 只写“发生的事”里有的内容，不加新的具体事实，不猜动机；
 - 12~28 字，口语化，主语是人物，人物名和前后句保持一致；不写“画面”“镜头”“此时”“出现了”“可以看到”。
+- 事情前面标着【规则】【身份】【叙事层次】【真相】【结局】【动机】的，是观众必须明白的背景：把它讲成一句让没看过片的人听得懂的话
+  （规则怎么起作用、某人是谁、这段讲述是谁说的、真相的依据），可以不以人物为主语，最多 40 字。
+  这些方括号标签只是给你看的分类，补写的句子里不能出现“【结局】”“【真相】”这类标签或“结局：”“真相：”这样的总结口吻，要像解说员在讲故事。
 {('人物表：' + cast) if cast else ''}
 
 {chr(10).join(rows)}
@@ -747,7 +1016,7 @@ class Writer:
 {chr(10).join(rows)}
 
 只输出 JSON：{{"rewrites": [{{"id": "u_002", "text": "改写后的解说词"}}]}}"""
-        data = await self.ask_json("你是中文影视解说资深主编，专门把解说改得流畅自然。只输出 JSON。", user)
+        data = await self.ask_json("你是中文影视解说资深主编，专门把解说改得流畅自然。只输出 JSON。", user, think=THINK_OTHER)
         return {str(r["id"]): " ".join(str(r["text"]).split())
                 for r in ((data.get("rewrites") if isinstance(data, dict) else data) or [])
                 if isinstance(r, dict) and r.get("id") and r.get("text")}
@@ -786,7 +1055,8 @@ class Writer:
                 content.append({"type": "text", "text": f"动作镜头 {c['index']}（原片约 {c['time']:.1f} 秒）："})
                 content.append({"type": "image_url", "image_url": {"url": c["image"]}})
             try:
-                data = await self.ask_json("你是严谨的影视动作细节质检员，核实致死/击打动作真实性。只输出 JSON。", content, vision=True)
+                data = await self.ask_json("你是严谨的影视动作细节质检员，核实致死/击打动作真实性。只输出 JSON。", content, vision=True,
+                                   think=THINK_OTHER)
             except Exception:
                 continue
             if isinstance(data, dict) and data.get("match") is False and data.get("rewrite"):

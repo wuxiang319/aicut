@@ -196,21 +196,36 @@ async def export_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *, path
             "path": st["path"], "size_mb": round(size, 1)}
 
 
+async def start_export(sc: ShotcutClient, video: Path) -> int:
+    """Starts rendering the timeline to an MP4 and returns at once with the job. Shotcut renders a copy of the timeline,
+    so the project may be replaced while the job runs."""
+    job = await sc.call("export.start", {"path": str(video), "kind": "video"})
+    return int(job["job"])
+
+
+def export_failed_line(video: Path, e: Exception | str) -> str:
+    log.warning("export of %s failed: %s", video, e)
+    return f"导出成片失败：{str(e)[:300]}（工程已保存，可以用 AI > 快速导出 MP4 再试）"
+
+
+def export_done_line(st: dict[str, Any], seconds: float) -> str:
+    size = st.get("size_bytes", 0) / 1024 / 1024
+    return f"成片已导出：{st['path']}（{size:.1f} MB，导出用时 {seconds:.0f} 秒）"
+
+
 async def export_result(ctx: TaskContext, sc: ShotcutClient, video: Path, lo: float, hi: float) -> tuple[str | None, str]:
     """Last step of the one-click generators: render the new timeline to an MP4.
     Returns (path or None, one line for the summary). A failed export does not fail the task:
     the project is already saved and can be exported again by hand."""
     t0 = time.time()
     try:
-        job = await sc.call("export.start", {"path": str(video), "kind": "video"})
-        st = await wait_export(ctx, sc, job["job"], lo, hi, "导出成片 MP4")
+        job = await start_export(sc, video)
+        st = await wait_export(ctx, sc, job, lo, hi, "导出成片 MP4")
     except asyncio.CancelledError:
         raise
     except Exception as e:  # noqa: BLE001 - reported in the summary
-        log.warning("export of %s failed: %s", video, e)
-        return None, f"导出成片失败：{str(e)[:300]}（工程已保存，可以用 AI > 快速导出 MP4 再试）"
-    size = st.get("size_bytes", 0) / 1024 / 1024
-    return st["path"], f"成片已导出：{st['path']}（{size:.1f} MB，导出用时 {time.time() - t0:.0f} 秒）"
+        return None, export_failed_line(video, e)
+    return st["path"], export_done_line(st, time.time() - t0)
 
 
 async def _check(name: str, coro) -> str:

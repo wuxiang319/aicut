@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from ..config import Config
+from . import tuning
 
 log = logging.getLogger("aicut.commentary.visuals")
 
@@ -27,9 +28,14 @@ META_ANY = re.compile(r"(?:此时|这时|此刻)[，,]?(?:的)?(?:画面|图像|
                       r"(?:出现|显示|展示|呈现|是|有)|(?:可以|能够|能)看到|映入眼帘|画面(?:一转|切到|转向)|镜头(?:一转|切到|转向|拉)")
 
 
+# The tags the event chain puts in front of storyline facts ("【结局】…"). They are notes for the writer: the model sometimes
+# copies one into the line it writes, and it was then voiced and subtitled.
+EVENT_LABEL = re.compile(r"[【\[](?:规则|身份|叙事层次|真相|结局|动机|推断|推测)[】\]]\s*")
+
+
 def plain(text: str) -> str:
-    """Drop leading 'picture/camera' framing so the sentence starts with who does what."""
-    t = " ".join((text or "").split())
+    """Drop leading 'picture/camera' framing so the sentence starts with who does what (and the event-chain tags)."""
+    t = " ".join(EVENT_LABEL.sub("", text or "").split())
     for _ in range(3):
         n = META_LEAD.sub("", t, count=1).lstrip("，,：:、 ")
         if n == t or len(n) < 6:
@@ -56,6 +62,14 @@ MAX_GAP = 1.5       # seconds between the frames of a window, at most (the cut d
                     # dark montages: a 2 minute fight had one 'cut' and was looked at every 4 seconds)
 PROPS = re.compile(r"螺丝刀|小刀|刀|匕首|枪|发烟筒|发焰筒|打火机|钥匙|撬棍|剪刀|针筒|注射|绳|铁棍|扳手|锤")
 LIFT = 1.35         # gamma lift for the frames that are looked at (dark, one-coloured light)
+
+
+def item_key(anchor: Any) -> str:
+    """The id an anchor names ("V012", "[画面 V012]", "字幕 Z003", "[画面文字 Z003]") or "" when it is a quotation."""
+    s = str(anchor or "").strip().strip("[]").strip()
+    for word in ("画面文字", "画面", "字幕"):
+        s = s.replace(word, "")
+    return s.strip()
 
 
 def find_gaps(segments: list[dict[str, Any]], start: float, cutoff: float,
@@ -234,7 +248,7 @@ def frame_times(s: float, e: float, cuts: list[float] | None, max_frames: int = 
 async def describe(cfg: Config, writer, src: Path, gaps: list[tuple[float, float]], cast: str,
                    progress=None, cuts: list[float] | None = None, known: list[dict[str, Any]] | None = None,
                    stats: dict[str, Any] | None = None, segments: list[dict[str, Any]] | None = None,
-                   sequence: bool = True) -> list[dict[str, Any]]:
+                   sequence: bool = True, seer=None) -> list[dict[str, Any]]:
     """-> [{id, start, end, text, important}] in time order. Every silent stretch is looked at in windows, shot by
     shot (see plan_windows / frame_times).
 
@@ -247,7 +261,9 @@ async def describe(cfg: Config, writer, src: Path, gaps: list[tuple[float, float
     before and what the earlier windows showed (with their names for the people): windows described one by one,
     each without the others, gave the same man three different names ("留胡须的男子", "绿衣男子", "同伴") and
     turned a villain being dragged into a car to be burned into a rescue.
-    segments: the dialogue (for the lines before a sequence)."""
+    segments: the dialogue (for the lines before a sequence).
+    seer: the video model of the run (video.Seer) or None (the old, still-frame way): with it, the long sequences are
+    read as video and the "sudden" windows get a second look at the clip."""
     from .media import strip_jpeg
 
     picked = sorted(sorted(gaps, key=lambda g: g[0] - g[1])[:MAX_ITEMS])
@@ -272,7 +288,7 @@ async def describe(cfg: Config, writer, src: Path, gaps: list[tuple[float, float
         else:
             no_image.add(f"V{k + 1:03d}")  # counted as failed below: a window must never go missing silently
     out: list[dict[str, Any]] = list(done_before)
-    sem = asyncio.Semaphore(3)
+    sem = asyncio.Semaphore(tuning.number(cfg, "gaps_concurrency", 6))
     done = 0
     failed_ids: set[str] = set(no_image)
 
@@ -369,15 +385,70 @@ async def describe(cfg: Config, writer, src: Path, gaps: list[tuple[float, float
     await asyncio.gather(*(read_run(r) for r in runs))
     out.sort(key=lambda v: v["start"])
     if sequence:
-        await read_sequences(cfg, writer, src, out, segments or [], cast, progress=None, stats=stats)
+        await read_sequences(cfg, writer, src, out, segments or [], cast, progress=None, stats=stats, seer=seer)
         out.sort(key=lambda v: v["start"])
+    if seer is not None and seer.usable:
+        looked = await second_look(seer, writer, out, segments or [], cast)
+        if stats is not None:
+            stats["second_look"] = looked
     if stats is not None:
         stats.update({"windows": len(windows), "failed": len(failed_ids), "reused": len(done_before), "items": out})
     return out
 
 
+SECOND_LOOK_MAX = 40   # "sudden" windows outside the long sequences that get a second look at the clip
+# A long wordless run is often a drive or a walk, which the stills describe well enough; the video model is for the
+# chunks where something happens (it takes 20-60 s a chunk, and a text that was fine should not be rewritten).
+ACTION = re.compile("死亡|死去|已死|吊死|吊起|上吊|悬吊|悬挂|绳|勒|掐|踢|蹬|踹|撞|枪|血|拖|拽|刺|砍|摔|坠|爬行|追|逃|扑|挣扎|燃|烧|爆|闯入|尖叫|搏斗|打斗|扭打|殴打|倒下|倒地|昏迷|窒息|悬空")
+
+
+def has_action(chunk: list[dict[str, Any]]) -> bool:
+    """A chunk of windows is worth the video model when one of its windows is a sudden event or its descriptions tell of
+    violence, a chase, a fall, blood."""
+    return any(v.get("sudden") for v in chunk) or bool(ACTION.search(" ".join(str(v.get("text", "")) for v in chunk)))
+
+
+async def second_look(seer, writer, out: list[dict[str, Any]], segments: list[dict[str, Any]], cast: str = "") -> int:
+    """The windows marked "sudden" (a collision, someone bursting in or falling) that no long sequence covers: the clip is
+    watched once more by the video model and its description merged with the one written from the stills (a transient
+    detail - a pair of feet in a car window - is what a few stills miss). A failure leaves the window as it was.
+    Returns how many windows were rewritten."""
+    targets = [v for v in out if v.get("sudden") and not v.get("seq")][:SECOND_LOOK_MAX]
+    if not targets:
+        return 0
+
+    async def one(v: dict[str, Any]):
+        a, b = float(v["start"]), float(v["end"])
+        s0 = max(0.0, a - 1.0)
+        lines = [s for s in segments if a - 120 < s["end"] <= a + 0.5][-3:]
+        before = "\n".join(f"- {s['text'].strip()}" for s in lines)
+        try:
+            text = await seer.run("sudden", s0, min(b + 1.0 - s0, 40.0),
+                                  lambda url: writer.look_video(url, a, b, before, cast))
+        except Exception:  # noqa: BLE001 - the still-frame description stays
+            seer.fell_back("sudden")
+            return None
+        return (v, text) if text else None
+
+    got = [r for r in await asyncio.gather(*(one(v) for v in targets)) if r]
+    if not got:
+        return 0
+    try:
+        merged = await writer.merge_visual_views([{"id": v["id"], "a": v["text"], "b": text} for v, text in got])
+    except Exception as e:  # noqa: BLE001
+        log.warning("merging the two descriptions failed: %s", e)
+        merged = {}
+    n = 0
+    for v, _text in got:
+        m = plain(merged.get(v["id"], ""))
+        if m:
+            v["text"], v["video"] = m[:160], True
+            n += 1
+    return n
+
+
 async def read_sequences(cfg: Config, writer, src: Path, out: list[dict[str, Any]], segments: list[dict[str, Any]],
-                         cast: str = "", progress=None, stats: dict[str, Any] | None = None) -> int:
+                         cast: str = "", progress=None, stats: dict[str, Any] | None = None, seer=None) -> int:
     """Second reading of every long wordless run, as a whole: one frame per second of up to SEQ_CHUNK seconds at once,
     with the dialogue before it and the synopsis of the chunk before. Rewrites the windows' texts in place so that they
     agree with the sequence (see Writer.read_sequence). Returns how many windows were rewritten."""
@@ -409,28 +480,42 @@ async def read_sequences(cfg: Config, writer, src: Path, out: list[dict[str, Any
         earlier = ""
         for ch in chunks:
             a, b = ch[0]["start"], ch[-1]["end"]
-            sheets = []
-            t = a
-            while t < b - 0.5 and len(sheets) < 6:
-                dur = min(30.0, b - t)
-                img = await grid_jpeg(cfg, src, t, dur, lift=LIFT)
-                if img:
-                    sheets.append({"start": t, "end": t + dur, "image": img})
-                t += dur
-            if not sheets:
-                continue
             lines = [s for s in segments if a - 120 < s["end"] <= a + 0.5][-4:]
             before = "\n".join(f"- {s['text'].strip()}" for s in lines)
             # objects that came into the story earlier (a screwdriver taken from a first-aid kit is what the heroine later
             # feels for on the ground; without it the model called it "a stone")
             seen = [v for v in out if a - 900 < v["end"] <= a + 0.5 and PROPS.search(v["text"])][-6:]
             props = "\n".join(f"- {v['start']:.0f} 秒：{v['text']}" for v in seen)
-            async with sem:
+            res = None
+            if seer is not None and seer.usable and has_action(ch):  # the whole chunk as one continuous clip
                 try:
-                    res = await writer.read_sequence(ch, sheets, before, earlier, cast, props)
-                except Exception as e:  # noqa: BLE001 - the windows keep their own descriptions
-                    log.warning("sequence %s-%s failed: %s", f"{a:.0f}", f"{b:.0f}", e)
+                    res = await seer.run("sequence", a, b - a,
+                                         lambda url: writer.read_sequence_video(ch, url, before, earlier, cast, props))
+                    if not res["windows"]:
+                        raise ValueError("视频模型没有给出任何窗口")
+                except Exception:  # noqa: BLE001 - read from stills below, as without the video model
+                    seer.fell_back("sequence")
+                    res = None
+                else:
+                    for w in res["windows"]:
+                        w["video"] = True
+            if res is None:
+                sheets = []
+                t = a
+                while t < b - 0.5 and len(sheets) < 6:
+                    dur = min(30.0, b - t)
+                    img = await grid_jpeg(cfg, src, t, dur, lift=LIFT)
+                    if img:
+                        sheets.append({"start": t, "end": t + dur, "image": img})
+                    t += dur
+                if not sheets:
                     continue
+                async with sem:
+                    try:
+                        res = await writer.read_sequence(ch, sheets, before, earlier, cast, props)
+                    except Exception as e:  # noqa: BLE001 - the windows keep their own descriptions
+                        log.warning("sequence %s-%s failed: %s", f"{a:.0f}", f"{b:.0f}", e)
+                        continue
             by = {w["id"]: w for w in ch}
             for w in res["windows"]:
                 v = by.get(str(w.get("id")))
@@ -440,6 +525,8 @@ async def read_sequences(cfg: Config, writer, src: Path, out: list[dict[str, Any
                     v["important"] = bool(w.get("important", v["important"])) or bool(w.get("sudden"))
                     v["sudden"] = bool(w.get("sudden", v.get("sudden")))
                     v["seq"] = True
+                    if w.get("video"):
+                        v["video"] = True
                     changed += 1
             if res["synopsis"]:
                 earlier = res["synopsis"]

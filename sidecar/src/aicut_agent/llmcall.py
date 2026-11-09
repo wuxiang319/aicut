@@ -35,8 +35,30 @@ def effort(cfg: Any) -> str:
     return "" if v in ("", "default") else v
 
 
-def apply(cfg: Any, payload: dict[str, Any]) -> dict[str, Any]:
-    e = effort(cfg)
+_RANK = {"minimal": 0, "low": 1, "medium": 2, "high": 3}
+
+
+def raised(user: str, wanted: str) -> str:
+    """The effort for a call that needs at least `wanted`: the higher of that and the user's setting.
+    A user who switched thinking off ('none' / 'disable', e.g. because the model has none) is not overridden;
+    the setting 'default' (nothing sent) gets `wanted`."""
+    if user in ("none", "disable") or wanted not in _RANK:
+        return user
+    if user not in _RANK:
+        return wanted
+    return user if _RANK[user] >= _RANK[wanted] else wanted
+
+
+def apply(cfg: Any, payload: dict[str, Any], at_least: str | None = None, force: str | None = None) -> dict[str, Any]:
+    """Sets reasoning_effort from the 思考模式 setting. at_least: the call depends on the model's own ability (reading a
+    whole film, planning, writing the narration), so it never runs below this level; if the endpoint refused that
+    value before, the user's setting is used instead."""
+    user = effort(cfg)
+    e = raised(user, at_least) if at_least else user
+    if force and user not in ("none", "disable"):   # a setting of the feature itself (commentary/tuning.py)
+        e = force
+    if e != user and e in _rejected:
+        e = user
     if e and e not in _rejected:
         payload["reasoning_effort"] = e
     return payload
@@ -132,11 +154,12 @@ class Resp:
         return self._data
 
 
-async def post_chat(client: httpx.AsyncClient, payload: dict[str, Any]) -> Resp:
+async def post_chat(client: httpx.AsyncClient, payload: dict[str, Any], stream: bool = True) -> Resp:
     """POST /chat/completions as a stream; the result has the shape of a non-streamed answer
-    ({"choices": [{"message": {...}, "finish_reason": "stop"}]}). Raises httpx errors like client.post."""
+    ({"choices": [{"message": {...}, "finish_reason": "stop"}]}). Raises httpx errors like client.post.
+    stream=False: one plain request, whose answer also has "usage" (the streamed shape does not keep it)."""
     global _no_stream
-    if not _no_stream:
+    if stream and not _no_stream:
         acc = StreamAccumulator()
         async with client.stream("POST", "/chat/completions", json={**payload, "stream": True}) as resp:
             if resp.status_code >= 400:

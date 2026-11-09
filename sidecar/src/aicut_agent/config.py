@@ -162,10 +162,68 @@ SCHEMA: tuple[Section, ...] = (
         Field("bgm_gap_db", "BGM 低于人声（dB）", 17, type="number", help="SOP 目标 14~20 dB"),
         Field("visual_review", "AI 看图审查", True, type="bool",
               help="用视觉模型逐镜核对画面与解说（首/中/尾三帧 + 说话人），对不上的句子自动改写，最多 3 轮"),
+        Field("proofread", "写完后通读校对", True, type="bool",
+              help="解说写好、配音之前，让大模型把全篇解说和全片素材（台词、画面描述、故事线）对着通读一遍，找出被后面剧情推翻的结论"
+                   "（比如说某人窒息而亡，其实她几秒后又露出头来）、人物对错人、素材里没有的结果，有依据的直接改写，"
+                   "原句和新句都标在时间线上。多 1~3 次大模型调用（每次读整部片的素材，思考强度同“写作和规划”）；不勾选时完全按原来的方式"),
+        Field("subtitle_ocr", "读原片自带字幕（OCR）", False, type="bool",
+              help="原片画面上有硬字幕时，把字幕当文字读出来，和语音识别的台词放在一起给大模型看：人名和含义以字幕为准，"
+                   "语音识别漏掉的对白也能补回来。用现有的大模型读字幕（整部片约几分钟，可并发），"
+                   "没有检测到硬字幕的片子不受影响；不勾选时完全按原来的方式"),
+        Field("theme_overview", "主题解说：先做整体介绍", True, type="bool",
+              help="主题解说在冷开场之后先用一小段（约占全片句数的 12%）按真实顺序把全片讲什么、人物是谁、结局怎样交代清楚，"
+                   "再进入围绕主题角度的细讲和点评，观众不会因为主线之外的剧情被略过而看不懂。核心揭示只点到，留给后面的段落；"
+                   "不勾选时按原来的结构（冷开场 → 主线 → 终章）"),
+        Field("video_model", "用视频模型看画面（Nemotron）", False, type="bool",
+              help="勾选后，没有台词的长段动作戏（打斗、自缢、追逐）、突发事件和致死情节改用视频模型连续观看，比只看截图更不容易漏掉过程；"
+                   "不勾选或视频模型不可用时，完全按原来的截图方式。视频模型要和大模型用同一个 Base URL 和密钥，"
+                   "每次调用约 10~25 秒（可并发），失败的地方会自动退回截图方式"),
+        Field("video_model_name", "视频模型", "nvidia/nemotron-3.5-super-vl-120b-a12b",
+              help="接受视频输入的模型 ID（只在勾选上一项时使用）"),
+        Field("video_concurrency", "视频模型并发数", 6, type="number", help="同时发给视频模型的请求数，网关限流时调小"),
+        Field("think_write", "思考强度：写作和规划", "high", type="choice",
+              choices=(("high", "高 high：想得最仔细，质量最好，较慢"), ("medium", "中 medium"), ("low", "低 low：快"),
+                       ("minimal", "最少 minimal"), ("default", "跟随 AI 设置 > 大模型 的思考模式")),
+              help="全片故事线、大纲和结构规划、整体介绍、各幕 / 各段的解说正文：解说的质量主要在这里定下，建议保持“高”。"
+                   "这一项只管解说功能，优先于 AI 设置 > 大模型 里的全局思考模式（全局设成“关闭”时不覆盖）"),
+        Field("think_events", "思考强度：事件链提取", "low", type="choice",
+              choices=(("high", "高 high"), ("medium", "中 medium"), ("low", "低 low：快"),
+                       ("minimal", "最少 minimal"), ("default", "跟随 AI 设置 > 大模型 的思考模式")),
+              help="把全片按顺序一块一块读成事件链。只能一块接一块地读（后一块要接上一块的结尾），是最耗时的一步，默认“低”；"
+                   "如果发现漏掉重要情节、事件数量明显变少，改回“高”"),
+        Field("think_other", "思考强度：核对和润色", "low", type="choice",
+              choices=(("high", "高 high"), ("medium", "中 medium"), ("low", "低 low：快"),
+                       ("minimal", "最少 minimal"), ("default", "跟随 AI 设置 > 大模型 的思考模式")),
+              help="事实核对、死伤情节核实、全篇润色、补衔接事件这类检查型调用：思考得再多也很难多找出问题，默认“低”。"
+                   "没有单独设置的调用（看图、读字幕、看图审查等）仍然跟随 AI 设置 > 大模型 的思考模式"),
+        Field("gaps_concurrency", "并发：看没有台词的画面", 6, type="number", help="同时发给大模型的请求数（1~16），遇到接口限流就调小"),
+        Field("bridge_concurrency", "并发：补事件链的衔接", 2, type="number", help="同时发给大模型的请求数（1~16）"),
+        Field("ocr_concurrency", "并发：读原片字幕", 6, type="number", help="同时发给大模型的请求数（1~16）"),
+        Field("check_concurrency", "并发：主题解说的事实核对", 4, type="number",
+              help="各段互不依赖，可以同时核对（1~16）"),
+        Field("tts_concurrency", "并发：合成配音", 4, type="number",
+              help="同时合成的句数（1~16）。Azure 在并发过高时可能限流，出现失败就调小"),
+        Field("review_rounds", "看图审查轮数", 3, type="number",
+              help="每一轮先看图；前面的轮次里发现对不上的句子会改写或换画面并重新配音，最后一轮只复查、不再修改"
+                   "（所以 3 轮 = 两次修正机会，2 轮 = 一次）。默认 3；改成 2 更快，但遗留的对不上的句子会多（1~3）"),
         Field("asr_check", "配音回听", True, type="bool",
               help="合成后用本地 Whisper 把每句配音再听一遍，数字、人名、多音字读错的句子自动改写重配"),
         Field("hardsub", "原片自带字幕", "auto", type="choice",
               choices=(("auto", "自动检测并遮挡，解说字幕放在原字幕位置"), ("off", "不处理"))),
+    )),
+    Section("resvideo", "调研视频", help="AI > 调研视频 的速度和素材覆盖。并发数越大越快，但大模型接口、YouTube 都可能限流"
+            "（出现 429 或下载失败变多就调小）。", fields=(
+        Field("rv_max_videos", "最多分析几个 YouTube 视频", 40, type="number",
+              help="整个任务里最多逐镜头检查多少个视频（6~80）。有段落配不上合适的画面时，会继续换搜索词、再挑视频检查，"
+                   "直到配上或用完这个数量。越大找到对应画面的机会越多，也越耗时"),
+        Field("rv_rounds", "补找素材最多几轮", 3, type="number",
+              help="第 1 轮按文案挑视频；之后每一轮只针对还配不上的段落换搜索词、从没挑过的候选里再挑（1~5）"),
+        Field("rv_search_concurrency", "并发：搜索", 6, type="number", help="同时进行的 YouTube 搜索数（1~16）"),
+        Field("rv_download_concurrency", "并发：下载", 4, type="number", help="同时下载的视频数（1~16），包括预览和正式素材"),
+        Field("rv_vision_concurrency", "并发：看镜头", 6, type="number", help="同时发给视觉模型的请求数（1~16）"),
+        Field("rv_build_concurrency", "并发：处理每段素材", 6, type="number",
+              help="同时处理的段落数（1~16）：下载、剪辑、素材库补镜头"),
+        Field("rv_tts_concurrency", "并发：配音", 4, type="number", help="同时合成的段落数（1~16）"),
     )),
     Section("stock", "在线素材", help="在线搜索免费视频、图片、配乐和音效（AI 助手的 search_stock / add_stock）。"
             "key 都是免费申请的：Pexels https://www.pexels.com/api/ 、Pixabay https://pixabay.com/api/docs/ 、"

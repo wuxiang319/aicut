@@ -177,13 +177,23 @@ ASR_MIN_SIMILARITY = 0.8
 _RISKY = re.compile(r"[0-9A-Za-z%]")
 
 
+def keeps_names(old: str, new: str, names: list[str]) -> bool:
+    """A rewrite of a line must not change a character's name: the name on the screen is the one of the storyline (taken from
+    the subtitles of the film when they are read), and a homophone put in to make the voice say it right would be a wrong
+    name in the subtitle."""
+    return all(n in new for n in names if n and len(n) >= 2 and n in old)
+
+
 async def narration_asr(cfg: Config, items: list[tuple[str, str, str]], names: list[str],
-                        model: str | None) -> list[dict[str, Any]]:
+                        model: str | None, flag_names: bool = False) -> list[dict[str, Any]]:
     """items: (id, tts wav path, text). Re-transcribes every narration line (one Whisper run)
-    and flags lines that were likely read wrong: low similarity, a character name that was
-    not heard, or digits / Latin letters in the text with any difference. Returns
-    [{id, heard, similarity, flagged, why}]. Whisper's own errors (homophones, traditional
-    characters) also get flagged; the caller lets the LLM decide which are real misreads."""
+    and flags lines that were likely read wrong: low similarity, or digits / Latin letters in
+    the text with any difference. Returns [{id, heard, similarity, flagged, why}]. Whisper's own
+    errors (homophones, traditional characters) also get flagged; the caller lets the LLM decide
+    which are real misreads.
+    flag_names: also flag a line whose character name was not heard. Off: Whisper spells a name
+    its own way (石焕 -> 石幻, 车英锡 -> 车英熙) in nearly every line, so that flag was most of all
+    flags and no rewrite may change a name anyway (keeps_names)."""
     out: list[dict[str, Any]] = []
     if not items:
         return out
@@ -202,7 +212,7 @@ async def narration_asr(cfg: Config, items: list[tuple[str, str, str]], names: l
         why = []
         if sim < ASR_MIN_SIMILARITY:
             why.append("low_similarity")
-        missing = [n for n in names if n and len(n) >= 2 and n in text and n not in h]
+        missing = [n for n in names if n and len(n) >= 2 and n in text and n not in h] if flag_names else []
         if missing:
             why.append("name:" + "、".join(missing))
         if _RISKY.search(text) and sim < 0.95:

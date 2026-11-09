@@ -100,6 +100,22 @@ def build_scenes(segments: list[dict[str, Any]], tokens: list[Token], gap: float
     return scenes
 
 
+# What the writers are told when the scene text carries subtitles (subocr.py); empty when it does not, so a run without
+# the option sends exactly the prompts it always did.
+SUB_NOTE = ("说明：台词行后面的“｜字幕：……”是屏幕上自带的中文字幕（字幕组翻好的）；台词本身是语音识别出来的，人名和词句常有识别错误。"
+            "人名和含义以字幕为准，日语只用来核对；字幕里有“□”、前后不通顺或和日语意思明显不符时，以日语加上下文为准。"
+            "“[字幕 Z012 · 12 秒]”是语音识别没听到、但屏幕上有字幕的对白，当作台词看待；“[画面文字 Z012 · 3 秒]”是画面里的文字"
+            "（标题、屏幕、招牌），不是对白。")
+
+
+def has_subtitles(text: str) -> bool:
+    return "｜字幕：" in text or "[字幕 " in text or "[画面文字 " in text
+
+
+def sub_note(text: str) -> str:
+    return SUB_NOTE if has_subtitles(text) else ""
+
+
 def hms(sec: float) -> str:
     sec = max(0.0, sec)
     h, rem = divmod(int(sec), 3600)
@@ -116,9 +132,14 @@ def scene_text(scenes: list[Scene], segments: list[dict[str, Any]],
         if only is not None and sc.id not in only:
             continue
         out.append(f"{sc.id} [{hms(sc.start)}-{hms(sc.end)}]")
-        rows = [(segments[si]["start"], f"  {hms(segments[si]['start'])} {segments[si]['text'].strip()}")
+        rows = [(segments[si]["start"], f"  {hms(segments[si]['start'])} {segments[si]['text'].strip()}"
+                 + (f" ｜字幕：{segments[si]['zh']}" if segments[si].get("zh") else ""))
                 for si in sc.segs]
         for v in (visuals or {}).get(sc.id, []):
+            if v.get("kind") == "sub":  # a subtitle no transcript line covers (see subocr.py)
+                label = "画面文字" if v.get("screen") else "字幕"
+                rows.append((v["start"], f"  {hms(v['start'])} [{label} {v['id']} · {v['end'] - v['start']:.0f} 秒] {v['text']}"))
+                continue
             star = "★" if v.get("important") else ""
             rows.append((v["start"], f"  {hms(v['start'])} [画面 {v['id']} · {v['end'] - v['start']:.0f} 秒]{star} {v['text']}"))
         out += [r for _t, r in sorted(rows, key=lambda x: x[0])]

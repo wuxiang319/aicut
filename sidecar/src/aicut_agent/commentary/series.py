@@ -11,6 +11,7 @@ A failed episode is reported and the batch goes on with the next one.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -100,6 +101,42 @@ class _EpisodeContext:
         self.ctx.progress(overall, f"第 {self.k + 1}/{self.n} 集（{self.label}）：{message or ''}")
 
 
+async def _poll_exports(ctx, sc, pending: list[dict[str, Any]], wait: bool) -> None:
+    """The MP4s of finished episodes are rendered in the background while the next episode is made. pending: [{row, job}];
+    a finished job completes its row (a failed one marks it), wait=True waits for all of them."""
+    while pending:
+        for p in list(pending):
+            row = p["row"]
+            try:
+                st = await sc.call("export.status", job=p["job"])
+            except Exception as e:  # noqa: BLE001 - the episode itself is made
+                row.update(state="no_video", video=None, exporting=False, error=f"查询导出进度失败：{str(e)[:200]}")
+                pending.remove(p)
+                continue
+            if st["state"] == "done":
+                row.update(state="done", video=st["path"], exporting=False)
+                pending.remove(p)
+            elif st["state"] in ("failed", "cancelled"):
+                row.update(state="no_video", video=None, exporting=False,
+                           error=f"导出成片失败：{str(st.get('log') or st['state'])[-300:]}")
+                pending.remove(p)
+            else:
+                row["export_percent"] = st.get("percent", 0)
+        if not wait or not pending:
+            return
+        ctx.progress(99, "等待成片导出完成：" + "；".join(f"{p['row']['label']} {p['row'].get('export_percent', 0)}%"
+                                                  for p in pending))
+        await asyncio.sleep(2)
+
+
+async def _cancel_exports(sc, pending: list[dict[str, Any]]) -> None:
+    for p in pending:
+        try:
+            await sc.call("export.cancel", job=p["job"])
+        except Exception:  # noqa: BLE001 - the task is being cancelled anyway
+            pass
+
+
 async def make_series(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *, episodes: list[str],
                       prev_source: str = "", finale_last: bool = True, skip_done: bool = True,
                       title: str = "", force: bool = False, **common: Any) -> dict[str, Any]:
@@ -116,7 +153,20 @@ async def make_series(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *, episo
     if prev and not Path(prev).is_file():
         raise RuntimeError(f"找不到第一集的上一集：{prev}")
     n = len(eps)
+    pending: list[dict[str, Any]] = []   # episodes whose MP4 is still being rendered
+    try:
+        await _make_all(ctx, cfg, sc, eps, n, common, cast, results, pending, prev, user_cast, skip_done, finale_last, title, force)
+        await _poll_exports(ctx, sc, pending, wait=True)
+    except asyncio.CancelledError:
+        await _cancel_exports(sc, pending)
+        raise
+    return _summary(eps, n, results, t0)
+
+
+async def _make_all(ctx, cfg, sc, eps, n, common, cast, results, pending, prev, user_cast, skip_done, finale_last, title,
+                    force) -> None:
     for k, src in enumerate(eps):
+        await _poll_exports(ctx, sc, pending, wait=False)
         num = episode_number(src.name)
         label = f"第{num}集" if num is not None else src.stem
         out = output_video(src)
@@ -129,7 +179,7 @@ async def make_series(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *, episo
         else:
             sub = _EpisodeContext(ctx, k, n, label)
             sub.progress(0, "开始…")
-            params = {**common, "source": str(src), "kind": "recap", "export": True,
+            params = {**common, "source": str(src), "kind": "recap", "export": True, "export_async": True,
                       "finale": bool(finale_last and k == n - 1), "prev_source": prev,
                       "force": force if k == 0 else True,
                       "series_cast": "；".join(x for x in (user_cast, cast_text(cast)) if x),
@@ -140,7 +190,10 @@ async def make_series(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *, episo
                 row.update(state="done" if res.get("video") else "no_video", video=res.get("video"),
                            project=res.get("project"), minutes=round((res.get("duration_sec") or 0) / 60, 1),
                            elapsed_min=round((time.time() - e0) / 60, 1))
-                if not res.get("video"):
+                if res.get("export_job") is not None:   # rendering in the background while the next episode is made
+                    row.update(state="done", video=res.get("export_path"), exporting=True)
+                    pending.append({"row": row, "job": res["export_job"]})
+                elif not res.get("video"):
                     row["error"] = "工程已生成，但导出成片失败"
             except Exception as e:  # noqa: BLE001 - one bad episode must not stop the series
                 row.update(state="failed", error=str(e)[:300] or type(e).__name__)
@@ -148,6 +201,9 @@ async def make_series(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *, episo
             merge_cast(cast, work / "dossier.json")
         results.append(row)
         prev = str(src)  # the next episode recaps this one, also when this one failed
+
+
+def _summary(eps, n, results, t0) -> dict[str, Any]:
     done = [r for r in results if r["state"] == "done"]
     skipped = [r for r in results if r["state"] == "skipped"]
     bad = [r for r in results if r["state"] in ("failed", "no_video")]

@@ -116,3 +116,80 @@ def test_export_result_reports_the_file(tmp_path):
 
     path, line = asyncio.run(pipelines.export_result(Ctx(), Sc(), tmp_path / "a.mp4", 90, 100))
     assert path.endswith("a.mp4") and "3.0 MB" in line
+
+# ---------------------------------------------------------------------------------------------- exports in the background
+class RenderSc:
+    """Shotcut: a job reports 'running' for `slow` status calls, then done (or failed)."""
+
+    def __init__(self, slow=3, fail=()):
+        self.slow, self.fail, self.polls, self.cancelled, self.log = slow, set(fail), {}, [], []
+
+    async def call(self, method, params=None, **kw):
+        job = kw.get("job")
+        if method == "export.status":
+            self.polls[job] = self.polls.get(job, 0) + 1
+            if self.polls[job] <= self.slow:
+                return {"state": "running", "percent": 10 * self.polls[job]}
+            if job in self.fail:
+                return {"state": "failed", "log": "encoder error"}
+            return {"state": "done", "percent": 100, "path": f"C:/out/{job}.mp4", "size_bytes": 5}
+        if method == "export.cancel":
+            self.cancelled.append(job)
+        return {}
+
+
+def _fake_background(monkeypatch, sc):
+    started = []
+
+    async def fake_commentary(ctx, cfg, sc_, **p):
+        assert p["export"] and p["export_async"]
+        src = series.Path(p["source"])
+        k = len(started) + 1
+        # the earlier episode's render must not have been waited for: it is still running when this one starts
+        started.append({"source": src.name, "polls_so_far": dict(sc.polls)})
+        work = src.parent / f"{src.stem}.aicut解说"
+        work.mkdir(exist_ok=True)
+        (work / "dossier.json").write_text(json.dumps({"characters": []}), encoding="utf-8")
+        return {"video": None, "export_job": k, "export_path": str(series.output_video(src)), "project": "p.mlt",
+                "duration_sec": 480}
+    monkeypatch.setattr(series, "make_commentary", fake_commentary)
+    return started
+
+
+def test_the_next_episode_starts_while_the_previous_one_renders(tmp_path, monkeypatch):
+    for n in ("E01.mp4", "E02.mp4", "E03.mp4"):
+        (tmp_path / n).write_bytes(b"x")
+    sc = RenderSc(slow=2)
+    started = _fake_background(monkeypatch, sc)
+    res = asyncio.run(series.make_series(Ctx(), None, sc, episodes=[str(tmp_path)]))
+    # episode 2 began after one look at job 1 (still running), episode 3 after looking at jobs 1 and 2
+    assert started[1]["polls_so_far"] == {1: 1} and started[2]["polls_so_far"] == {1: 2, 2: 1}
+    assert res["done"] == 3 and res["failed"] == 0
+    assert [e["video"] for e in res["episodes"]] == ["C:/out/1.mp4", "C:/out/2.mp4", "C:/out/3.mp4"]
+    assert not any(e.get("exporting") for e in res["episodes"])
+
+
+def test_a_failed_background_export_marks_that_episode_only(tmp_path, monkeypatch):
+    for n in ("E01.mp4", "E02.mp4"):
+        (tmp_path / n).write_bytes(b"x")
+    sc = RenderSc(slow=1, fail={1})
+    _fake_background(monkeypatch, sc)
+    res = asyncio.run(series.make_series(Ctx(), None, sc, episodes=[str(tmp_path)]))
+    assert [e["state"] for e in res["episodes"]] == ["no_video", "done"]
+    assert "encoder error" in res["episodes"][0]["error"] and res["episodes"][0]["video"] is None
+    assert res["failed"] == 1 and len(res["videos"]) == 1
+
+
+def test_cancelling_the_series_cancels_the_renders(tmp_path, monkeypatch):
+    (tmp_path / "E01.mp4").write_bytes(b"x")
+    sc = RenderSc(slow=10 ** 6)
+    _fake_background(monkeypatch, sc)
+
+    async def go():
+        task = asyncio.create_task(series.make_series(Ctx(), None, sc, episodes=[str(tmp_path)]))
+        await asyncio.sleep(0.3)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    asyncio.run(go())
+    assert sc.cancelled == [1]

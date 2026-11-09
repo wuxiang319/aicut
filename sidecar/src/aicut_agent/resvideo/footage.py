@@ -25,6 +25,7 @@ from urllib.parse import quote_plus
 from typing import Any
 
 from ..ai.audio import find_ffmpeg
+from ..commentary import tuning
 from ..config import Config, work_dir
 from ..tasks import TaskContext
 from . import prompts as P
@@ -139,8 +140,8 @@ class Footage:
         self.js = ["--js-runtimes", "node"] if shutil.which("node") else []
         self._cookies: list[str] | None = None
         self._login_tried = False
-        self.dl = asyncio.Semaphore(2)
-        self.vision = asyncio.Semaphore(3)
+        self.dl = asyncio.Semaphore(tuning.number(cfg, "rv_download_concurrency", 4, section="resvideo"))
+        self.vision = asyncio.Semaphore(tuning.number(cfg, "rv_vision_concurrency", 6, section="resvideo"))
         self.meta: dict[str, dict[str, Any]] = {}  # id -> search entry
         self.shots: dict[str, dict[str, Any]] = {}  # shot id -> shot
         self.notes: list[str] = []
@@ -152,13 +153,12 @@ class Footage:
 
         if self._cookies is None:
             self._cookies = []
-            if (ytdub.youtube_profile() / "Default").exists():
-                try:
-                    path = await ytdub.youtube_cookie_file()
-                    if path:
-                        self._cookies = ["--cookies", str(path)]
-                except Exception as e:  # noqa: BLE001 - downloads often work without a login
-                    log.warning("youtube cookies: %s", e)
+            try:
+                path = await ytdub.youtube_cookie_file()
+                if path:
+                    self._cookies = ["--cookies", str(path)]
+            except Exception as e:  # noqa: BLE001 - downloads often work without a login
+                log.warning("youtube cookies: %s", e)
         return self._cookies
 
     async def run(self, args: list[str], timeout: float = 900) -> tuple[int, str]:

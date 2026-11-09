@@ -591,7 +591,7 @@ async def make_commentary(source: str, kind: Literal["film", "recap"] = "film",
                           bgm_files: list[str] | None = None, no_bgm: bool = False,
                           voice: str | None = None, rate_percent: float | None = None,
                           start_sec: float | None = None, credits_start_sec: float | None = None,
-                          finale: bool = True, extra: str = "", visual_review: bool | None = None, visual_gaps: bool = True,
+                          finale: bool = True, extra: str = "", visual_review: bool | None = None, visual_gaps: bool = True, video_model: bool | None = None, subtitle_ocr: bool | None = None,
                           previous_episode: str | None = None, excluded: str | None = None,
                           story_only: bool = False, story_text: str | None = None,
                           export: bool = True, wait_sec: float = 50) -> str:
@@ -612,13 +612,17 @@ async def make_commentary(source: str, kind: Literal["film", "recap"] = "film",
     "E012 | 34:23 | 3 | what happened"; 3 = must be told), jumps between neighbouring events are looked at again
     in the footage, and the narration is checked against it. story_only=true stops there and returns
     'story_text' (no project is touched, no unsaved-changes check); pass the text back, edited, as
-    story_text to write the commentary from it (let the user read it first when asked to)."""
+    story_text to write the commentary from it (let the user read it first when asked to).
+    subtitle_ocr: true = hard subtitles on the picture are read as text and put next to the transcript (names and
+    meaning follow the subtitle; dialogue the transcript missed is recovered); false = transcript only; omit = the setting.
+    video_model: true = long wordless sequences, sudden events and claimed deaths are watched as video by the
+    video model (AI settings > 一键解说 > 用视频模型看画面); false = stills only; omit = the setting."""
     params = {"source": source, "kind": kind, "target_minutes": target_minutes, "mode": mode,
               "story_only": story_only, "story_text": story_text or "",
               "title": title, "hook_style": hook_style, "hook_note": hook_note, "ending_style": ending_style,
               "ending_note": ending_note, "voice": voice, "rate": rate_percent, "start_sec": start_sec,
               "cutoff_sec": credits_start_sec, "finale": finale, "extra": extra,
-              "visual_review": visual_review, "visual_gaps": visual_gaps, "prev_source": previous_episode, "excluded": excluded,
+              "visual_review": visual_review, "visual_gaps": visual_gaps, "video_model": video_model, "subtitle_ocr": subtitle_ocr, "prev_source": previous_episode, "excluded": excluded,
               "export": export,
               "bgm": {"mode": "none"} if no_bgm else ({"mode": "files", "files": bgm_files} if bgm_files else {"mode": "auto"})}
     return await _run_task("commentary", params, wait_sec)
@@ -634,7 +638,7 @@ async def make_theme_commentary(source: str, target_minutes: float | None = None
                                 bgm_files: list[str] | None = None, no_bgm: bool = False,
                                 voice: str | None = None, rate_percent: float | None = None,
                                 start_sec: float | None = None, credits_start_sec: float | None = None,
-                                visual_review: bool | None = None, visual_gaps: bool = True,
+                                visual_review: bool | None = None, visual_gaps: bool = True, video_model: bool | None = None, subtitle_ocr: bool | None = None,
                                 discard_unsaved: bool = False, export: bool = True, wait_sec: float = 50) -> str:
     """主题解说 (theme-style commentary) of ONE film: a commentary that makes a point, not a retelling. Separate from
     make_commentary (that one keeps the film's time line and tells the story event by event; this one is left alone).
@@ -671,7 +675,7 @@ async def make_theme_commentary(source: str, target_minutes: float | None = None
               "script_only": script_only, "script_text": script_text or "", "story_text": story_text or "",
               "humor": humor, "quotes": quotes, "orig_quotes": original_sound, "hook_note": hook_note,
               "ending_note": ending_note, "extra": extra, "fill": fill, "fast_cut": fast_cut, "voice": voice, "rate": rate_percent, "start_sec": start_sec,
-              "cutoff_sec": credits_start_sec, "visual_review": visual_review, "visual_gaps": visual_gaps,
+              "cutoff_sec": credits_start_sec, "visual_review": visual_review, "visual_gaps": visual_gaps, "video_model": video_model, "subtitle_ocr": subtitle_ocr,
               "force": discard_unsaved, "export": export,
               "bgm": {"mode": "none"} if no_bgm else ({"mode": "files", "files": bgm_files} if bgm_files else {"mode": "auto"})}
     return await _run_task("commentary_theme", params, wait_sec)
@@ -685,7 +689,7 @@ async def make_commentary_series(episodes: list[str], previous_episode: str | No
                                  ending_style: str = "auto", ending_note: str = "",
                                  bgm_files: list[str] | None = None, no_bgm: bool = False,
                                  voice: str | None = None, rate_percent: float | None = None,
-                                 extra: str = "", visual_review: bool | None = None, visual_gaps: bool = True,
+                                 extra: str = "", visual_review: bool | None = None, visual_gaps: bool = True, video_model: bool | None = None, subtitle_ocr: bool | None = None,
                                  discard_unsaved: bool = False, wait_sec: float = 50) -> str:
     """剧集解说 for several episodes (or a whole season) in ONE background task: 'episodes' = episode
     files and/or folders (all video files inside), put in episode order (S01E03 / 第3集 / natural
@@ -697,13 +701,15 @@ async def make_commentary_series(episodes: list[str], previous_episode: str | No
     is the series finale (ending with 全剧终; the others end on a cliffhanger). skip_done: episodes
     that already have their '-解说.mp4' are skipped, so running it again only does the missing ones.
     title = the series name (each episode becomes "<title> 第N集"). A failed episode is reported
-    and the next one goes on. Takes about as long as one make_commentary per episode: poll
+    and the next one goes on. The MP4 of an episode is rendered in the background while the next episode is being
+    made (only the last one is waited for), so a series takes about the sum of the episodes minus their exports.
+    Takes about as long as one make_commentary per episode: poll
     task_status. Replaces the open project (fails on unsaved changes unless discard_unsaved)."""
     params = {"episodes": episodes, "prev_source": previous_episode or "", "finale_last": finale_last,
               "skip_done": skip_done, "target_minutes": target_minutes, "mode": mode, "title": title or "",
               "hook_style": hook_style, "hook_note": hook_note, "ending_style": ending_style,
               "ending_note": ending_note, "voice": voice, "rate": rate_percent, "extra": extra,
-              "visual_review": visual_review, "visual_gaps": visual_gaps, "force": discard_unsaved,
+              "visual_review": visual_review, "visual_gaps": visual_gaps, "video_model": video_model, "subtitle_ocr": subtitle_ocr, "force": discard_unsaved,
               "bgm": {"mode": "none"} if no_bgm else ({"mode": "files", "files": bgm_files} if bgm_files else {"mode": "auto"})}
     return await _run_task("commentary_series", params, wait_sec)
 

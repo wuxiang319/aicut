@@ -383,6 +383,9 @@ async def youtube_cookie_file() -> Path | None:
     """Exports the AICut Chrome profile's YouTube cookies -> cookies.txt, None when not signed in."""
     from .publish import open_browser
 
+    out = youtube_profile().parent / "cookies.txt"
+    if out.exists() and out.stat().st_size > 50:
+        return out
     if not (youtube_profile() / "Default").exists():
         return None
     from contextlib import suppress
