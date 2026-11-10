@@ -686,7 +686,7 @@ async def _tidy(ctx: TaskContext, s: dict[str, Any], lines: list[dict[str, Any]]
         return done
 
     for ln in lines:  # "此时画面中……" -> who does what (and drop bracket tags)
-        ln["text"] = VL.plain(ln["text"])
+        ln["text"] = VL.plain(ln["text"]) if VL.is_meta(ln["text"]) else VL.strip_tags(ln["text"])
     ctx.progress(50, "整理文案：去掉流水账用语、强化词和重复…")
     await rewrite(lambda ln: bool(TP.sign_off_in(ln["text"])), "去掉“感谢、点赞、关注、下期”这类结束套话，换成与内容相关的话，不要喊口号", "sign_off")
     lines[:] = [ln for ln in lines if not (TP.sign_off_in(ln["text"]) and TP.cn_len(ln["text"]) <= 16)]
@@ -1059,7 +1059,7 @@ async def make_theme_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient
     stages.mark("合成配音")
     # ---- voice -------------------------------------------------------------------------------------------------
     for ln in lines:
-        ln.text = VL.plain(ln.text)
+        ln.text = VL.strip_tags(ln.text)
     engine = s["engine"]
     voice = s["voice"] or (cfg.get("commentary", "voice") if engine == "azure" else tts.default_voice(cfg, engine))
     sem = asyncio.Semaphore(s["tts_concurrency"])
@@ -1280,7 +1280,7 @@ async def _visual_review(ctx: TaskContext, cfg: Config, s: dict[str, Any], write
             # a line of the overview, or one that tells a must-tell event, is not written again to what the picture shows
             plot = {ln.id for ln in bad if any(rows_by_id.get(e, {}).get("importance", 0) >= 3 for e in ln.events)}
             still = [ln for ln in bad if ln.review.get("verdict") == "mismatch" and ln.role != "overview"
-                     and (ln.id not in plot or ln.review.get("issue") == "speaker")]
+                     and (ln.id not in plot or ln.review.get("issue") in ("speaker", "subject"))]
             if still:
                 ctx.progress(75, f"改写 {len(still)} 句与画面对不上的解说…")
                 new = await writer.rewrite_mismatches([{"id": ln.id, "text": ln.text, "seen": ln.review.get("seen", ""),
@@ -1290,11 +1290,29 @@ async def _visual_review(ctx: TaskContext, cfg: Config, s: dict[str, Any], write
                 for ln in still:
                     t = new.get(ln.id)
                     if (t and t.strip() != ln.text and TP.cn_len(t) >= MIN_LINE_CHARS and not VL.is_meta(t)
-                            and review_guard.rewrite_ok(ln.text, t)):
+                            and review_guard.rewrite_ok(ln.text, t, ln.review.get("issue") != "subject")):
                         ln.review.setdefault("before", ln.text)
                         ln.text = t.strip()
                         review["rewritten"] += 1
             changed = [ln for ln in bad if ln.review.get("swapped") or ln.review.get("before")]
+            subj = [ln for ln in still if ln.review.get("issue") == "subject" and ln.review.get("before") and ln.text != ln.review["before"]]
+            if subj:   # the other lines of the same event often name the same wrong thing
+                ev = {e for ln in subj for e in ln.events}
+                sib = [ln for ln in lines if ln not in changed and ln.type != "quote" and not ln.orig and ln.role != "outro" and ev & set(ln.events)]
+                try:
+                    aligned = await writer.align_subject([{"before": ln.review["before"], "after": ln.text, "seen": ln.review.get("seen", "")}
+                                                          for ln in subj], [{"id": ln.id, "text": ln.text} for ln in sib])
+                except Exception as e:  # noqa: BLE001 - the lines as they are
+                    aligned = {}
+                    review["subject_error"] = str(e)[:200]
+                for ln in sib:
+                    t = aligned.get(ln.id)
+                    if t and t.strip() != ln.text and review_guard.rewrite_ok(ln.text, t, False):
+                        ln.review.setdefault("before", ln.text)
+                        ln.text = t.strip()
+                        review["rewritten"] += 1
+                        review["subject_aligned"] = review.get("subject_aligned", 0) + 1
+                        changed.append(ln)
             if not changed:
                 break
             await asyncio.gather(*(synth(ln, len(changed)) for ln in changed))
@@ -1438,7 +1456,7 @@ async def _build(ctx: TaskContext, cfg: Config, sc: ShotcutClient, s: dict[str, 
     max_chars = float(cfg.get("asr", "max_line_chars") or 18)
     for (ln, p, _n) in layout:
         t0 = p / fps
-        cues += segments_to_cues([{"start": t0, "end": t0 + ln.audio_dur, "text": VL.plain(ln.text)}], max_chars)
+        cues += segments_to_cues([{"start": t0, "end": t0 + ln.audio_dur, "text": VL.strip_tags(ln.text)}], max_chars)
     srt = tdir / "commentary.srt"
     srt.write_text(to_srt(cues), encoding="utf-8", newline="\n")
     imported = await sc.call("subtitles.import", path=str(srt), name="解说字幕", language="chi")

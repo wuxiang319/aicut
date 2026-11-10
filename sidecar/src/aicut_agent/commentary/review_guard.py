@@ -29,10 +29,13 @@ def _size(text: str) -> int:
     return len(re.sub(r"[^\u4e00-\u9fffA-Za-z0-9]", "", text or ""))
 
 
-def rewrite_ok(old: str, new: str) -> bool:
+def rewrite_ok(old: str, new: str, strict: bool = True) -> bool:
     """False when the new sentence has lost what the old one told: much shorter, or the action words of the old one are all
-    gone."""
+    gone. strict=False (the picture shows another subject than the sentence names: "the dead man" is a dead crocodile) only
+    asks for the length: the word that names the subject is the one that has to go."""
     if _size(new) < MIN_KEPT * _size(old):
         return False
+    if not strict:
+        return True
     gone = set(ACTION.findall(old))
     return not gone or bool(gone & set(ACTION.findall(new)))

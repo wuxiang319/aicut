@@ -37,6 +37,19 @@ LEADING_TAG = re.compile(r"^[\s，,：:]*[【\[][^】\]]{1,8}[】\]]\s*[:：]?\s
 LEADING_COLON_TAG = re.compile(r"^[\s，,：:]*(?:真相|结局|背景|动机|身份|规则|叙事层次|反转|伏笔|推测|推断)[:：]\s*")
 
 
+def strip_tags(text: str) -> str:
+    """Only the classification tags of the event chain ("【结局】…", "真相：…") are taken off. For every line of the narration:
+    plain() also takes off a leading "看到 / 见到 / 能看到", which is picture talk in a description but part of the
+    sentence in a narration ("见到布伦南，莉娜转身就跑" must not become "布伦南，莉娜转身就跑")."""
+    t = " ".join((text or "").split())
+    for _ in range(3):
+        n = LEADING_COLON_TAG.sub("", LEADING_TAG.sub("", EVENT_LABEL.sub("", t).strip()).strip()).strip()
+        if n == t or not n:
+            break
+        t = n
+    return t
+
+
 def plain(text: str) -> str:
     """Drop leading 'picture/camera' framing so the sentence starts with who does what (and the event-chain tags)."""
     t = " ".join((text or "").split())

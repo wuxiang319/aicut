@@ -525,7 +525,7 @@ def _review_markers(layout: list[tuple[Unit, int, int]], fps: float, report: dic
                 "text": f"{MARKER_PREFIX}·{kind}｜{detail}"[:180]}
 
     issue_text = {"scene_jump": "念完前画面切到了下一场戏", "speaker": "说话人对不上", "blank": "黑场/字幕/遮挡",
-                  "content": "画面和解说对不上"}
+                  "content": "画面和解说对不上", "subject": "解说里的主体和画面对不上"}
     out = []
     left = dialogue_lib.check([(u.id, u.text) for (u, _, _) in layout if u.kind == "narr"], names)["issues"]
     for (u, p, length) in layout:
@@ -1000,7 +1000,7 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
         if not is_quote and ln.get("act") == 1 and ln.get("chapter") == "钩子" and hook_left > 0:
             role, hook_left = "hook", hook_left - 1
         if not is_quote:
-            text = _vl.plain(text)
+            text = _vl.strip_tags(text)
         u = Unit(id=f"{'q' if is_quote else 'u'}_{len(units) + 1:03d}", kind="quote" if is_quote else "narr",
                  act=int(ln.get("act", 1)), text=text.strip(), anchor=ln.get("anchor", ""),
                  scene=ln.get("scene"), chapter=ln.get("chapter", ""), role=role,
@@ -1328,7 +1328,7 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
     # 5. Narration TTS -------------------------------------------------------
     for u in units:
         if u.kind == "narr":
-            u.text = _vl.plain(u.text)
+            u.text = _vl.strip_tags(u.text)
     engine = s["engine"]
     voice = s["voice"] or (cfg.get("commentary", "voice") if engine == "azure" else tts.default_voice(cfg, engine))
     narr = [u for u in units if u.kind == "narr"]
@@ -1413,9 +1413,10 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
                     review_stats["mismatch"] = len(bad)
                 if not bad or rnd == s["review_rounds"] - 1:
                     break
-                # only a wrong speaker is a reason to write a plot line again; "another scene" / "blank" / "other content"
-                # is a reason to look for another picture (6a below)
-                rewritable = [u for u in bad if u.id not in plot_ids or u.review.get("issue") == "speaker"]
+                # only a wrong speaker or a wrong subject (the sentence says a man, the picture shows a crocodile: the picture
+                # is right, the sentence is wrong) is a reason to write a plot line again; "another scene" / "blank" /
+                # "other content" is a reason to look for another picture (6a below)
+                rewritable = [u for u in bad if u.id not in plot_ids or u.review.get("issue") in ("speaker", "subject")]
                 review_stats["plot_kept"] += len(bad) - len(rewritable)
                 if not rewritable:
                     break
@@ -1424,16 +1425,35 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
                     [{"id": u.id, "text": u.text, "seen": u.review.get("seen", ""), "issue": u.review.get("issue"),
                       "dialogue": _dialogue_at(segs_of(u), u.src_in, u.src_out)} for u in rewritable])
                 changed = [u for u in rewritable if rewrites.get(u.id) and rewrites[u.id].strip() != u.text
-                           and review_guard.rewrite_ok(u.text, rewrites[u.id])]
+                           and review_guard.rewrite_ok(u.text, rewrites[u.id], u.review.get("issue") != "subject")]
                 review_stats["rewrite_refused"] += sum(
                     1 for u in rewritable if rewrites.get(u.id) and rewrites[u.id].strip() != u.text
-                    and not review_guard.rewrite_ok(u.text, rewrites[u.id]))
+                    and not review_guard.rewrite_ok(u.text, rewrites[u.id], u.review.get("issue") != "subject"))
                 if not changed:
                     break
+                facts = [{"before": u.text, "after": rewrites[u.id].strip(), "seen": u.review.get("seen", "")}
+                         for u in changed if u.review.get("issue") == "subject"]
                 for u in changed:
                     u.review.setdefault("before", u.text)
                     u.text = rewrites[u.id].strip()
                 review_stats["rewritten"] += len(changed)
+                if facts:   # the other lines of the same event often name the same wrong thing
+                    ev = {e for u in changed if u.review.get("issue") == "subject" for e in (u.review.get("events") or [])}
+                    sib = [u for u in units if u.kind == "narr" and u.role != "outro" and u not in changed
+                           and ev & set(u.review.get("events") or [])]
+                    try:
+                        aligned = await writer.align_subject(facts, [{"id": u.id, "text": u.text} for u in sib])
+                    except Exception as e:  # noqa: BLE001 - the lines as they are
+                        aligned = {}
+                        review_stats["subject_error"] = str(e)[:200]
+                    fixed = [u for u in sib if aligned.get(u.id) and aligned[u.id].strip() != u.text
+                             and review_guard.rewrite_ok(u.text, aligned[u.id], False)]
+                    for u in fixed:
+                        u.review.setdefault("before", u.text)
+                        u.text = aligned[u.id].strip()
+                    review_stats["subject_aligned"] = review_stats.get("subject_aligned", 0) + len(fixed)
+                    review_stats["rewritten"] += len(fixed)
+                    changed = changed + fixed
                 done, narr = 0, changed
                 await asyncio.gather(*(synth(u) for u in changed))
                 before = {u.id: u.src_in for u in units}
@@ -1743,7 +1763,7 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
     max_chars = float(cfg.get("asr", "max_line_chars") or 18)
     for (u, p, length) in layout:
         t0 = p / fps
-        clean_text = _vl.plain(u.text) if u.kind == "narr" else u.text
+        clean_text = _vl.strip_tags(u.text) if u.kind == "narr" else u.text
         if u.kind == "narr":
             cues += segments_to_cues([{"start": t0, "end": t0 + u.audio_dur, "text": clean_text}], max_chars)
         else:

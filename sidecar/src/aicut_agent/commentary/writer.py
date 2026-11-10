@@ -370,6 +370,9 @@ class Writer:
             "3. 黑场、片头字幕、职员表、水印/二维码挡住画面，判 mismatch，issue=blank。\n"
             "4. 标了“核对说话人：X”的镜头：看三帧里正在说话（嘴在动、正面对着对方说）的人是不是 X。"
             "speaker_ok 写 yes / no / unclear；不是 yes 就判 mismatch，issue=speaker。\n"
+            "5. 解说点明的主体是什么，画面里的就得是什么：解说说的是一个人（死者、遗体、某个名字、男子、女子），"
+            "三帧里清楚看到的却是动物（鳄鱼、蛇、鱼）或别的东西，或者是另一个人，判 mismatch，issue=subject，"
+            "seen 里要明确写出画面里实际是什么（如“甲板上一条死鳄鱼”）。只有三帧里看得清楚才判，看不清就不要判。\n"
             "其余对不上的，issue=content。拿不准内容时，只要画面与台词情境一致就判 ok。\n"
             "seen 用 12~40 字写你在三帧里看到的：谁、在哪、在做什么、景别；不要抄解说和台词。\n"
             + (f"人物表（帮助认人）：{cast}\n" if cast else "") +
@@ -415,6 +418,7 @@ class Writer:
             "scene_jump": "画面在这句念完前就切到了下一场戏：把这句写短（不超过 {n} 字），只讲当前这场戏",
             "blank": "画面是黑场/字幕/被遮挡：只写台词里的信息，写短（不超过 {n} 字）",
             "content": "按“画面上看到的内容 + 该时刻的台词”重写，描述此刻画面正在发生的事",
+            "subject": "解说把画面里的东西说成了别的（比如把死鳄鱼说成死者遗体）：只改这个主体，按“画面上看到”里写的实际是什么来改，句子的其余意思和剧情作用不变，不要往里加画面和台词里没有的事",
         }
         rows = []
         for it in items:
@@ -431,6 +435,28 @@ class Writer:
 输出 JSON：{{"rewrites": [{{"id": "u_001", "text": "新解说"}}]}}"""
         data = await self.ask_json("你是影视解说编辑。只输出 JSON。", user)
         return {r["id"]: r["text"] for r in ((data.get("rewrites") if isinstance(data, dict) else data) or [])
+                if isinstance(r, dict) and r.get("id") and r.get("text")}
+
+    async def align_subject(self, facts: list[dict[str, str]], lines: list[dict[str, str]]) -> dict[str, str]:
+        """The picture review found that one line named the wrong thing (a dead man; the picture shows a dead crocodile) and
+        rewrote it. The other lines of the same event often say the same wrong thing. facts: [{before, after, seen}],
+        lines: [{id, text}] -> {id: new text} for the lines that still name the wrong subject."""
+        if not facts or not lines:
+            return {}
+        fact_rows = "\n".join(f"- 画面上实际是：{f.get('seen', '')}；这句已从「{f.get('before', '')}」改成「{f.get('after', '')}」" for f in facts)
+        rows = "\n".join(f"{ln['id']} | {ln['text']}" for ln in lines)
+        user = f"""同一个情节里，有一句解说把画面上的东西说错了，已经按画面核实并改过：
+{fact_rows}
+
+下面是同一个情节里的其它解说句。找出其中还在用原来那个错误说法的句子（比如还叫“死者”“遗体”，而画面里是一条死鳄鱼），
+只改这个主体的说法，句子的其余意思、人名和语气不变，字数相近。没有用错的句子不要列出来；拿不准的不要改。
+
+{rows}
+
+只输出 JSON：{{"rewrites": [{{"id": "u_001", "text": "改后的解说词"}}]}}。没有要改的输出 {{"rewrites": []}}"""
+        data = await self.ask_json("你是影视解说编辑，负责让同一情节的前后几句说的是同一件事。只输出 JSON。", user, think=THINK_OTHER)
+        return {str(r["id"]): " ".join(str(r["text"]).split())
+                for r in ((data.get("rewrites") if isinstance(data, dict) else data) or [])
                 if isinstance(r, dict) and r.get("id") and r.get("text")}
 
     async def restyle_picture_lines(self, items: list[dict[str, Any]], cast: str = "") -> dict[str, str]:
