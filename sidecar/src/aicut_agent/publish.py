@@ -849,19 +849,53 @@ RESULT_TEXT = {"published": "已发布", "closed": "窗口已关闭，请到平�
                "timeout": "等待手动发布超时，请到平台后台确认"}
 
 
+def commentary_report(file: str) -> dict[str, Any]:
+    """The report of the commentary run that made `file` ('<film>-解说.mp4' next to '<film>.aicut解说/report.json'); {} if
+    the video is not one of ours."""
+    p = Path(file)
+    stem = re.sub(r"-(主题)?解说$", "", p.stem)
+    for rp in (p.parent / f"{stem}.aicut解说" / "report.json", p.parent / f"{stem}.aicut解说" / "theme" / "report.json"):
+        with suppress(OSError, ValueError):
+            data = json.loads(rp.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and data.get("units"):
+                return data
+    return {}
+
+
+def episode_text(report: dict[str, Any]) -> tuple[str, float]:
+    """(the narration of this episode WITHOUT the 上集回顾, seconds the recap takes at the start of the video).
+    A non-first episode opens with the previous episode's ending (role 'recap'): it must not end up in the description
+    of this episode."""
+    units = [u for u in report.get("units") or [] if isinstance(u, dict)]
+    recap = [u for u in units if u.get("role") == "recap"]
+    lines = [str(u.get("text") or "").strip() for u in units
+             if u.get("kind") == "narr" and u.get("role") != "recap" and str(u.get("text") or "").strip()]
+    secs = sum(float(u.get("audio_dur") or 0) + 0.12 for u in recap)
+    return "\n".join(lines[:80]), (secs + 1.0 if recap else 0.0)
+
+
 async def suggest(cfg: Config, file: str = "", context_text: str = "") -> dict[str, Any]:
     """AI title, description and topics for a video, from its subtitles / narration text and a frame."""
     from .commentary.writer import Writer
 
+    frame_at = 1.5
+    report = commentary_report(file) if file else {}
+    if report:   # our own commentary: its narration without the recap of the previous episode, the frame after the recap
+        own, recap_secs = episode_text(report)
+        if own:
+            context_text = own
+        if recap_secs:
+            frame_at = recap_secs + 2.0
     frame = None
     if file and Path(file).exists():
         with suppress(Exception):
             from .shortvideo import _frame
 
-            frame = await _frame(cfg, Path(file), work_dir_safe() / "publish-frame.jpg", 1.5)
+            frame = await _frame(cfg, Path(file), work_dir_safe() / "publish-frame.jpg", frame_at)
     text = ("要把一条短视频发到抖音、微信视频号和B站，帮我写发布文案。\n"
             f"视频文件名：{Path(file).stem if file else '（未知）'}\n"
             + (f"视频里的字幕 / 旁白：\n{context_text[:2500]}\n" if context_text.strip() else "")
+            + "如果这是剧集的某一集，视频开头可能有“上集回顾 / 前情”：标题、简介和话题只写本集自己的内容，不要写进上一集的剧情。\n"
             + "要求：标题 10-25 字，有吸引力但不标题党，不要书名号和表情；简介 1-2 句；3-5 个话题标签，"
               "常见、贴切，不带 # 号。不要编造视频里没有的事实。\n"
               '输出 JSON：{"title": "...", "description": "...", "tags": ["...", "..."]}')

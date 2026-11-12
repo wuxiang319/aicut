@@ -53,10 +53,10 @@ def test_a_clip_that_is_too_short_too_long_or_not_one_utterance_is_not_made():
     assert TQ.window_for([0], SEGS, 0.0, 10.5) is None
 
 
-def test_the_budget_is_about_one_insert_for_two_minutes():
-    assert TQ.max_originals(20) == 10
-    assert TQ.max_originals(4) == 3
-    assert TQ.max_originals(60) == 12
+def test_the_budget_is_generous_the_film_s_own_voice_is_used_wherever_it_is_found():
+    assert TQ.max_originals(20) == 40
+    assert TQ.max_originals(4) == 8
+    assert TQ.max_originals(60) == 40
 
 
 def pick(id_, line, start, end, conf="high"):

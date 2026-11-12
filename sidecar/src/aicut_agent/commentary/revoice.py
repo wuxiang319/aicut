@@ -18,7 +18,7 @@ from typing import Any
 
 from ..ai import tts
 from ..ai.audio import wav_duration
-from ..ai.voiceconv import VoiceConverter
+from ..ai.voiceconv import VoiceConverter, enabled as vc_enabled
 from ..client import ShotcutClient
 from ..config import Config
 from ..tasks import TaskContext
@@ -140,54 +140,64 @@ async def revoice(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *,
 
     max_chars = float(cfg.get("asr", "max_line_chars") or 18)
     done, notes, calls, sub_calls = [], [], [], []
-    # A commentary whose lines were changed into the user's voice (AI 设置 > 配音 > 声纹换声) gets the new lines in that voice too;
-    # one made without it keeps the voice it has, whatever the setting says now.
+    # Voice conversion (AI 设置 > 配音 > 声纹换声): when it is on, every new line is converted too before it goes into the
+    # timeline - a line in the Azure voice between lines in the user's voice is not acceptable. If the converter cannot run, nothing
+    # is changed. When it is off, the lines keep the plain voice (a note says so if the commentary was made with conversion).
     vc = None
-    if (report.get("voice_convert") or {}).get("swapped"):
+    if vc_enabled(cfg):
         vc, why = VoiceConverter.create(cfg, work)
         if vc is None:
-            notes.append(why or "这个解说原来用了声纹换声，但现在换声没有开启，重配的句子是原配音的声音")
-    for n, (k, text) in enumerate(todo):
-        u, start, slot = narr[k]
-        ctx.progress(100 * n / len(todo), f"重配第 {k + 1} 句（{engine} / {voice}）…")
-        base_rate = float(s.get("rate", 0)) + (OUTRO_RATE_DELTA if u.get("role") == "outro" else 0)
-        rate, path, dur = base_rate, None, 0.0
-        for _attempt in range(3):
-            path = work / "tts" / f"{_hash(engine, voice, rate, s.get('style', ''), text)}.wav"
-            if not path.exists():
-                tmp = path.with_suffix(".part.wav")
-                await tts.synthesize_to_wav(cfg, engine, text, voice, rate, tmp, s.get("style") or None)
-                tmp.replace(path)
-            dur = wav_duration(path)
-            if dur <= slot - 0.05:
-                break
-            need = (100 + rate) * dur / max(0.5, slot - 0.1) - 100 + 2
-            if need > base_rate + MAX_SPEEDUP:
-                break
-            rate = need
-        if dur > slot - 0.05:
-            notes.append(f"第 {k + 1} 句比原位置长 {dur - slot:.1f} 秒，没有替换（请缩短文字后再试）")
-            continue
-        if vc is not None:   # as long as the original file, so the fit above still holds
-            ctx.progress(100 * n / len(todo), f"第 {k + 1} 句换成你的声音（第一句要先加载模型，约半分钟）…")
-            converted = await vc.convert(path)
-            if converted is not None:
-                path = converted
-            else:
-                notes.append(f"第 {k + 1} 句换声失败，用的是原配音的声音")
-        clip = next((c for c in a_track["clips"] if abs(c["start"]["sec"] - start) < 0.15), None)
-        if clip:
-            calls.append({"method": "timeline.remove", "params": {"uuid": clip["uuid"], "ripple": False}})
-        calls.append({"method": "timeline.place_clips", "params": {
-            "track": a_track["index"], "label": "重配解说",
-            "clips": [{"path": str(path), "in_sec": 0, "out_sec": round(dur, 3), "position_sec": round(start, 3)}]}})
-        if track is not None:
-            a, b = cue_range(start, slot)
-            sub_calls.append({"name": SUB_TRACK, "from_sec": round(a, 3), "to_sec": round(b, 3),
-                              "items": new_cues(text, start, dur, slot, max_chars), "label": "重配解说字幕"})
-        done.append((k, u, text, str(path), dur, rate))
-    if vc is not None:
-        await vc.close()
+            raise RuntimeError("声纹换声已开启但现在用不了，所以没有重配（不会把没换声的配音放进时间线）："
+                               + (why or "原因不明").replace("，这次用原配音", "")
+                               + "。修好换声设置，或在 AI 设置里关掉换声后再试。")
+    elif (report.get("voice_convert") or {}).get("swapped"):
+        notes.append("这个解说原来用了声纹换声，但现在换声没有开启，重配的句子是原配音的声音")
+    try:
+        for n, (k, text) in enumerate(todo):
+            u, start, slot = narr[k]
+            ctx.progress(100 * n / len(todo), f"重配第 {k + 1} 句（{engine} / {voice}）…")
+            base_rate = float(s.get("rate", 0)) + (OUTRO_RATE_DELTA if u.get("role") == "outro" else 0)
+            rate, path, dur = base_rate, None, 0.0
+            for _attempt in range(3):
+                path = work / "tts" / f"{_hash(engine, voice, rate, s.get('style', ''), text)}.wav"
+                if not path.exists():
+                    tmp = path.with_suffix(".part.wav")
+                    await tts.synthesize_to_wav(cfg, engine, text, voice, rate, tmp, s.get("style") or None)
+                    tmp.replace(path)
+                dur = wav_duration(path)
+                if dur <= slot - 0.05:
+                    break
+                need = (100 + rate) * dur / max(0.5, slot - 0.1) - 100 + 2
+                if need > base_rate + MAX_SPEEDUP:
+                    break
+                rate = need
+            if dur > slot - 0.05:
+                notes.append(f"第 {k + 1} 句比原位置长 {dur - slot:.1f} 秒，没有替换（请缩短文字后再试）")
+                continue
+            if vc is not None:   # the fit above was measured on the plain voice; the converted file is measured again
+                ctx.progress(100 * n / len(todo), f"第 {k + 1} 句换成你的声音（第一句要先加载模型，约半分钟）…")
+                converted = await vc.submit(path)
+                if converted is None:
+                    notes.append(f"第 {k + 1} 句换声失败，没有替换（不会放进没换声的配音）")
+                    continue
+                path, dur = converted, wav_duration(converted)
+                if dur > slot - 0.05:
+                    notes.append(f"第 {k + 1} 句换声后比原位置长 {dur - slot:.1f} 秒，没有替换（请缩短文字后再试）")
+                    continue
+            clip = next((c for c in a_track["clips"] if abs(c["start"]["sec"] - start) < 0.15), None)
+            if clip:
+                calls.append({"method": "timeline.remove", "params": {"uuid": clip["uuid"], "ripple": False}})
+            calls.append({"method": "timeline.place_clips", "params": {
+                "track": a_track["index"], "label": "重配解说",
+                "clips": [{"path": str(path), "in_sec": 0, "out_sec": round(dur, 3), "position_sec": round(start, 3)}]}})
+            if track is not None:
+                a, b = cue_range(start, slot)
+                sub_calls.append({"name": SUB_TRACK, "from_sec": round(a, 3), "to_sec": round(b, 3),
+                                  "items": new_cues(text, start, dur, slot, max_chars), "label": "重配解说字幕"})
+            done.append((k, u, text, str(path), dur, rate))
+    finally:
+        if vc is not None:
+            await vc.close()
     if calls:
         await sc.call("edit.batch", label=f"重配 {len(done)} 句解说", calls=calls)
         for p in sub_calls:

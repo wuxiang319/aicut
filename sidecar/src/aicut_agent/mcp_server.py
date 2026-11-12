@@ -604,6 +604,7 @@ async def make_commentary(source: str, kind: Literal["film", "recap"] = "film",
                           finale: bool = True, extra: str = "", visual_review: bool | None = None, visual_gaps: bool = True, video_model: bool | None = None, subtitle_ocr: bool | None = None,
                           previous_episode: str | None = None, excluded: str | None = None,
                           story_only: bool = False, story_text: str | None = None,
+                          play_scenes: int | None = None, play_max_sec: float | None = None,
                           export: bool = True, wait_sec: float = 50) -> str:
     """One-click commentary video (电影深度解说 / 剧集解说) from a movie or episode file: full-film
     GPU transcription -> LLM dossier and 4-act plan -> Scene-First narration bound to real dialogue
@@ -628,8 +629,15 @@ async def make_commentary(source: str, kind: Literal["film", "recap"] = "film",
     subtitle_ocr: true = hard subtitles on the picture are read as text and put next to the transcript (names and
     meaning follow the subtitle; dialogue the transcript missed is recovered); false = transcript only; omit = the setting.
     video_model: true = long wordless sequences, sudden events and claimed deaths are watched as video by the
-    video model (AI settings > 一键解说 > 用视频模型看画面); false = stills only; omit = the setting."""
+    video model (AI settings > 一键解说 > 用视频模型看画面); false = stills only; omit = the setting.
+    The film's own voice is used wherever a quoted line can be heard clearly (quotes of up to 14 s, about one for every
+    30 s of commentary at most). play_scenes (高潮留白段): the few most intense scenes of the film (15~40 s each) are
+    not narrated at all - the narrator stops, the film plays by itself with its own sound, the dialogue is shown as
+    Chinese subtitles and the music is off; the line before sets it up, the line after takes it up. None = automatic
+    (about one for every 7 minutes of commentary, none under 5 minutes), 0 = off, n = at most n. play_max_sec: the
+    longest scene (default 40)."""
     params = {"source": source, "kind": kind, "target_minutes": target_minutes, "mode": mode,
+              "play_scenes": play_scenes, "play_max_sec": play_max_sec,
               "story_only": story_only, "story_text": story_text or "",
               "title": title, "hook_style": hook_style, "hook_note": hook_note, "ending_style": ending_style,
               "ending_note": ending_note, "voice": voice, "rate": rate_percent, "start_sec": start_sec,
@@ -651,6 +659,7 @@ async def make_theme_commentary(source: str, target_minutes: float | None = None
                                 voice: str | None = None, rate_percent: float | None = None,
                                 start_sec: float | None = None, credits_start_sec: float | None = None,
                                 visual_review: bool | None = None, visual_gaps: bool = True, video_model: bool | None = None, subtitle_ocr: bool | None = None,
+                                play_scenes: int | None = None, play_max_sec: float | None = None,
                                 discard_unsaved: bool = False, export: bool = True, wait_sec: float = 50) -> str:
     """主题解说 (theme-style commentary) of ONE film: a commentary that makes a point, not a retelling. Separate from
     make_commentary (that one keeps the film's time line and tells the story event by event; this one is left alone).
@@ -675,16 +684,22 @@ async def make_theme_commentary(source: str, target_minutes: float | None = None
     script_text to voice and build exactly that. Without these the first (recommended) theme is used and everything is made
     in one go: new project, saved next to the work files, MP4 '<source name>-主题解说.mp4' (result 'video').
     target_minutes defaults to 20; rate_percent is the speech speed. humor: none|light|more. quotes=false: no verbatim lines of
-    the characters. original_sound (default true): the film's own sound is otherwise muted; with it, some of the quote lines
-    (about one per two minutes, 1.2~8 s each) play the character's own voice: the spoken line is found in the transcript near
-    the quote's time, re-listened to, shown with the narrator's Chinese wording as the subtitle, the music is ducked under it.
-    A quote whose original is not found stays with the narrator.
+    the characters. original_sound (default true): the film's own sound is otherwise muted; with it, the quote lines play the
+    character's own voice wherever it can be heard (up to 14 s each, about 2 per minute of commentary at most): the spoken
+    line is found in the transcript near the quote's time, re-listened to, shown with the narrator's Chinese wording as the
+    subtitle, the music is ducked under it. A quote whose original is not found stays with the narrator.
+    play_scenes (高潮留白段): the few most intense scenes of the film (15~40 s each, chosen before the lines are written,
+    usually the core reveal) are not narrated at all: the narrator stops, the film plays by itself with its own sound, its
+    dialogue is shown as Chinese subtitles and the music is off. The script has them as 'scene' rows with the range
+    ('[原声播放 34:23.0-35:01.5]'), which can be edited or deleted in script_text. None = automatic (about one for every
+    7 minutes of commentary, none under 5 minutes), 0 = off, n = at most n. play_max_sec: the longest scene (default 40).
     hook_note / ending_note / extra: wishes for the opening, the closing words, or anything else.
     It REPLACES the open project (fails if it has unsaved changes) - ask the user first. Takes about as long as make_commentary
     (HDR films: add about the length of the finished video for converting the footage); poll task_status."""
     params = {"source": source, "target_minutes": target_minutes, "title": title, "themes_only": themes_only,
               "theme_index": theme_index, "theme_text": theme_text or "", "theme_hint": theme_hint,
               "script_only": script_only, "script_text": script_text or "", "story_text": story_text or "",
+              "play_scenes": play_scenes, "play_max_sec": play_max_sec,
               "humor": humor, "quotes": quotes, "orig_quotes": original_sound, "hook_note": hook_note,
               "ending_note": ending_note, "extra": extra, "fill": fill, "fast_cut": fast_cut, "voice": voice, "rate": rate_percent, "start_sec": start_sec,
               "cutoff_sec": credits_start_sec, "visual_review": visual_review, "visual_gaps": visual_gaps, "video_model": video_model, "subtitle_ocr": subtitle_ocr,
@@ -702,6 +717,7 @@ async def make_commentary_series(episodes: list[str], previous_episode: str | No
                                  bgm_files: list[str] | None = None, no_bgm: bool = False, bgm_library: str | None = None,
                                  voice: str | None = None, rate_percent: float | None = None,
                                  extra: str = "", visual_review: bool | None = None, visual_gaps: bool = True, video_model: bool | None = None, subtitle_ocr: bool | None = None,
+                                 play_scenes: int | None = None, play_max_sec: float | None = None,
                                  discard_unsaved: bool = False, wait_sec: float = 50) -> str:
     """剧集解说 for several episodes (or a whole season) in ONE background task: 'episodes' = episode
     files and/or folders (all video files inside), put in episode order (S01E03 / 第3集 / natural
@@ -722,6 +738,7 @@ async def make_commentary_series(episodes: list[str], previous_episode: str | No
               "hook_style": hook_style, "hook_note": hook_note, "ending_style": ending_style,
               "ending_note": ending_note, "voice": voice, "rate": rate_percent, "extra": extra,
               "visual_review": visual_review, "visual_gaps": visual_gaps, "video_model": video_model, "subtitle_ocr": subtitle_ocr, "force": discard_unsaved,
+              "play_scenes": play_scenes, "play_max_sec": play_max_sec,
               "bgm": _commentary_bgm(no_bgm, bgm_files, bgm_library)}
     return await _run_task("commentary_series", params, wait_sec)
 
@@ -1466,7 +1483,9 @@ async def revoice_commentary(changes: list[dict[str, Any]] | None = None, wait_s
     them into the timeline (one undo step), updating the 解说字幕 subtitles. changes =
     [{"line": n (1-based narration line) or "at_sec": timeline time, "text": "new line"}]; omit
     to redo every line the user edited in the 解说字幕 subtitle track. Lines are sped up a little
-    to fit their slot; ones that still do not fit are skipped (shorten the text)."""
+    to fit their slot; ones that still do not fit are skipped (shorten the text). When 声纹换声
+    is on in the AI settings, every new line is converted to the user's voice before it is placed
+    (a line that cannot be converted is skipped, never placed in the plain voice); export after."""
     return await _run_task("commentary_revoice", {"changes": changes}, wait_sec)
 
 

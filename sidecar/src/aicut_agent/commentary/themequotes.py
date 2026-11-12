@@ -17,17 +17,19 @@ from typing import Any
 
 PAD_IN = 0.1          # the clip starts this long before the first word
 PAD_OUT = 0.3         # and ends this long after the last
-MIN_LEN, MAX_LEN = 1.2, 8.0
-LOOK_BEFORE, LOOK_AFTER = 6.0, 14.0   # transcript lines around 'at' the quote may come from
-MAX_CANDIDATES = 14
-MERGE_GAP = 0.6       # lines this close belong to one utterance
-MIN_LINE_GAP = 3      # lines between two original-sound lines (at least)
+MIN_LEN, MAX_LEN = 1.0, 14.0
+LOOK_BEFORE, LOOK_AFTER = 10.0, 25.0  # transcript lines around 'at' the quote may come from
+MAX_CANDIDATES = 20
+MERGE_GAP = 0.9       # lines this close belong to one utterance
+MIN_LINE_GAP = 2      # lines between two original-sound lines (at least: one narration line between them)
 BATCH = 6
 
 
 def max_originals(target_minutes: float) -> int:
-    """About one original-sound insert for every two minutes, between 3 and 12."""
-    return max(3, min(12, int(round(target_minutes / 2.0))))
+    """The film's own voice is stronger than the narrator's retelling: wherever a quote can be heard it is played. A generous
+    budget (about 2 per minute of the commentary, between 8 and 40); the quotes the writer wrote and the clear ones found
+    decide how many there really are."""
+    return max(8, min(40, int(round(target_minutes * 2.0))))
 
 
 def candidates(at: float, segments: list[dict[str, Any]], lo: float, hi: float,
@@ -54,7 +56,7 @@ def parse_pick(value: Any, allowed: list[int]) -> list[int]:
             a = b = int(text)
     except ValueError:
         return []
-    if a > b or a < 1 or b > len(allowed) or b - a > 2:
+    if a > b or a < 1 or b > len(allowed) or b - a > 3:
         return []
     picked = allowed[a - 1:b]
     return picked if all(y == x + 1 for x, y in zip(picked, picked[1:])) else []

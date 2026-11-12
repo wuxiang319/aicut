@@ -36,6 +36,7 @@ from . import hardsub as hardsub_lib
 from . import subocr as subocr_lib
 from . import video as video_lib
 from . import mix as mix_lib
+from . import playscene as PS
 from .checks import keeps_names, narration_asr, snap_window, speaker_claim, verify_quotes
 from .media import loudness, probe, shot_cuts, strip_jpeg
 from .resolve import find_anchor, find_anchor_between, sentence_end
@@ -74,6 +75,10 @@ class Unit:
     source: str = ""             # picture from another file (previous episode); "" = this source
     asr: dict[str, Any] = field(default_factory=dict)
     pin: float | None = None     # picture start chosen by the footage swap (overrides the anchor)
+    # play: a play-through scene (playscene.py): kind "quote" with a stretch of 15~40 s that plays by itself, no narrator;
+    # `text` is empty, the dialogue is in `subs` ({start, end, text} in the film's own clock)
+    play: bool = False
+    subs: list[dict[str, Any]] = field(default_factory=list)
 
 
 def _settings(p: dict[str, Any], cfg: Config) -> dict[str, Any]:
@@ -136,6 +141,8 @@ def _settings(p: dict[str, Any], cfg: Config) -> dict[str, Any]:
         "auto_exclude": bool(p.get("auto_exclude", True)),
         "asr_check": bool(p.get("asr_check", cfg.get("commentary", "asr_check"))),
         "markers": bool(p.get("markers", True)),
+        # play-through scenes (playscene.py): None = automatic, 0 = off, n = at most n
+        **PS.settings(p, cfg),
         "force": bool(p.get("force", False)),
         # last step: render <source>-解说.mp4 next to the source
         "export": bool(p.get("export", True)),
@@ -390,7 +397,15 @@ def _assign_windows(units: list[Unit], start: float, cutoff: float, cuts: list[f
     cursor = start
     prev_cursor = 0.0
     snapped = 0
-    for u in units:
+    # where the next unit with a fixed stretch of the film starts (a play-through scene, a quote of the opening hook), for
+    # every unit: a narration line must not run into it (the same footage would be shown twice in a row)
+    next_play: list[float | None] = [None] * len(units)
+    ahead: float | None = None
+    for k in range(len(units) - 1, -1, -1):
+        next_play[k] = ahead
+        if (units[k].play or (units[k].kind == "quote" and units[k].role == "hook")) and not units[k].source:
+            ahead = max(start, units[k].match_start - 0.1)
+    for k, u in enumerate(units):
         u.shift = 0.0
         if u.kind == "narr" and u.source and prev is not None:
             length = u.audio_dur + GAP
@@ -408,6 +423,12 @@ def _assign_windows(units: list[Unit], start: float, cutoff: float, cuts: list[f
             t0 = min(max(u.pin, start), cutoff - 0.5 - length)
             if cuts:
                 t0 = snap_window(cuts, t0, length, start, cutoff - 0.5)
+            # not over a scene that plays by itself: the viewer would see its footage a second time (right after it if it
+            # fits before the end of the story, else right before it)
+            for p in (x for x in units if x.play and not x.source):
+                a, b = p.match_start - 0.1, p.quote_end + 0.3
+                if t0 < b and a < t0 + length:
+                    t0 = b + 0.2 if b + 0.2 + length <= cutoff - 0.5 else max(start, a - length - 0.2)
             u.src_in, u.src_out = t0, t0 + length
             continue
         if u.kind == "narr" and u.pin is not None:
@@ -434,13 +455,21 @@ def _assign_windows(units: list[Unit], start: float, cutoff: float, cuts: list[f
                 if s != t0:
                     snapped += 1
                     t0 = s
+            nxt = next_play[k]
+            if nxt is not None and t0 < nxt < t0 + length:
+                # the picture of this line would run into the stretch that plays by itself: start it earlier when the
+                # picture before it is free
+                earlier = nxt - 0.05 - length
+                if earlier >= (start if u.role == "hook" else cursor - 0.05):
+                    t0 = earlier
             u.src_in, u.src_out = t0, t0 + length
             if u.role != "hook":
                 cursor = max(cursor, u.src_out)
         else:
             u.src_in = max(start, u.match_start - 0.1)
             u.src_out = min(cutoff - 0.5, u.quote_end + 0.3)
-            cursor = max(cursor, u.src_out)
+            if u.role != "hook":   # a quote of the opening hook flashes forward like the hook lines: the cursor stays
+                cursor = max(cursor, u.src_out)
     return snapped
 
 
@@ -477,6 +506,20 @@ def footage_candidates(units: list[Unit], idx: int, start: float, cutoff: float,
     return out
 
 
+# The film's own voice is stronger than the narrator's retelling of it: wherever a quoted line can be heard clearly, it is
+# played as the film has it. A clip may be up to QUOTE_MAX_SEC long, two may be close in the film, and one narration line
+# between them is enough.
+QUOTE_MIN_SEC, QUOTE_MAX_SEC = 1.0, 14.0
+QUOTE_GAP_HIGH, QUOTE_GAP = 5.0, 9.0     # seconds of film between two quotes (marked high / the others)
+QUOTE_MIN_NARR = 1                       # narration lines between two quotes
+
+
+def max_quotes_for(target_min: float) -> int:
+    """About one quote for every 30 seconds of the commentary at most (what the writer offers and the checks let through
+    decides how many there really are)."""
+    return max(10, min(40, int(round(target_min * 2.0))))
+
+
 def _gate_quotes(units: list[Unit], segments: list[dict[str, Any]], max_quotes: int) -> tuple[list[Unit], list[str]]:
     """SOP quote gate: length, clarity, spacing, budget by priority. Returns kept units + notes."""
     notes: list[str] = []
@@ -486,13 +529,13 @@ def _gate_quotes(units: list[Unit], segments: list[dict[str, Any]], max_quotes: 
     for u in sorted(cands, key=lambda u: order.get(u.priority, 1)):
         length = u.quote_end + 0.3 - (u.match_start - 0.1)
         seg = next((s for s in segments if s["start"] <= u.match_start + 0.05 <= s["end"] + 0.05), None)
-        if not 1.2 <= length <= 8.0:
-            notes.append(f"{u.id} 原声时长 {length:.1f}s 不在 1.2~8 秒")
+        if not QUOTE_MIN_SEC <= length <= QUOTE_MAX_SEC:
+            notes.append(f"{u.id} 原声时长 {length:.1f}s 不在 {QUOTE_MIN_SEC:g}~{QUOTE_MAX_SEC:g} 秒")
             continue
         if seg and (seg.get("avg_logprob", 0) < -1.0 or seg.get("no_speech_prob", 0) > 0.6):
             notes.append(f"{u.id} 原声识别置信度低")
             continue
-        gap = 12.0 if u.priority == "high" else 30.0
+        gap = QUOTE_GAP_HIGH if u.priority == "high" else QUOTE_GAP
         if any(abs(u.match_start - a.match_start) < gap for a in accepted):
             notes.append(f"{u.id} 与其他原声在原片里相距太近")
             continue
@@ -505,7 +548,7 @@ def _gate_quotes(units: list[Unit], segments: list[dict[str, Any]], max_quotes: 
     narr_since = 99
     for u in units:
         if u.kind == "quote":
-            if u.id not in keep_ids or narr_since < 2 or u.role == "outro":
+            if u.id not in keep_ids or narr_since < QUOTE_MIN_NARR or u.role == "outro":
                 if u.id in keep_ids:
                     notes.append(f"{u.id} 与上一条原声之间解说太少")
                 continue
@@ -516,8 +559,69 @@ def _gate_quotes(units: list[Unit], segments: list[dict[str, Any]], max_quotes: 
     return kept, notes
 
 
+async def _plan_play(cfg: Config, s: dict[str, Any], writer, work: Path, key: dict[str, Any], language: str,
+                     segments: list[dict[str, Any]], cuts: list[float], cutoff: float, ledger: list[dict[str, Any]],
+                     outline: dict[str, Any], scenes: list[Any], report: dict[str, Any], n: int) -> list[dict[str, Any]]:
+    """The scenes that play by themselves (playscene.py), cached next to the other work files."""
+    info: dict[str, Any] = {"enabled": True, "wanted": n}
+    report["play_scenes"] = info
+    hook_scene = (outline.get("hook") or {}).get("scene")
+    avoid = [(float(x.start), float(x.end)) for x in scenes if x.id == hook_scene] + list(s.get("excluded") or [])
+    ckey = {**key, "v": 2, "n": n, "min": s["play_min_sec"], "max": s["play_max_sec"], "gap": s["play_gap_sec"],
+            "lang": language, "start": s["start_sec"], "cutoff": round(cutoff, 1), "avoid": [list(a) for a in avoid],
+            "events": _hash(*[f"{e['id']}:{e['start']:.0f}:{e['importance']}" for e in ledger])}
+    try:
+        max_chars = int(float(cfg.get("asr", "max_line_chars") or 18))
+    except (KeyError, StopIteration, ValueError, TypeError):
+        max_chars = 18
+
+    async def make() -> dict[str, Any]:
+        return await PS.plan(writer, ledger, segments, cuts, s["start_sec"], cutoff, n=n,
+                             thesis=str(outline.get("theme") or ""), min_sec=s["play_min_sec"], max_sec=s["play_max_sec"],
+                             min_gap=s["play_gap_sec"], avoid=avoid, max_chars=max_chars)
+    try:
+        res = await _cached(work / "playscenes.json", ckey, make) or {"scenes": [], "info": {}}
+    except Exception as e:  # noqa: BLE001 - without them the commentary is made as before
+        info["error"] = str(e)[:200]
+        return []
+    info.update(res.get("info") or {})
+    info["scenes"] = PS.brief(res["scenes"])
+    return res["scenes"]
+
+
+def _drop_in_play(units: list[Unit], play: list[dict[str, Any]]) -> tuple[list[Unit], list[str]]:
+    """Narration lines and quotes whose moment lies inside a scene that plays by itself are dropped (the film tells it
+    itself); the hook, the recap and the closing words are kept, whatever picture they use. -> (units, dropped ids)."""
+    dropped: list[str] = []
+    kept: list[Unit] = []
+    for u in units:
+        if not (u.play or u.source or u.role in ("hook", "recap", "outro")):
+            end = u.quote_end + 0.3 if u.kind == "quote" else u.match_start
+            if PS.inside(u.match_start, play, 0.2) or (u.kind == "quote" and PS.overlaps(u.match_start - 0.1, end, play)):
+                dropped.append(u.id)
+                continue
+        kept.append(u)
+    return kept, dropped
+
+
+def _insert_play(units: list[Unit], play: list[dict[str, Any]]) -> list[Unit]:
+    """The scenes that play by themselves go into the line-up, in the film's order (after _gate_quotes, which would
+    take them for quotes it did not choose)."""
+    kept = list(units)
+    for k, sc in enumerate(sorted(play, key=lambda s: float(s["start"])), 1):
+        pos = next((i for i, u in enumerate(kept)
+                    if u.role not in ("hook", "recap") and not u.source and u.match_start >= float(sc["start"])), len(kept))
+        act = kept[pos - 1].act if pos else (kept[0].act if kept else 1)
+        kept.insert(pos, Unit(id=f"p_{k:03d}", kind="quote", act=act, text="", anchor="", chapter="原声", priority="high",
+                              match_start=float(sc["start"]) + 0.1, match_end=float(sc["end"]),
+                              quote_end=float(sc["end"]) - 0.3, play=True, subs=list(sc.get("subs") or []),
+                              review={"play": {k2: v for k2, v in sc.items() if k2 != "subs"}}))
+    return kept
+
+
 MARKER_PREFIX = "AI审查"
-MARKER_COLORS = {"画面": "#e53935", "读音": "#fb8c00", "时间": "#fdd835", "对白": "#8e24aa", "配乐": "#1e88e5", "校对": "#00897b"}
+MARKER_COLORS = {"画面": "#e53935", "读音": "#fb8c00", "时间": "#fdd835", "对白": "#8e24aa", "配乐": "#1e88e5", "校对": "#00897b",
+                 "留白": "#43a047"}
 
 
 def _review_markers(layout: list[tuple[Unit, int, int]], fps: float, report: dict[str, Any],
@@ -532,6 +636,10 @@ def _review_markers(layout: list[tuple[Unit, int, int]], fps: float, report: dic
     out = []
     left = dialogue_lib.check([(u.id, u.text) for (u, _, _) in layout if u.kind == "narr"], names)["issues"]
     for (u, p, length) in layout:
+        if u.play:
+            out.append(mark("留白", p, p + length, PS.marker_text(u.review.get("play") or
+                                                                   {"start": u.src_in, "end": u.src_out})))
+            continue
         if u.review.get("verdict") == "mismatch":
             out.append(mark("画面", p, p + length, f"{u.id} {issue_text.get(u.review.get('issue'), '对不上')}："
                                                   f"{u.review.get('seen', '')} ｜ {u.text}"))
@@ -557,6 +665,14 @@ def _review_markers(layout: list[tuple[Unit, int, int]], fps: float, report: dic
 def _extra_summary(report: dict[str, Any]) -> str:
     """Summary lines for read-back, dialogue rules, measured mix, recap and markers."""
     lines = []
+    ps = report.get("play_scenes") or {}
+    if ps.get("placed"):
+        lines.append(f"高潮留白段：{ps['placed']} 处交给原片自己讲（共 {ps.get('seconds', 0)} 秒，带原声、配乐关掉、对白显示成字幕），"
+                     "时间线上有绿色标记，可以拖边界。")
+    elif ps.get("error"):
+        lines.append(f"高潮留白段未能生成：{ps['error'][:80]}")
+    elif ps.get("enabled") and not ps.get("scenes") and not ps.get("skipped"):
+        lines.append("高潮留白段：没有找到合适的片段。")
     a = report.get("asr") or {}
     if a.get("checked"):
         lines.append(f"配音回听：{a['checked']} 句，初筛可疑 {a.get('flagged', 0)} 句（多为识别成繁体或同音字），"
@@ -898,6 +1014,19 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
                                    "path": str(cast_reg.path)}
     if ledger:  # the complete, ordered chain replaces the plot points the outline call listed itself
         outline["events"] = story_lib.for_writer(ledger)
+    # the scenes that the film plays by itself (playscene.py): chosen now, so the narration is written around them
+    play: list[dict[str, Any]] = []
+    report["play_scenes"] = {"enabled": False}
+    n_play = PS.count_for(s["target_sec"] / 60, s["play_scenes"])
+    if n_play and ledger:
+        ctx.progress(33.5, f"挑 {n_play} 处交给原片自己讲的高潮（留白段）…")
+        play = await _plan_play(cfg, s, writer, work, key, str(tr.get("language") or ""), segments, cuts, cutoff, ledger,
+                                outline, scenes, report, n_play)
+    elif n_play:
+        report["play_scenes"] = {"enabled": True, "wanted": n_play, "skipped": "没有事件链"}
+    play_events = PS.covered_events(ledger, play) if play else set()
+    if play:
+        total_lines = max(20, total_lines - int(round(PS.seconds_of(play) * _cps(s["rate"]) * 0.85 / 19)))
     acts = _plan_acts(outline, scene_ids, total_lines, {x.id: x.end - x.start for x in scenes})
     if ledger:
         # Completeness comes before the target length: an act with many must-tell events gets as many lines as it takes
@@ -906,7 +1035,7 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
         raised = 0
         for a in acts:
             lo, hi = pos[a["first_scene"]], pos[a["last_scene"]]
-            mine = [e for e in ledger if e["scene"] in pos and lo <= pos[e["scene"]] <= hi]
+            mine = [e for e in ledger if e["scene"] in pos and lo <= pos[e["scene"]] <= hi and e["id"] not in play_events]
             need = -(-(23 * sum(1 for e in mine if e["importance"] >= 3)
                        + 10 * sum(1 for e in mine if e["importance"] == 2)) // 20)
             quota = story_lib.quotas(mine)   # a crowded stretch (the climax) needs more than one line per event
@@ -951,9 +1080,14 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
         ids = set(scene_ids[scene_ids.index(act["first_scene"]):scene_ids.index(act["last_scene"]) + 1])
         if i == 0 and not recap_units and (outline.get("hook") or {}).get("scene") in scene_ids:
             ids.add(outline["hook"]["scene"])
+        act_play: list[dict[str, Any]] = []
+        if play:   # the scenes of this act, by the time of its first and last scene (the hook's borrowed scene is left out)
+            by_sid = {x.id: x for x in scenes}
+            a_lo, a_hi = by_sid[act["first_scene"]].start, by_sid[act["last_scene"]].end
+            act_play = [p for p in play if a_lo - 0.5 <= float(p["start"]) <= a_hi]
         lines = await writer.act_lines(act, scene_text(scenes, segments, ids, visuals=vis_by), outline, s,
                                        i == 0, i == len(acts) - 1, prev_tail, has_recap=bool(recap_units),
-                                       act_scenes=ids, storyline=storyline_text)
+                                       act_scenes=ids, storyline=storyline_text, play=act_play)
         for ln in lines:
             ln["act"] = act["act"]
         raw.extend(lines)
@@ -1019,6 +1153,13 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
             known_ids = {e["id"] for e in ledger}
             u.review["events"] = [str(x) for x in (ln.get("events") or []) if str(x) in known_ids]
         units.append(u)
+    # A quote between two lines of the opening hook is part of the hook: it flashes forward like them. Without this it
+    # was taken for a line that is out of order and dropped, and the hook lost its quote.
+    hook_at = [k for k, u in enumerate(units) if u.role == "hook"]
+    if len(hook_at) >= 2:
+        for k in range(hook_at[0], hook_at[-1]):
+            if units[k].kind == "quote":
+                units[k].role = "hook"
 
     # 4a. Lines about dialogue-free stretches must sound like the rest of the narration -----
     if visuals:
@@ -1067,7 +1208,7 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
         untagged = [u for u in narr if not (u.review.get("events") or [])]
 
         def covered(e: dict[str, Any]) -> bool:
-            if e["id"] in told:
+            if e["id"] in told or e["id"] in play_events:   # a scene that plays by itself tells its events
                 return True
             if e.get("source") == "storyline":  # a fact about the story: a line near that moment does not tell it
                 return False
@@ -1196,13 +1337,23 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
             cfg.get("commentary", "whisper_model") or cfg.get("asr", "local_model"))
         units = [u for u in units if u.id not in drop]
     target_min = s["target_sec"] / 60
-    max_quotes = 4 if target_min <= 6 else 6 if target_min <= 12 else 8 if target_min <= 20 else 10
-    units, gate_notes = _gate_quotes(units, segments, max_quotes)
-    quote_notes += gate_notes
+    # Lines that are out of order, and lines inside a scene that plays by itself, go first: they must not use up the
+    # quota of quotes (a run had 12 good quotes, 8 places, and two of the 8 were then dropped as out of order)
     units, out_of_order = drop_forward_outliers(units)
     report["out_of_order"] = [{"id": u.id, "text": u.text, "anchor_sec": round(u.match_start, 1)} for u in out_of_order]
     if out_of_order:
         ctx.progress(49.6, f"{len(out_of_order)} 句解说的原片位置跳到了后面的剧情（顺序错乱），已删掉，免得带着后面的句子全部落后…")
+    play_dropped: list[str] = []
+    if play:
+        units, play_dropped = _drop_in_play(units, play)
+    units, gate_notes = _gate_quotes(units, segments, max_quotes_for(target_min))
+    quote_notes += gate_notes
+    # the scenes that play by themselves (decided before the narration was written) go into the line-up
+    if play:
+        units = _insert_play(units, play)
+        report["play_scenes"]["placed"] = sum(1 for u in units if u.play)
+        report["play_scenes"]["seconds"] = round(PS.seconds_of(play))
+        report["play_scenes"]["lines_dropped"] = play_dropped
 
     def assign() -> int:
         return _assign_windows(units, s["start_sec"], cutoff, cuts, s["excluded"], prev)
@@ -1701,7 +1852,7 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
     for (u, p, length) in layout:
         if u.kind == "quote":
             q = await loudness(cfg, src, u.src_in, u.src_out - u.src_in)
-            gain = 0.0 if q is None else max(-6.0, min(12.0, voice_lufs - q))
+            gain = 0.0 if q is None else max(-6.0, min(PS.MAX_GAIN_DB if u.play else 12.0, voice_lufs - q))
             quote_clips.append({"path": str(src), "in": fr(u.src_in), "out": fr(u.src_in) + length,
                                 "position": p, "gain_db": round(gain, 1)})
     if quote_clips:
@@ -1722,6 +1873,7 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
                                     "tracks": len(tracks_lib)}
         gap = float(cfg.get("commentary", "bgm_gap_db") or mix_lib.TARGET_GAP)
         quote_spans = [(p, p + length) for (u, p, length) in layout if u.kind == "quote"]
+        play_spans = [(p, p + length) for (u, p, length) in layout if u.play]   # the music is off under these
         bgm_clips = []
         mix_report: list[dict[str, Any]] = []
         # what the listener hears from the voice tracks, in 0.5 s slots along the timeline
@@ -1783,8 +1935,9 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
             for x, y in zip(pts, pts[1:]):
                 off = (x - a0) % blen
                 ducked = any(qa <= x < qb for qa, qb in quote_spans)
+                off_air = any(qa <= x < qb for qa, qb in play_spans)
                 bgm_clips.append({"path": str(path), "in": off, "out": off + (y - x), "position": x,
-                                  "gain_db": round(gain - (duck if ducked else 0.0), 1)})
+                                  "gain_db": round(gain - (PS.DUCK_DB if off_air else duck if ducked else 0.0), 1)})
             bgm_used.append(f"第{act_no}幕：{pick['title']}")
         report["mix"] = mix_report
         if bgm_clips:
@@ -1806,6 +1959,9 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
     max_chars = float(cfg.get("asr", "max_line_chars") or 18)
     for (u, p, length) in layout:
         t0 = p / fps
+        if u.play:   # the dialogue of a scene that plays by itself, at its own times
+            cues += PS.timeline_cues(u.src_in, u.src_out, u.subs, t0)
+            continue
         clean_text = _vl.strip_tags(u.text) if u.kind == "narr" else u.text
         if u.kind == "narr":
             cues += segments_to_cues([{"start": t0, "end": t0 + u.audio_dur, "text": clean_text}], max_chars)
@@ -1865,7 +2021,7 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
     narr_units = [u for u in units if u.kind == "narr"]
     report.update({
         "title": title, "duration_sec": round(total_frames / fps, 1), "narration_lines": len(narr_units),
-        "quotes": len(units) - len(narr_units), "quote_notes": quote_notes, "unmatched": unmatched,
+        "quotes": sum(1 for u in units if u.kind == "quote" and not u.play), "quote_notes": quote_notes, "unmatched": unmatched,
         "shifted_over_3s": sum(1 for u in narr_units if u.shift > 3 and u.role not in ("hook", "recap", "explain")),
         "explain_lines": sum(1 for u in narr_units if u.role == "explain"),
         **({"video_model": seer.report()} if seer is not None else {}),

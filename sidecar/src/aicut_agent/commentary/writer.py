@@ -12,6 +12,7 @@ import httpx
 from .. import llmcall
 from . import story as story_lib
 from . import tuning
+from .playscene import inside as play_inside, note_for as play_note_for
 from .scenes import has_subtitles, hms, sub_note
 from ..ai.llm import _endpoint
 from ..config import Config
@@ -55,7 +56,10 @@ COMMON_RULES = """写作硬规则（来自电影深度解说 / 剧集解说 SOP�
    （用人物名、因果、承接），不要照抄“[画面]”那行的字。**禁止**出现“此时/这时画面中”“画面里出现了”“镜头”“可以看到”“只见”
    这类描述图片的说法（写“林夏推开仓库门，地上的血迹让她愣住了”，不写“此时画面中出现了一扇门和血迹”）。
 9. 每一段至少落到一层：关键细节（凭什么看出来）、动机与反差、核心戏剧问题。每 60~90 秒要有一个小钩子（反转、新疑问、原声）。
-10. 原声插句（type=quote）：在反转、摊牌、告白、怒斥、金句处，挑一句清晰的完整台词（2~5 秒，有头有尾），anchor 写整句原文，subtitle 写忠实的中文译文（≤16 字；原片是中文就照抄）。quote 前一句解说做铺垫（不预告台词内容），后一句说后果/反应；前后解说不能依赖原声一定播出（不写“他说道：”）。两条 quote 之间至少隔 3 句解说。
+10. 原声插句（type=quote）：角色自己的声音比解说转述更有力。凡是清晰、完整、有分量的台词（反转、摊牌、告白、怒斥、争执、金句，也包括让人物立住的普通对白），
+   都优先用 quote 原样播出，而不是改写成“他说……”：挑一句或连续的几句（2~10 秒，有头有尾），anchor 写整句原文，subtitle 写忠实的中文译文（≤16 字；
+   原片是中文就照抄）。quote 前一句解说做铺垫（不预告台词内容），后一句说后果/反应；前后解说不能依赖原声一定播出（不写“他说道：”）。
+   两条 quote 之间隔 1 句解说即可，对话密集的戏可以一句解说带一条 quote。
 """
 
 
@@ -220,7 +224,9 @@ class Writer:
     async def act_lines(self, act: dict[str, Any], scenes_text: str, dossier: dict[str, Any],
                         s: dict[str, Any], is_first: bool, is_last: bool,
                         prev_tail: list[str], has_recap: bool = False,
-                        act_scenes: set[str] | None = None, storyline: str = "") -> list[dict[str, Any]]:
+                        act_scenes: set[str] | None = None, storyline: str = "",
+                        play: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+        """play: the scenes of this act that the film plays by itself (playscene.py): no narration is written for them."""
         kind = "电影深度解说" if s["kind"] == "film" else "剧集解说"
         n = int(act.get("lines") or 40)
         cast = "；".join(f"{c.get('name')}（{c.get('orig', '')}）{c.get('note', '')}"
@@ -236,6 +242,9 @@ class Writer:
             head = f"{e['id']} [{e.get('time', '')}] " if e.get("id") else ""
             tail = f"：{e['evidence']}" if e.get("evidence") else ""
             want = f" ［至少 {quota[e['id']]} 句］" if e.get("id") in quota and e in mine else ""
+            if play and e.get("start") is not None and play_inside(float(e["start"]), play, 0.5):
+                return (f"- {head}{'★' * min(3, max(1, imp))} {e.get('event')}（{','.join(e.get('scenes', []))}）{tail}"
+                        " 【原片原声连续播放，不用讲】")
             return f"- {head}{'★' * min(3, max(1, imp))} {e.get('event')}（{','.join(e.get('scenes', []))}）{tail}{want}"
         mine = [e for e in all_events if act_scenes and set(e.get("scenes") or []) & act_scenes]
         others = [e for e in all_events if e not in mine]
@@ -317,7 +326,8 @@ class Writer:
         # prompt of every act, and the model marked the last line of other acts "outro" as well)
         outro_example = (',\n  {{"role": "outro", "scene": "S200", "anchor": "…", "text": "…", "chapter": "终章"}}'
                          if outro_part and is_last else "")
-        user = f"""你在写一部影片的{kind}，现在写第 {act['act']} 幕《{act.get('title', '')}》，约 {n} 句解说（其中可含 {max(1, n // 25)}~{max(2, n // 15)} 条原声 quote 候选）。
+        play_part = play_note_for(play or [])
+        user = f"""你在写一部影片的{kind}，现在写第 {act['act']} 幕《{act.get('title', '')}》，约 {n} 句解说（其中可含 {max(2, n // 10)}~{max(3, n // 6)} 条原声 quote 候选，能用角色自己的声音的地方都尽量用 quote）。
 模式：{mode}
 人物：{cast}
 已核实的情节点：
@@ -326,7 +336,7 @@ class Writer:
 {('上一幕最后几句解说：' + ' / '.join(prev_tail)) if prev_tail else ''}
 {('用户的额外要求：' + s['extra']) if s.get('extra') else ''}
 
-{COMMON_RULES}{ledger_rules}{storyline_rules}{sub_rules}{hook_part}{outro_part}
+{COMMON_RULES}{ledger_rules}{storyline_rules}{sub_rules}{hook_part}{outro_part}{play_part}
 
 本幕的场景台词（只能从这里选 anchor）：
 {scenes_text}

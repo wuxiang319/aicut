@@ -39,6 +39,16 @@ def _is_punct(text: str) -> bool:
 
 
 def _hard_split(text: str, max_w: float) -> list[str]:
+    out = _greedy_split(text, max_w)
+    if len(out) >= 2 and width(re.sub(r"[\W_]+", "", out[-1])) < 3:
+        # a tail of one or two characters ("……截住了孔恩" / "泰"): the same number of lines, evened out
+        even = _greedy_split(text, width(text) / len(out) + 1.0)
+        if len(even) <= len(out) and all(width(re.sub(r"[\W_]+", "", x)) >= 3 for x in even):
+            return even
+    return out
+
+
+def _greedy_split(text: str, max_w: float) -> list[str]:
     out, cur = [], ""
     tokens = re.findall(r"[A-Za-z0-9'’\-]+\s*|\s+|.", text)
     for tok in tokens:

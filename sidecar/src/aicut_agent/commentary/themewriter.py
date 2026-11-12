@@ -22,8 +22,9 @@ VOICE_GUIDE = """【叙述风格：温情、发人深思】
 1. 你是一个讲故事的人，不是播报员。像对朋友讲一部你很喜欢的电影：平实、克制、有温度，有自己的看法。
 2. 讲动机和因果，不讲镜头动作。每件事交代“他为什么这么做”“这对他意味着什么”，不要写“推开门、低头、转身”这样的动作流水账。
 3. 少用强化词。不要用：{banned}。情绪靠事实和细节传达，不靠形容词和副词。
-4. 好台词原样念出来：关键的一句原话用引号说出（type=quote，译成自然的中文，忠实不添油加醋，≤28 字），不要写成“他质问……”“她讥讽……”。
-   不要写“某某说：”引出，直接念话。{quote_rule}
+4. 好台词原样念出来：角色的原话用引号说出（type=quote，译成自然的中文，忠实不添油加醋，≤28 字），不要写成“他质问……”“她讥讽……”。
+   不要写“某某说：”引出，直接念话。角色自己的声音比解说转述更有力：只要原片里有清晰、完整的台词，就优先用 quote 把它播出来，
+   一段里的关键对白尽量多用原话（成片会尽量用角色自己的声音播出，找不到原声的才由解说员念），不要把能直接听的台词改写成叙述。{quote_rule}
 5. 句子长短交替：多数 12~26 字，偶尔 4~10 字的短句做停顿（“可偏偏……”“后来呢”“事实上”）。每句只讲一件事，读出来像人在说话。
 6. 讲完一件要紧的事，用一句话点出它的意味（type=view），不新增剧情，要具体到这个人这件事，不写空泛大道理。点评句约占全部句子的 15%~20%。
 7. {humor}
@@ -202,7 +203,8 @@ class ThemeWriter(Writer):
                          humor: str, quotes: bool, first_story: bool, extra: str = "", ending_note: str = "",
                          hook_note: str = "", already: list[str] | None = None, era: str = "present",
                          transition: str = "", storyline: str = "", overview_done: bool = False,
-                         after_overview: bool = False) -> list[dict[str, Any]]:
+                         after_overview: bool = False, play_note: str = "") -> list[dict[str, Any]]:
+        """play_note: the scenes of this beat that the film plays by itself (playscene.note_for): not narrated."""
         system = "你是资深的中文影视解说编剧，擅长温情、发人深思的电影解说。" + JSON_NOTE
         role = beat.get("role")
         role_rules = ""
@@ -289,7 +291,7 @@ class ThemeWriter(Writer):
 
 {('上一段最后几句解说：' + ' / '.join(prev_tail)) if prev_tail else ''}
 {voice_guide(humor, quotes)}
-{role_rules}{bridge}{callback}{era_part}{sub_part}
+{role_rules}{bridge}{callback}{era_part}{sub_part}{play_note}
 
 每句解说用这些字段：
 - text：解说词；

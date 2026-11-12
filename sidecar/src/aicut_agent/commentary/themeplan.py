@@ -291,10 +291,19 @@ def clean_theme(theme: dict[str, Any], valid_ids: set[str]) -> dict[str, Any]:
 # --- the script as text -----------------------------------------------------------------------------------------
 
 SCRIPT_HEADER = ("# 解说稿：每行  编号 | 段落 | 画面取自原片的时间 | 类型 | 事件 | 解说词\n"
-                 "# 类型：fact 讲剧情 / view 点评 / quote 念角色原话 / bridge 过渡 / essay 终章。可以改解说词和画面时间，删掉或新增一行"
+                 "# 类型：fact 讲剧情 / view 点评 / quote 念角色原话 / bridge 过渡 / essay 终章 / scene 原片原声连续播放（不解说，"
+                 "解说词写 [原声播放 起-止]，时间可以改）。可以改解说词和画面时间，删掉或新增一行"
                  "（编号写 + 即可）。\n")
-_LINE = re.compile(r"^\s*(L\d+|\+)\s*\|\s*([A-Za-z0-9_]*)\s*\|\s*([0-9:.]+)\s*\|\s*(fact|view|quote|bridge|essay)\s*\|"
+_LINE = re.compile(r"^\s*(L\d+|\+)\s*\|\s*([A-Za-z0-9_]*)\s*\|\s*([0-9:.]+)\s*\|\s*(fact|view|quote|bridge|essay|scene)\s*\|"
                    r"\s*([^|]*)\|\s*(\S.*?)\s*$")
+_PLAY_RANGE = re.compile(r"([0-9]+(?::[0-9]+){1,2}(?:\.[0-9]+)?)\s*[-–—~～到至]\s*([0-9]+(?::[0-9]+){1,2}(?:\.[0-9]+)?)")
+
+
+def _clock(sec: float) -> str:
+    """mm:ss.t - the edges of a scene that plays by itself are kept to a tenth of a second."""
+    t = round(max(0.0, sec), 1)
+    whole = int(t)
+    return f"{hms(whole)}.{int(round((t - whole) * 10))}"
 
 
 def script_to_text(lines: list[dict[str, Any]], theme: dict[str, Any] | None = None, beats: list[dict[str, Any]] | None = None,
@@ -310,8 +319,13 @@ def script_to_text(lines: list[dict[str, Any]], theme: dict[str, Any] | None = N
         if ln.get("beat") != last:
             last = ln.get("beat")
             out.append(f"# —— {last} {names.get(last, '')}".rstrip())
+        text = ln["text"]
+        if ln.get("type") == "scene":   # a scene that the film plays by itself: the range is what can be edited
+            rng = ln.get("play") or ln.get("orig") or {}
+            text = (f"[原声播放 {_clock(float(rng.get('start', ln.get('at', 0.0))))}"
+                    f"-{_clock(float(rng.get('end', ln.get('at', 0.0))))}]")
         out.append(f"{ln['id']} | {ln.get('beat', '')} | {hms(ln.get('at', 0.0))} | {ln.get('type', 'fact')} | "
-                   f"{','.join(ln.get('events') or [])} | {ln['text']}")
+                   f"{','.join(ln.get('events') or [])} | {text}")
     return "\n".join(out) + "\n"
 
 
@@ -326,8 +340,16 @@ def script_from_text(text: str) -> list[dict[str, Any]]:
         at = parse_clock(m.group(3))
         if at is None:
             continue
-        out.append({"id": m.group(1) if m.group(1) != "+" else "", "beat": m.group(2), "at": float(at),
-                    "type": m.group(4), "events": expand_ids(m.group(5)), "text": m.group(6)})
+        row = {"id": m.group(1) if m.group(1) != "+" else "", "beat": m.group(2), "at": float(at),
+               "type": m.group(4), "events": expand_ids(m.group(5)), "text": m.group(6)}
+        if row["type"] == "scene":   # [原声播放 34:23-35:01]: the stretch of the film that plays by itself
+            rng = _PLAY_RANGE.search(row["text"])
+            a, b = (parse_clock(rng.group(1)), parse_clock(rng.group(2))) if rng else (None, None)
+            if a is None or b is None or b <= a:
+                continue
+            row["at"] = float(a)
+            row["play"] = {"start": float(a), "end": float(b)}
+        out.append(row)
     if not out:
         raise ValueError("解说稿里没有读到任何一句。每行的格式是：L012 | B3 | 34:23 | fact | E031 | 解说词")
     for k, ln in enumerate(out, 1):

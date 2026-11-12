@@ -39,6 +39,7 @@ from . import sdrproxy
 from . import story as story_lib
 from . import themeplan as TP
 from . import themequotes as TQ
+from . import playscene as PS
 from . import subocr as subocr_lib
 from . import review_guard
 from . import tuning
@@ -119,6 +120,7 @@ def _settings(p: dict[str, Any], cfg: Config) -> dict[str, Any]:
         "quotes": bool(p.get("quotes", True)),
         "orig_quotes": bool(p.get("orig_quotes", True)),   # quote lines play the film's own sound where it is found
         "orig_max": int(p.get("orig_max") or 0),
+        **PS.settings(p, cfg),   # play-through scenes (playscene.py): None = automatic, 0 = off, n = at most n
         "hook_note": p.get("hook_note", ""),
         "ending_note": p.get("ending_note", ""),
         "extra": p.get("extra", ""),
@@ -550,12 +552,15 @@ def _parse_at(v: Any) -> float | None:
 
 
 async def _write_lines(ctx: TaskContext, cfg: Config, s: dict[str, Any], prep: Prep, rows: list[dict[str, Any]],
-                       payload: dict[str, Any], theme: dict[str, Any], writer: ThemeWriter, report: dict[str, Any]
+                       payload: dict[str, Any], theme: dict[str, Any], writer: ThemeWriter, report: dict[str, Any],
+                       play: list[dict[str, Any]] | None = None
                        ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """-> (beats, lines). The lines are plain dicts: id, text, type, beat, events, at, role."""
+    """-> (beats, lines). The lines are plain dicts: id, text, type, beat, events, at, role.
+    play: scenes the film plays by itself (playscene.py); their events are not narrated."""
     by_id = {r["id"]: r for r in rows}
     cps = _cps(s["rate"])
-    budget_chars = s["target_sec"] * cps * 0.9
+    play = list(play or [])
+    budget_chars = max(0.4 * s["target_sec"], s["target_sec"] - PS.seconds_of(play)) * cps * 0.9
     total_lines = max(24, round(budget_chars / 20))
     cast = _cast_text(payload.get("characters") or [])
     ctx.progress(36, "按主题搭结构：冷开场、主线、核心揭示、终章…")
@@ -563,6 +568,8 @@ async def _write_lines(ctx: TaskContext, cfg: Config, s: dict[str, Any], prep: P
     beats = await writer.plan_beats(theme, rows, cast, total_lines, s["target_sec"] / 60, s["hook_note"], s["extra"],
                                     storyline=prep.storyline_brief, overview=overview_on)
     beats = _fix_beats(beats, rows, theme, total_lines, overview=overview_on)
+    hosts = _play_hosts(play, beats, rows)   # {scene id: the beat it belongs to}; the events of a scene leave the beats
+    report["play_hosts"] = hosts
     has_overview = any(b["role"] == "overview" for b in beats)
     report["beats"] = [{**{k: b[k] for k in ("id", "role", "title", "lines", "events")}, "era": b.get("era", TP.PRESENT)}
                        for b in beats]
@@ -611,7 +618,8 @@ async def _write_lines(ctx: TaskContext, cfg: Config, s: dict[str, Any], prep: P
                                       already=cold_texts if cold_events & {e["id"] for e in evs} else None,
                                       era=era, transition=transition,
                                       storyline=prep.storyline if role == "overview" else prep.storyline_brief,
-                                      overview_done=has_overview, after_overview=after_overview)
+                                      overview_done=has_overview, after_overview=after_overview,
+                                      play_note=PS.note_for([p for p in play if hosts.get(p["id"]) == beat["id"]]))
         if role not in BODY_ROLES:
             prev_era = era
         lo = max(s["start_sec"], min(e["start"] for e in evs) - 40)
@@ -637,6 +645,11 @@ async def _write_lines(ctx: TaskContext, cfg: Config, s: dict[str, Any], prep: P
                 pick = evs[min(len(evs) - 1, int(k * len(evs) / max(1, len(got))))]
                 at = pick["start"]
             used = [e for e in expand_ids_safe(ln.get("events")) if e in by_id]
+            if play and role not in ("essay", "overview"):   # a picture inside a scene that plays by itself is not for a line
+                inner = next((p for p in play if PS.inside(float(at), [p])), None)
+                if inner is not None:
+                    at = float(inner["end"]) + 0.3
+                    used = [e for e in used if e not in PS.covered_events([by_id[x] for x in used], [inner])]
             mine.append({"text": text, "type": typ, "beat": beat["id"], "events": used, "at": float(at),
                          "role": "hook" if role == "cold_open" else ("outro" if role == "essay" else ("overview" if role == "overview" else ""))})
         lines += mine
@@ -648,6 +661,92 @@ async def _write_lines(ctx: TaskContext, cfg: Config, s: dict[str, Any], prep: P
         ln["id"] = f"L{k:03d}"
     report["lines_written"] = len(lines)
     return beats, lines
+
+
+async def _plan_play(ctx: TaskContext, cfg: Config, s: dict[str, Any], prep: Prep, rows: list[dict[str, Any]],
+                     theme: dict[str, Any], writer: ThemeWriter, tdir: Path, report: dict[str, Any]) -> list[dict[str, Any]]:
+    """The scenes that play by themselves (playscene.py): chosen before the lines are written, cached with the other work."""
+    n = PS.count_for(s["target_sec"] / 60, s["play_scenes"])
+    info: dict[str, Any] = {"enabled": n > 0, "wanted": n}
+    report["play_scenes"] = info
+    if n <= 0 or s["script_text"].strip():   # an edited script carries its own scenes
+        return []
+    ctx.progress(34, f"挑 {n} 处交给原片自己讲的高潮（留白段）…")
+    cold = (theme.get("cold_open") or {}).get("event")
+    reveal = (theme.get("reveal") or {}).get("event") or ""
+    avoid = [(float(r["start"]), float(r["end"])) for r in rows if r["id"] == cold]
+    language = str(prep.tr.get("language") or "")
+    key = {**prep.key, "v": 2, "n": n, "min": s["play_min_sec"], "max": s["play_max_sec"], "gap": s["play_gap_sec"],
+           "lang": language, "start": s["start_sec"], "cutoff": round(prep.cutoff, 1), "reveal": reveal,
+           "avoid": [list(a) for a in avoid], "thesis": _hash(theme.get("thesis", "")),
+           "events": _hash(*[f"{e['id']}:{e['start']:.0f}:{e['importance']}" for e in prep.ledger])}
+    try:
+        max_chars = int(float(cfg.get("asr", "max_line_chars") or 18))
+    except (KeyError, StopIteration, ValueError, TypeError):
+        max_chars = 18
+
+    async def make() -> dict[str, Any]:
+        return await PS.plan(writer, prep.ledger, prep.segments, prep.cuts, s["start_sec"], prep.cutoff, n=n,
+                             thesis=str(theme.get("thesis") or ""), min_sec=s["play_min_sec"], max_sec=s["play_max_sec"],
+                             min_gap=s["play_gap_sec"], avoid=avoid, reveal=reveal, max_chars=max_chars)
+    try:
+        res = await _cached(tdir / "playscenes.json", key, make) or {"scenes": [], "info": {}}
+    except Exception as e:  # noqa: BLE001 - without them the commentary is made as before
+        info["error"] = str(e)[:200]
+        return []
+    info.update(res.get("info") or {})
+    info["scenes"] = PS.brief(res["scenes"])
+    return res["scenes"]
+
+
+def _play_hosts(play: list[dict[str, Any]], beats: list[dict[str, Any]], rows: list[dict[str, Any]]) -> dict[str, str]:
+    """-> {scene id: id of the beat the scene belongs to}: the beat that tells the scene's events, else the last beat of the
+    main line that begins before the scene. The events of a scene are taken out of the beats: the film tells them itself
+    (the overview, which tells the whole film in a few lines, keeps them)."""
+    if not play:
+        return {}
+    by_id = {r["id"]: r for r in rows}
+    story = [b for b in beats if b["role"] not in ("cold_open", "essay", "overview") and b.get("events")]
+    hosts: dict[str, str] = {}
+    gone: set[str] = set()
+    for sc in play:
+        covered = PS.covered_events(rows, [sc])
+        host = next((b for b in story if covered & set(b["events"])), None)
+        if host is None:
+            before = [b for b in story if by_id[b["events"][0]]["start"] <= float(sc["start"])]
+            host = max(before, key=lambda b: by_id[b["events"][0]]["start"], default=None)
+        if host is None:
+            continue
+        hosts[sc["id"]] = host["id"]
+        gone |= covered
+    for b in beats:
+        if b["role"] not in ("overview", "cold_open", "essay"):
+            b["events"] = [e for e in b["events"] if e not in gone]
+    return hosts
+
+
+def _insert_play(lines: list[dict[str, Any]], beats: list[dict[str, Any]], play: list[dict[str, Any]],
+                 hosts: dict[str, str]) -> list[dict[str, Any]]:
+    """The scenes go into the written lines: in their beat, after the last line whose picture comes before the scene (a beat
+    with no line left gets the scene after the lines of the beats before it)."""
+    order = [b["id"] for b in beats]
+    for sc in sorted(play, key=lambda p: float(p["start"])):
+        bid = hosts.get(sc["id"])
+        if not bid:
+            continue
+        mine = [k for k, ln in enumerate(lines) if ln["beat"] == bid]
+        if mine:
+            before = [k for k in mine if float(lines[k]["at"]) < float(sc["start"]) + 0.5]
+            pos = before[-1] + 1 if before else mine[0]
+        else:
+            earlier = set(order[:order.index(bid)]) if bid in order else set()
+            prev = [k for k, ln in enumerate(lines) if ln["beat"] in earlier]
+            pos = prev[-1] + 1 if prev else 0
+        lines.insert(pos, {"id": "", "text": "", "type": "scene", "beat": bid, "events": list(sc.get("events") or []),
+                           "at": float(sc["start"]), "role": "", "play": dict(sc)})
+    for k, ln in enumerate(lines, 1):
+        ln["id"] = f"L{k:03d}"
+    return lines
 
 
 def expand_ids_safe(v: Any) -> list[str]:
@@ -861,13 +960,17 @@ async def _originals(ctx: TaskContext, cfg: Config, s: dict[str, Any], src: Path
         return 0
     language = str(prep.tr.get("language") or "")
     max_n = s["orig_max"] or TQ.max_originals(s["target_sec"] / 60)
-    key = {**prep.key, "v": 1, "lang": language, "start": s["start_sec"], "cutoff": round(prep.cutoff, 1),
-           "lines": _hash(*[f"{ln.id}{ln.text}{ln.at:.1f}" for ln in quotes])}
+    scenes = [{"start": ln.orig["start"], "end": ln.orig["end"]} for ln in lines if ln.orig.get("kind") == "scene"]
+    key = {**prep.key, "v": 2, "lang": language, "start": s["start_sec"], "cutoff": round(prep.cutoff, 1),
+           "lines": _hash(*[f"{ln.id}{ln.text}{ln.at:.1f}" for ln in quotes]),
+           "scenes": _hash(*[f"{p['start']:.1f}-{p['end']:.1f}" for p in scenes])}
 
     async def make() -> dict[str, Any]:
         def prog(done: int, n: int) -> None:
             ctx.progress(52, f"在原片里找 {n} 句原话的原声（{done}/{n}）…")
         found = await TQ.pick_originals(writer, lines, prep.segments, s["start_sec"], prep.cutoff, language, prog)
+        # the film's voice in a scene that plays by itself is already there
+        found = {i: f for i, f in found.items() if not PS.overlaps(f["start"], f["end"], scenes)}
         notes: list[str] = []
         details: list[dict[str, Any]] = []
         if found:
@@ -980,6 +1083,10 @@ async def make_theme_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient
     cast = _cast_text(payload.get("characters") or [])
     names = [c.get("name", "") for c in payload.get("characters") or [] if isinstance(c, dict)]
 
+    stages.mark("留白段")
+    # ---- the scenes the film plays by itself, chosen before the lines are written ----------------------------------------
+    play = await _plan_play(ctx, cfg, s, prep, rows, theme, writer, tdir, report)
+
     stages.mark("写解说")
     # ---- the lines ---------------------------------------------------------------------------------------------
     beats: list[dict[str, Any]]
@@ -991,22 +1098,26 @@ async def make_theme_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient
             beats = [{"id": "B1", "role": "story", "title": "", "mood": ""}]
         beat_role = {b["id"]: b.get("role", "story") for b in beats}
         raw = [{"id": e["id"], "text": e["text"], "type": e["type"], "beat": e["beat"] or beats[0]["id"],
-                "events": e["events"], "at": e["at"],
+                "events": e["events"], "at": e["at"], **({"play": e["play"]} if e.get("play") else {}),
                 "role": "hook" if beat_role.get(e["beat"]) == "cold_open" else (
                     "outro" if e["type"] == "essay" else ("overview" if beat_role.get(e["beat"]) == "overview" else ""))}
                for e in edited]
         for k, ln in enumerate(raw, 1):
             ln["id"] = f"L{k:03d}"
     else:
-        wkey = {**prep.key, "v": 4, "theme": _hash(TP.theme_to_text(theme)), "min": round(s["target_sec"] / 60, 1),
+        wkey = {**prep.key, "v": 5, "theme": _hash(TP.theme_to_text(theme)), "min": round(s["target_sec"] / 60, 1),
                 "humor": s["humor"], "quotes": s["quotes"], "extra": s["extra"], "hook": s["hook_note"],
                 "end": s["ending_note"], "rate": s["rate"], "events": _hash(story_lib.to_text(prep.ledger)),
                 **({"overview": 1} if s.get("overview") else {}),
+                **({"play": _hash(*[f"{p['start']}-{p['end']}-{p.get('lead_in', '')}-{json.dumps(p.get('subs') or [], ensure_ascii=False)}"
+                                    for p in play])} if play else {}),
                 **({"storyline": _hash(prep.storyline_brief)} if prep.storyline_brief else {})}
 
         async def make_lines() -> dict[str, Any]:
-            b, ls = await _write_lines(ctx, cfg, s, prep, rows, payload, theme, writer, report)
+            b, ls = await _write_lines(ctx, cfg, s, prep, rows, payload, theme, writer, report, play)
             ls = await _tidy(ctx, s, ls, rows, payload, writer, report, prep, b)
+            if play:   # after the clean-up: the scenes have no text to clean
+                ls = _insert_play(ls, b, play, report.get("play_hosts") or {})
             return {"beats": b, "lines": ls, "tidy": report.get("tidy")}
         written = await _cached(tdir / "lines.json", wkey, make_lines)
         beats, raw = written["beats"], written["lines"]
@@ -1019,6 +1130,31 @@ async def make_theme_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient
     mood_by_beat = {b["id"]: b.get("mood", "") for b in beats}
     lines = [Line(id=r["id"], text=r["text"], type=r["type"], beat=r["beat"], act=acts_by_beat.get(r["beat"], 1),
                   role=r.get("role", ""), events=r.get("events") or [], at=float(r["at"])) for r in raw]
+    # the scenes that play by themselves: no text, the stretch of the film is the line (`orig`, kind "scene")
+    scene_subs_todo: list[Line] = []
+    for ln, r in zip(lines, raw):
+        pl = r.get("play") if r["type"] == "scene" else None
+        if pl:
+            a = max(s["start_sec"], float(pl["start"]))
+            b = min(prep.cutoff - 0.5, float(pl["end"]))
+            if b - a < 3.0:
+                ln.type = "drop"
+                continue
+            ln.text, ln.kind, ln.at = "", "quote", a
+            ln.audio_dur = round(b - a, 3)
+            ln.orig = {"start": a, "end": b, "conf": "high", "heard": "", "kind": "scene", "subs": list(pl.get("subs") or []),
+                       "event_texts": list(pl.get("event_texts") or []), "why": str(pl.get("why") or "")}
+            if "subs" not in pl:
+                scene_subs_todo.append(ln)
+        elif r["type"] == "scene":
+            ln.type = "drop"
+    lines = [ln for ln in lines if ln.type != "drop"]
+    for ln in scene_subs_todo:   # a scene from an edited script: its dialogue as subtitles
+        cues, note = await PS.scene_subs(writer, {"start": ln.orig["start"], "end": ln.orig["end"]}, prep.segments,
+                                         int(float(cfg.get("asr", "max_line_chars") or 18)))
+        ln.orig["subs"] = cues
+        if note:
+            report.setdefault("play_scenes", {}).setdefault("notes", []).append(f"{ln.id} {note}")
     # ---- read-through: the lines against the whole film (a claim a later scene undoes, the wrong person, a result that is not there)
     report["proofread"] = {}
     if s["proofread"] and not s["script_text"].strip():   # a script the user edited is left as written
@@ -1035,7 +1171,7 @@ async def make_theme_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient
                 kind: str = "narr"
                 review: dict[str, Any] = field(default_factory=dict)
 
-            ps = [P(ln.id, ln.text, ln.role, ln.at) for ln in lines if ln.type != "quote"]
+            ps = [P(ln.id, ln.text, ln.role, ln.at) for ln in lines if ln.type not in ("quote", "scene")]
             return await proofread_lib.run(writer, ps, prep.scenes, prep.segments, prep.vis_by, prep.storyline, cast,
                                            int(s.get("check_concurrency") or 4))
         try:
@@ -1057,7 +1193,7 @@ async def make_theme_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient
         lines.append(Line(id="L999" if "L999" not in used else "L9999", text=END_LINE, type="essay", beat=last.beat,
                           act=last.act, role="outro", at=last.at))
     cps = _cps(s["rate"])
-    est_total = sum(TP.cn_len(ln.text) / cps + 0.15 + GAP for ln in lines)
+    est_total = sum((ln.audio_dur if ln.orig else TP.cn_len(ln.text) / cps + 0.15 + GAP) for ln in lines)
     report["estimated_sec"] = round(est_total)
     script = TP.script_to_text([asdict(ln) for ln in lines], theme, beats, est_total)
     (tdir / "script.txt").write_text(script, encoding="utf-8")
@@ -1199,6 +1335,7 @@ async def make_theme_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient
                f"配音回听：可疑 {asr_stats['flagged']} 句，读错重配 {asr_stats['misread']} 句。\n"
                f"原声：{n_orig} 处用了角色自己的声音"
                f"（{report['originals']['quote_lines']} 句原话里找到 {report['originals'].get('found', 0)} 处可用）。\n"
+               f"{_play_line(lines, report)}"
                f"整理文案：{_tidy_line(report.get('tidy') or {})}\n"
                f"{_proof_line(report.get('proofread') or {})}"
                f"{posters_lib.summary_line(report['posters'])}"
@@ -1208,6 +1345,20 @@ async def make_theme_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient
                + result["export_line"])
     return {"summary": summary, "project": result["project"], "work_dir": str(tdir), "video": result["video"], "title": title,
             "duration_sec": result["duration_sec"], "narration_lines": len(lines), "theme": theme["thesis"]}
+
+
+def _play_line(lines: list[Line], report: dict[str, Any]) -> str:
+    scenes = [ln for ln in lines if ln.orig.get("kind") == "scene"]
+    info = report.get("play_scenes") or {}
+    if scenes:
+        secs = sum(ln.orig["end"] - ln.orig["start"] for ln in scenes)
+        return (f"高潮留白段：{len(scenes)} 处交给原片自己讲（共 {secs:.0f} 秒，带原声、配乐关掉、对白显示成字幕），"
+                "时间线上有绿色标记，可以拖边界。\n")
+    if info.get("error"):
+        return f"高潮留白段未能生成：{str(info['error'])[:80]}\n"
+    if info.get("enabled"):
+        return "高潮留白段：没有找到合适的片段。\n"
+    return ""
 
 
 def _proof_line(pr: dict[str, Any]) -> str:
@@ -1482,7 +1633,8 @@ async def _build(ctx: TaskContext, cfg: Config, sc: ShotcutClient, s: dict[str, 
         orig_clips = []
         for ln, p, n in orig_lines:
             q = await loudness(cfg, src, ln.src_in, ln.src_out - ln.src_in)
-            ln.orig["gain_db"] = 0.0 if q is None else round(max(-6.0, min(12.0, voice_lufs - q)), 1)
+            top = PS.MAX_GAIN_DB if ln.orig.get("kind") == "scene" else 12.0
+            ln.orig["gain_db"] = 0.0 if q is None else round(max(-6.0, min(top, voice_lufs - q)), 1)
             f0 = fr(ln.src_in)
             orig_clips.append({"path": str(src), "in": f0, "out": f0 + n, "position": p, "gain_db": ln.orig["gain_db"]})
         await sc.call("timeline.place_clips", track=a_orig, clips=orig_clips, label="AI 主题解说：原声")
@@ -1504,6 +1656,9 @@ async def _build(ctx: TaskContext, cfg: Config, sc: ShotcutClient, s: dict[str, 
     max_chars = float(cfg.get("asr", "max_line_chars") or 18)
     for (ln, p, _n) in layout:
         t0 = p / fps
+        if ln.orig.get("kind") == "scene":   # the dialogue of a scene that plays by itself, at its own times
+            cues += PS.timeline_cues(float(ln.orig["start"]), float(ln.orig["end"]), ln.orig.get("subs") or [], t0)
+            continue
         cues += segments_to_cues([{"start": t0, "end": t0 + ln.audio_dur, "text": VL.strip_tags(ln.text)}], max_chars)
     srt = tdir / "commentary.srt"
     srt.write_text(to_srt(cues), encoding="utf-8", newline="\n")
@@ -1535,6 +1690,10 @@ MARKER_PREFIX = "AI审查"
 def _markers(layout: list[tuple[Line, int, int]], fps: float) -> list[dict[str, Any]]:
     out = []
     for (ln, p, n) in layout:
+        if ln.orig.get("kind") == "scene":
+            out.append({"start": p, "end": max(p, p + n - 1), "color": "#43a047",
+                        "text": f"{MARKER_PREFIX}·留白｜{ln.id} {PS.marker_text(ln.orig)}"[:180]})
+            continue
         if ln.review.get("verdict") == "mismatch":
             out.append({"start": p, "end": max(p, p + n - 1), "color": "#e53935",
                         "text": f"{MARKER_PREFIX}·画面｜{ln.id} 画面和解说对不上：{ln.review.get('seen', '')} ｜ {ln.text}"[:180]})
@@ -1591,6 +1750,7 @@ async def _place_bgm(ctx: TaskContext, cfg: Config, sc: ShotcutClient, s: dict[s
         voice_tl.add_voice(p / fps, env, float(ln.orig.get("gain_db", 0.0)) if ln.orig else 0.0, quote=bool(ln.orig))
     await asyncio.gather(*(voice_env(ln, p, n) for (ln, p, n) in layout))
     quote_spans = [(p, p + n) for (ln, p, n) in layout if ln.orig]
+    play_spans = [(p, p + n) for (ln, p, n) in layout if ln.orig.get("kind") == "scene"]   # the music is off under these
     bgm_clips: list[dict[str, Any]] = []
     mix_report: list[dict[str, Any]] = []
     used: list[str] = []
@@ -1628,8 +1788,9 @@ async def _place_bgm(ctx: TaskContext, cfg: Config, sc: ShotcutClient, s: dict[s
         for x, y in zip(pts, pts[1:]):
             off = (x - a0) % blen
             ducked = any(qa <= x < qb for qa, qb in quote_spans)
+            off_air = any(qa <= x < qb for qa, qb in play_spans)
             bgm_clips.append({"path": str(path), "in": off, "out": off + (y - x), "position": x,
-                              "gain_db": round(plan["gain"] - (duck if ducked else 0.0), 1)})
+                              "gain_db": round(plan["gain"] - (PS.DUCK_DB if off_air else duck if ducked else 0.0), 1)})
         used.append(f"第{act_no}幕：{pick['title']}")
     report["mix"] = mix_report
     if bgm_clips:
