@@ -1,4 +1,4 @@
-"""一键发布: upload a finished video to 抖音 and 微信视频号 by driving the creator websites in a real
+"""一键发布: upload a finished video to 抖音, 微信视频号 and B站 (bilibili) by driving the creator websites in a real
 Google Chrome window (through Playwright; AICUT_CHROME can point at chrome.exe).
 
 Login: every platform has its own browser profile in %LOCALAPPDATA%\\aicut\\publish\\<platform>\\profile
@@ -44,9 +44,13 @@ PLATFORMS: dict[str, Platform] = {
                        "creator-micro/content/manage"),
     "channels": Platform("channels", "微信视频号", "微信", "https://channels.weixin.qq.com/platform",
                          "/platform/post/list"),
+    "bilibili": Platform("bilibili", "B站", "哔哩哔哩 App",
+                         "https://member.bilibili.com/platform/upload/video/frame?page_from=creative_home_top_upload",
+                         "/platform/upload/video/frame?success"),
 }
 ALIASES = {"抖音": "douyin", "douyin": "douyin", "视频号": "channels", "微信视频号": "channels", "wechat": "channels",
-           "weixin": "channels", "channels": "channels", "tencent": "channels"}
+           "weixin": "channels", "channels": "channels", "tencent": "channels",
+           "b站": "bilibili", "哔哩哔哩": "bilibili", "bilibili": "bilibili", "bili": "bilibili", "bstation": "bilibili"}
 VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi"}
 LOGIN_TIMEOUT = 300  # seconds to scan the QR code
 MANUAL_TIMEOUT = 1800  # seconds the user has to finish by hand
@@ -62,7 +66,7 @@ class PublishError(RuntimeError):
 def resolve(name: str) -> Platform:
     key = ALIASES.get((name or "").strip().lower(), ALIASES.get((name or "").strip(), ""))
     if key not in PLATFORMS:
-        raise PublishError(f"不支持的平台“{name}”（支持：抖音 douyin、微信视频号 channels）")
+        raise PublishError(f"不支持的平台“{name}”（支持：抖音 douyin、微信视频号 channels、B站 bilibili）")
     return PLATFORMS[key]
 
 
@@ -282,6 +286,14 @@ async def login_state(page, key: str) -> str:
         if await _any_text_visible(page, ["高清发布", "发布视频", "内容管理", "数据中心"], exact=False):
             return "in"
         return "unknown"
+    if key == "bilibili":
+        if "passport.bilibili.com" in url:
+            return "out"
+        if "member.bilibili.com" not in url:
+            return "unknown"
+        # the creator centre may redirect to the login page a moment after loading: the session cookie decides
+        names = {c.get("name") for c in await page.context.cookies("https://www.bilibili.com")}
+        return "in" if "SESSDATA" in names else "out"
     # channels
     if "login.html" in url or any("open.weixin.qq.com/connect" in (f.url or "") for f in page.frames):
         return "out"
@@ -300,7 +312,7 @@ async def wait_login_state(page, key: str, timeout: float = 30) -> str:
         state = await login_state(page, key)
         if state != "unknown":
             # the 视频号 shell redirects to login.html a moment after loading: confirm "in" once more
-            if state == "in" and key == "channels":
+            if state == "in" and key in ("channels", "bilibili"):
                 await asyncio.sleep(2)
                 state = await login_state(page, key)
             return state
@@ -316,6 +328,11 @@ async def _account_name(page, key: str) -> str:
                 ".catch(() => ({}))"), 10)
             user = (data or {}).get("user") or {}
             return str(user.get("nickname") or "")[:40]
+        if key == "bilibili":
+            data = await asyncio.wait_for(page.evaluate(
+                "fetch('https://api.bilibili.com/x/web-interface/nav', {credentials: 'include'})"
+                ".then(r => r.json()).catch(() => ({}))"), 10)
+            return str(((data or {}).get("data") or {}).get("uname") or "")[:40]
         for sel in (".finder-nickname", "[class*='finder-nickname']", ".account-name", "[class*='nickname']"):
             el = await _find(page, sel)
             if el is not None:
@@ -660,6 +677,118 @@ async def _channels_submit(page, progress: Progress) -> None:
     raise PublishError("点了“发表”但页面没有跳转")
 
 
+BILI_DECLARATIONS = {"内容为个人观点或见解": "个人观点，仅供参考", "内容由AI生成": "含AI生成内容",
+                     "内容为转载信息": "内容为转载", "": "内容无需标注"}   # the choices of the 创作声明 list (it is required)
+BILI_DONE_TEXT = ["稿件投递成功", "投稿成功", "稿件提交成功"]
+
+
+async def _bili_dismiss(page) -> None:
+    """The creator centre greets with 知道了 / notification dialogs that cover the form."""
+    for _ in range(3):
+        if not await _click_text(page, ["知道了"], exact=True):
+            return
+        await asyncio.sleep(0.6)
+
+
+async def _bili_done(page) -> bool:
+    return "upload-manager" in (page.url or "") or bool(await _any_text_visible(page, BILI_DONE_TEXT, exact=False))
+
+
+async def _bili_fill(page, job: Job, progress: Progress, notes: list[str]) -> None:
+    if "upload/video/frame" not in page.url or await _bili_done(page):
+        await page.goto(PLATFORMS["bilibili"].start_url, wait_until="domcontentloaded", timeout=90000)
+    file_input = await _wait_find(page, 'input[type="file"]', 60, visible=False, what="上传视频的按钮")
+    await file_input.set_input_files(job.file)
+    progress("B站：上传视频中…")
+    title = await _wait_find(page, 'input[placeholder*="稿件标题"]', 180, what="标题输入框")
+    await _bili_dismiss(page)
+    await title.fill(job.title[:80])
+    # 封面 is required and empty at first: take the first of the system's suggestions
+    cover = await _wait_find(page, ".group-cards .img-item-cover", 60, what="推荐封面")
+    with suppress(Exception):
+        await cover.click(timeout=5000)
+        await asyncio.sleep(1.5)
+        await _click_text(page, ["完成", "确定"], exact=True)   # the cover cropper, when it opens
+    # 创作声明 is required: the list has no "none", so "不声明" is 内容无需标注
+    want = BILI_DECLARATIONS.get(job.declaration, BILI_DECLARATIONS["内容为个人观点或见解"])
+    select = await _find(page, 'input[placeholder*="创作声明"]')
+    ok = False
+    if select is not None:
+        for _ in range(3):
+            await select.click()
+            await asyncio.sleep(0.8)
+            opt = page.get_by_text(want, exact=True)
+            if await _visible(opt):
+                await opt.first.click(timeout=5000)
+                await asyncio.sleep(0.5)
+                ok = True
+                break
+            await _bili_dismiss(page)
+    if not ok:
+        notes.append(f"B站：没能把创作声明设成“{want}”（这一项必填，发布前要在窗口里选）")
+    # topics: replace the tags the site suggested by ours
+    if job.tags:
+        box = await _find(page, 'input[placeholder*="按回车键Enter创建标签"]')
+        if box is not None:
+            for _ in range(12):
+                x = await _find(page, ".label-item-v2-container svg.close, .label-item-v2-container .close")
+                if x is None:
+                    break
+                with suppress(Exception):
+                    await x.click(timeout=2000)
+                await asyncio.sleep(0.2)
+            for tag in job.tags[:10]:
+                await box.click()
+                await page.keyboard.insert_text(tag[:20])
+                await page.keyboard.press("Enter")
+                await asyncio.sleep(0.4)
+        else:
+            notes.append("B站：没找到标签输入框")
+    body = job.description.strip()
+    if body:
+        editor = await _find(page, ".ql-editor")
+        if editor is not None:
+            await editor.click()
+            await page.keyboard.insert_text(body[:2000])
+        else:
+            notes.append("B站：没找到简介输入框")
+    started = time.monotonic()
+    while True:   # the page lets you submit before the upload ends, but the video must be there when it is checked
+        _alive(page)
+        await _bili_dismiss(page)
+        if await _any_text_visible(page, ["上传完成"], exact=False):
+            break
+        if await _any_text_visible(page, ["上传失败"], exact=False):
+            raise PublishError("B站上传失败（网络或代理可能拦了上传）")
+        waited = time.monotonic() - started
+        if waited > UPLOAD_TIMEOUT:
+            raise PublishError("B站上传超时")
+        pct = ""
+        with suppress(Exception):
+            m = re.search(r"(\d{1,3}(?:\.\d+)?)%", await page.evaluate("document.body.innerText"))
+            pct = m.group(0) if m else ""
+        progress(f"B站：上传视频中… {pct}（{int(waited)} 秒）")
+        await asyncio.sleep(2)
+
+
+async def _bili_submit(page, progress: Progress) -> None:
+    deadline = time.monotonic() + 600
+    while time.monotonic() < deadline:
+        _alive(page)
+        if await _bili_done(page):
+            return
+        await _bili_dismiss(page)
+        btn = await _find(page, "span.submit-add")
+        if btn is not None:
+            with suppress(Exception):
+                await btn.click(timeout=3000)
+        for _ in range(8):
+            await asyncio.sleep(0.5)
+            if await _bili_done(page):
+                return
+    raise PublishError("点了“立即投稿”但没有看到投稿成功的页面（必填项没填完？）")
+
+
 async def _wait_manual(page, key: str, progress: Progress, reason: str) -> str:
     """The user finishes in the window: 'published' when the success page shows, 'closed' otherwise."""
     p = PLATFORMS[key]
@@ -672,7 +801,10 @@ async def _wait_manual(page, key: str, progress: Progress, reason: str) -> str:
         if page.is_closed():
             return "closed"
         url = page.url or ""
-        if p.success in url or (key == "channels" and "/post/" in url and "/post/create" not in url):
+        if key == "bilibili":
+            if await _bili_done(page):
+                return "published"
+        elif p.success in url or (key == "channels" and "/post/" in url and "/post/create" not in url):
             return "published"
         await asyncio.sleep(1.5)
     return "timeout"
@@ -685,8 +817,8 @@ async def publish_one(key: str, job: Job, progress: Progress) -> dict[str, Any]:
         async with open_browser(key) as (_ctx, page):
             account = await ensure_login(page, key, progress)
             progress(f"{p.label}：打开发布页…")
-            fill = _douyin_fill if key == "douyin" else _channels_fill
-            submit = _douyin_submit if key == "douyin" else _channels_submit
+            fill = {"douyin": _douyin_fill, "channels": _channels_fill, "bilibili": _bili_fill}[key]
+            submit = {"douyin": _douyin_submit, "channels": _channels_submit, "bilibili": _bili_submit}[key]
             result = "published"
             try:
                 await fill(page, job, progress, notes)
@@ -727,7 +859,7 @@ async def suggest(cfg: Config, file: str = "", context_text: str = "") -> dict[s
             from .shortvideo import _frame
 
             frame = await _frame(cfg, Path(file), work_dir_safe() / "publish-frame.jpg", 1.5)
-    text = ("要把一条短视频发到抖音和微信视频号，帮我写发布文案。\n"
+    text = ("要把一条短视频发到抖音、微信视频号和B站，帮我写发布文案。\n"
             f"视频文件名：{Path(file).stem if file else '（未知）'}\n"
             + (f"视频里的字幕 / 旁白：\n{context_text[:2500]}\n" if context_text.strip() else "")
             + "要求：标题 10-25 字，有吸引力但不标题党，不要书名号和表情；简介 1-2 句；3-5 个话题标签，"
@@ -774,7 +906,7 @@ async def publish_video(ctx, cfg: Config, sc, *, file: str = "", platforms: list
                         title: str = "", description: str = "", tags: Any = None, declaration: str = DEFAULT_DECLARATION,
                         auto_submit: bool = True, export_first: bool = False) -> dict[str, Any]:
     keys: list[str] = []
-    for name in platforms or ["douyin", "channels"]:
+    for name in platforms or ["douyin", "channels"]:   # B站 only when asked for
         k = resolve(name).key
         if k not in keys:
             keys.append(k)

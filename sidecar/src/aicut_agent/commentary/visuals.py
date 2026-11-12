@@ -31,7 +31,7 @@ META_ANY = re.compile(r"(?:此时|这时|此刻)[，,]?(?:的)?(?:画面|图像|
 # The tags the event chain puts in front of storyline facts ("【结局】…"). They are notes for the writer: the model sometimes
 # copies one into the line it writes, and it was then voiced and subtitled.
 EVENT_LABEL = re.compile(
-    r"[【\[](?:规则|身份|叙事层次|真相|结局|动机|推断|推测|背景|转折|反转|高潮|伏笔|线索|细节|行动|危机|揭秘|悬念)[】\]]\s*[:：]?"
+    r"[【\[](?:规则|身份|叙事层次|真相|结局|动机|推断|推测|背景|转折|反转|高潮|伏笔|线索|细节|行动|危机|揭秘|悬念|高光)[】\]]\s*[:：]?"
 )
 LEADING_TAG = re.compile(r"^[\s，,：:]*[【\[][^】\]]{1,8}[】\]]\s*[:：]?\s*")
 LEADING_COLON_TAG = re.compile(r"^[\s，,：:]*(?:真相|结局|背景|动机|身份|规则|叙事层次|反转|伏笔|推测|推断)[:：]\s*")
@@ -121,6 +121,30 @@ def find_gaps(segments: list[dict[str, Any]], start: float, cutoff: float,
             step = (p1 - p0) / n
             gaps += [(round(p0 + k * step, 2), round(p0 + (k + 1) * step, 2)) for k in range(n)]
     return gaps
+
+
+CLIMAX_FRAC = 0.12     # the last 12% of the story is the showdown: its wordless picture is never dropped by a cap
+CLIMAX_MIN_GAP = 3.0   # ... and wordless stretches of 3 s (not 8 s) are looked at there: the kill is a few seconds long
+
+
+def climax_from(start: float, cutoff: float) -> float:
+    """Where the showdown zone begins (the last CLIMAX_FRAC of the story between start and cutoff)."""
+    return round(cutoff - CLIMAX_FRAC * max(0.0, cutoff - start), 2)
+
+
+def add_climax_gaps(gaps: list[tuple[float, float]], segments: list[dict[str, Any]], start: float, cutoff: float,
+                    excluded: list[tuple[float, float]] | None) -> list[tuple[float, float]]:
+    """The showdown of a creature feature / thriller is a run of short wordless beats between screams and shots (a
+    snake swallowing a man is three seconds). Stretches of CLIMAX_MIN_GAP+ seconds in the last part of the story are
+    added to the gaps (those that are mostly inside a gap already are not)."""
+    cf = climax_from(start, cutoff)
+    extra = find_gaps(segments, cf, cutoff, excluded, min_gap=CLIMAX_MIN_GAP)
+    out = list(gaps)
+    for e0, e1 in extra:
+        inside = sum(max(0.0, min(e1, g1) - max(e0, g0)) for g0, g1 in gaps)
+        if inside < 0.5 * (e1 - e0):
+            out.append((e0, e1))
+    return sorted(out, key=lambda g: g[0])
 
 
 def find_action_bursts(cuts: list[float] | None, segments: list[dict[str, Any]],
@@ -268,7 +292,7 @@ def frame_times(s: float, e: float, cuts: list[float] | None, max_frames: int = 
 async def describe(cfg: Config, writer, src: Path, gaps: list[tuple[float, float]], cast: str,
                    progress=None, cuts: list[float] | None = None, known: list[dict[str, Any]] | None = None,
                    stats: dict[str, Any] | None = None, segments: list[dict[str, Any]] | None = None,
-                   sequence: bool = True, seer=None) -> list[dict[str, Any]]:
+                   sequence: bool = True, seer=None, climax_from: float | None = None) -> list[dict[str, Any]]:
     """-> [{id, start, end, text, important}] in time order. Every silent stretch is looked at in windows, shot by
     shot (see plan_windows / frame_times).
 
@@ -286,11 +310,19 @@ async def describe(cfg: Config, writer, src: Path, gaps: list[tuple[float, float
     read as video and the "sudden" windows get a second look at the clip."""
     from .media import strip_jpeg
 
-    picked = sorted(sorted(gaps, key=lambda g: g[0] - g[1])[:MAX_ITEMS])
+    # The caps drop the shortest stretches first. Nothing from the showdown (climax_from..end) is dropped: a 10 s wordless
+    # stretch in the last fight was cut by the cap, and with it the one shot in which the snake swallows the man.
+    def late(x: tuple[float, float]) -> bool:
+        return climax_from is not None and x[1] > climax_from
+
+    keep_gaps = [g for g in gaps if late(g)]
+    rest_gaps = sorted((g for g in gaps if not late(g)), key=lambda g: g[0] - g[1])[:max(0, MAX_ITEMS - len(keep_gaps))]
+    picked = sorted(keep_gaps + rest_gaps)
     windows = plan_windows(picked, cuts)
     if len(windows) > MAX_WINDOWS:
-        keep = sorted(sorted(windows, key=lambda w: w[0] - w[1])[:MAX_WINDOWS])
-        windows = keep
+        keep_wins = [w for w in windows if late(w)]
+        rest_wins = sorted((w for w in windows if not late(w)), key=lambda w: w[0] - w[1])[:max(0, MAX_WINDOWS - len(keep_wins))]
+        windows = sorted(keep_wins + rest_wins)
     have = {(round(float(v["start"]), 1), round(float(v["end"]), 1)): v for v in (known or [])}
     items = []
     no_image: set[str] = set()

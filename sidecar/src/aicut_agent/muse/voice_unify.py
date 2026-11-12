@@ -146,7 +146,9 @@ def rms(x) -> float:
 
 
 class SeedVC:
-    def __init__(self, mode: str = "f0", fp16: bool = True):
+    # fp16 defaults to False: on GPUs without tensor cores (e.g. the T1200 laptop GPU: 0.4 TFLOPs in fp16 against
+    # 2.0 in fp32) half precision is about 2.8 times SLOWER; the memory used is the same.
+    def __init__(self, mode: str = "f0", fp16: bool = False):
         if not SEED_VC_DIR.exists():
             raise FileNotFoundError(f"seed-vc not found at {SEED_VC_DIR}")
         self.mode = mode
@@ -469,7 +471,7 @@ def main():
     reports = []
     try:
         refs = build_references(cfg, base, clips_dir, work)
-        vc = SeedVC(mode=settings.get("mode", "f0"), fp16=settings.get("fp16", True))
+        vc = SeedVC(mode=settings.get("mode", "f0"), fp16=settings.get("fp16", False))
         for nm in todo:
             log(f"Processing {nm} ...")
             reports.append(process_clip(vc, clips_dir / nm, cfg["clips"][nm], refs, out_dir / nm, work, settings))

@@ -87,6 +87,16 @@ def _text(result: Any) -> str:
     return json.dumps(result, ensure_ascii=False, indent=1)
 
 
+def _commentary_bgm(no_bgm: bool, files: list[str] | None, library: str | None) -> dict[str, Any]:
+    """The 'bgm' parameter of the commentary tasks. library = a music folder chosen for this film: every track comes
+    from it (not from the folder of the settings, not from downloaded music)."""
+    if no_bgm:
+        return {"mode": "none"}
+    if files:
+        return {"mode": "files", "files": files}
+    return {"mode": "auto", **({"library": library} if library else {})}
+
+
 def _compact_timeline(state: dict) -> dict:
     """Shrinks timeline.state for the model: seconds only, no redundant fields."""
     def sec(t: dict | None) -> float | None:
@@ -588,7 +598,7 @@ async def make_commentary(source: str, kind: Literal["film", "recap"] = "film",
                           target_minutes: float | None = None, mode: Literal["story", "essay"] = "story",
                           title: str | None = None, hook_style: str = "auto", hook_note: str = "",
                           ending_style: str = "auto", ending_note: str = "",
-                          bgm_files: list[str] | None = None, no_bgm: bool = False,
+                          bgm_files: list[str] | None = None, no_bgm: bool = False, bgm_library: str | None = None,
                           voice: str | None = None, rate_percent: float | None = None,
                           start_sec: float | None = None, credits_start_sec: float | None = None,
                           finale: bool = True, extra: str = "", visual_review: bool | None = None, visual_gaps: bool = True, video_model: bool | None = None, subtitle_ocr: bool | None = None,
@@ -604,7 +614,9 @@ async def make_commentary(source: str, kind: Literal["film", "recap"] = "film",
     It REPLACES the open project (fails if it has unsaved changes) - ask the user first.
     hook_style: auto|suspense_question|result_first|counter_intuitive|ask_audience|detail_mystery|quote_open.
     ending_style: auto|landing|question|warm|reflect|light|echo. bgm_files: one per act (cycled);
-    omit for automatic picks from the BGM library. For kind='recap': previous_episode = the
+    omit for automatic picks from the BGM library (a different draw each time, among the tracks that fit each
+    act's mood). bgm_library: a music folder for this film - every track then comes from that folder only.
+    For kind='recap': previous_episode = the
     previous episode's file (its ending opens this commentary as 前情承接, and this episode's
     opening song and "previously on" are found by comparing the sound and skipped); excluded =
     extra ranges never to use, e.g. "0:00-1:30, 2:10-2:40".
@@ -624,7 +636,7 @@ async def make_commentary(source: str, kind: Literal["film", "recap"] = "film",
               "cutoff_sec": credits_start_sec, "finale": finale, "extra": extra,
               "visual_review": visual_review, "visual_gaps": visual_gaps, "video_model": video_model, "subtitle_ocr": subtitle_ocr, "prev_source": previous_episode, "excluded": excluded,
               "export": export,
-              "bgm": {"mode": "none"} if no_bgm else ({"mode": "files", "files": bgm_files} if bgm_files else {"mode": "auto"})}
+              "bgm": _commentary_bgm(no_bgm, bgm_files, bgm_library)}
     return await _run_task("commentary", params, wait_sec)
 
 
@@ -635,7 +647,7 @@ async def make_theme_commentary(source: str, target_minutes: float | None = None
                                 story_text: str | None = None, humor: Literal["none", "light", "more"] = "light",
                                 quotes: bool = True, original_sound: bool = True, hook_note: str = "",
                                 ending_note: str = "", extra: str = "", fill: bool = True, fast_cut: bool = True,
-                                bgm_files: list[str] | None = None, no_bgm: bool = False,
+                                bgm_files: list[str] | None = None, no_bgm: bool = False, bgm_library: str | None = None,
                                 voice: str | None = None, rate_percent: float | None = None,
                                 start_sec: float | None = None, credits_start_sec: float | None = None,
                                 visual_review: bool | None = None, visual_gaps: bool = True, video_model: bool | None = None, subtitle_ocr: bool | None = None,
@@ -677,7 +689,7 @@ async def make_theme_commentary(source: str, target_minutes: float | None = None
               "ending_note": ending_note, "extra": extra, "fill": fill, "fast_cut": fast_cut, "voice": voice, "rate": rate_percent, "start_sec": start_sec,
               "cutoff_sec": credits_start_sec, "visual_review": visual_review, "visual_gaps": visual_gaps, "video_model": video_model, "subtitle_ocr": subtitle_ocr,
               "force": discard_unsaved, "export": export,
-              "bgm": {"mode": "none"} if no_bgm else ({"mode": "files", "files": bgm_files} if bgm_files else {"mode": "auto"})}
+              "bgm": _commentary_bgm(no_bgm, bgm_files, bgm_library)}
     return await _run_task("commentary_theme", params, wait_sec)
 
 
@@ -687,7 +699,7 @@ async def make_commentary_series(episodes: list[str], previous_episode: str | No
                                  target_minutes: float | None = None, mode: Literal["story", "essay"] = "story",
                                  title: str | None = None, hook_style: str = "auto", hook_note: str = "",
                                  ending_style: str = "auto", ending_note: str = "",
-                                 bgm_files: list[str] | None = None, no_bgm: bool = False,
+                                 bgm_files: list[str] | None = None, no_bgm: bool = False, bgm_library: str | None = None,
                                  voice: str | None = None, rate_percent: float | None = None,
                                  extra: str = "", visual_review: bool | None = None, visual_gaps: bool = True, video_model: bool | None = None, subtitle_ocr: bool | None = None,
                                  discard_unsaved: bool = False, wait_sec: float = 50) -> str:
@@ -710,7 +722,7 @@ async def make_commentary_series(episodes: list[str], previous_episode: str | No
               "hook_style": hook_style, "hook_note": hook_note, "ending_style": ending_style,
               "ending_note": ending_note, "voice": voice, "rate": rate_percent, "extra": extra,
               "visual_review": visual_review, "visual_gaps": visual_gaps, "video_model": video_model, "subtitle_ocr": subtitle_ocr, "force": discard_unsaved,
-              "bgm": {"mode": "none"} if no_bgm else ({"mode": "files", "files": bgm_files} if bgm_files else {"mode": "auto"})}
+              "bgm": _commentary_bgm(no_bgm, bgm_files, bgm_library)}
     return await _run_task("commentary_series", params, wait_sec)
 
 
@@ -1228,11 +1240,11 @@ async def publish_status(check: bool = False) -> str:
 
 
 @mcp.tool()
-async def publish_video(platforms: list[Literal["douyin", "channels"]] | None = None, file: str = "",
+async def publish_video(platforms: list[Literal["douyin", "channels", "bilibili"]] | None = None, file: str = "",
                         title: str = "", description: str = "", tags: list[str] | None = None,
                         export_first: bool = False, declaration: str = "内容为个人观点或见解", auto_submit: bool = True,
                         wait_sec: float = 50) -> str:
-    """PUBLICLY post a finished video to 抖音 (douyin) and/or 微信视频号 (channels) - default both - by
+    """PUBLICLY post a finished video to 抖音 (douyin), 微信视频号 (channels) and/or B站 (bilibili) - default douyin + channels; bilibili only when asked - by
     filling the creator website in a browser window. ALWAYS confirm platforms, file and title with
     the user first. file: the exported MP4; export_first=True renders the timeline to 'file' (or
     next to the project) first. title empty = AI writes title, description and topics from the
@@ -1246,7 +1258,7 @@ async def publish_video(platforms: list[Literal["douyin", "channels"]] | None = 
 
 
 @mcp.tool()
-async def publish_login(platform: Literal["douyin", "channels"], wait_sec: float = 50) -> str:
+async def publish_login(platform: Literal["douyin", "channels", "bilibili"], wait_sec: float = 50) -> str:
     """Open the login page of 抖音 / 微信视频号 in a browser window so the user can scan the QR code
     (or switch account); the login is saved for later publish_video calls."""
     return await _run_task("publish_login", {"platform": platform}, wait_sec)
@@ -1456,6 +1468,30 @@ async def revoice_commentary(changes: list[dict[str, Any]] | None = None, wait_s
     to redo every line the user edited in the 解说字幕 subtitle track. Lines are sped up a little
     to fit their slot; ones that still do not fit are skipped (shorten the text)."""
     return await _run_task("commentary_revoice", {"changes": changes}, wait_sec)
+
+
+@mcp.tool()
+async def change_commentary_voice(export: bool = True, voice_reference: str | None = None,
+                                  steps: int | None = None, ref_sec: float | None = None,
+                                  max_shift: float | None = None, output: str | None = None,
+                                  wait_sec: float = 50) -> str:
+    """Change the narration of a commentary that is already made (project from make_commentary /
+    make_theme_commentary, open in AICut: open_project first) into the user's own voice, with the local
+    Seed-VC (the narration is converted, not read again: wording, speed and pauses stay, so nothing
+    else moves). Works whatever the switch AI 设置 > 配音 > 配音后用本地声纹换声 says; the reference
+    recording and the other values come from those settings unless given here: voice_reference = a
+    recording of the user's voice (wav / m4a / mp3, 20-25 s, only the user, quiet), steps = diffusion steps
+    (8 fastest, 10 default, 15 better; measured GPU time as a multiple of the narration's length: 1.4x at 8 steps,
+    1.7x at 10, 2.2x at 15, 3.8x at 30),
+    ref_sec = seconds of the recording used (default 8; longer is MUCH slower), max_shift = most semitones the pitch
+    may move. The original project is not changed: it is saved again as '<name>-换声.mlt' and (export=true) the
+    video is exported as '<source>-解说-换声.mp4' next to the source (or 'output'). Takes about 1.5-2x the
+    narration length (a 17-minute commentary at 10 steps: about 30 minutes) plus the export; poll task_status. Converted lines are
+    cached in the project's tts_vc folder, so asking again with the same settings is fast. A line that fails keeps
+    its original voice. Tell the user the wait before starting."""
+    return await _run_task("commentary_voice", {"export": export, "voice_reference": voice_reference, "steps": steps,
+                                                  "ref_sec": ref_sec, "max_shift": max_shift, "output": output},
+                           wait_sec)
 
 
 @mcp.tool()

@@ -1,6 +1,6 @@
 ---
 name: aicut-video-editing
-description: 通过 aicut MCP 工具控制正在运行的 AICut 视频剪辑器（基于 Shotcut）：剪辑时间线、加字幕/配音/特效/转场、用图片或在线素材做视频、一键解说、粗剪、质检、导出、录音录屏和会议纪要、YouTube 中文配音、发布到抖音/视频号。用户要求剪视频、加字幕、配音、做图片视频、录屏、写会议纪要、转写录音时使用。
+description: 通过 aicut MCP 工具控制正在运行的 AICut 视频剪辑器（基于 Shotcut）：剪辑时间线、加字幕/配音/特效/转场、用图片或在线素材做视频、一键解说、粗剪、质检、导出、录音录屏和会议纪要、YouTube 中文配音、发布到抖音/视频号/B站。用户要求剪视频、加字幕、配音、做图片视频、录屏、写会议纪要、转写录音时使用。
 ---
 # 用 aicut MCP 工具剪视频
 
@@ -42,6 +42,7 @@ description: 通过 aicut MCP 工具控制正在运行的 AICut 视频剪辑器�
 - **多集 / 整季剧集解说**：`make_commentary_series(episodes=[文件或文件夹], title=剧名, finale_last=…, previous_episode=从中间开始时的上一集)`，一个后台任务逐集生成、每集导出成片、自动前情承接和沿用人名；不要一集一集地分别调用 `make_commentary`。很耗时，开始后告诉用户可以去做别的事。
 - **合并整季解说**：每集解说都做好后，`merge_commentary_series(videos=[各集 -解说.mp4 或文件夹], title=剧名)` 合成一个完整视频：按各集的生成记录剪掉第 2 集起的前情承接 / 开场钩子和中间集的全剧终收尾（`drop_tail_lines` 可再去掉每集结尾的悬念句），集间淡入淡出，写入章节。只处理文件，不动当前工程。
 - **电影 / 剧集解说**：`make_commentary`（开头风格 `hook_style`，结尾风格 `ending_style`=auto|landing|question|warm|reflect|light|echo，想怎么收尾写进 `ending_note`，例如“结尾基于电影内容升华，不要说感谢观看 / 求关注订阅”）；已经做好的解说工程里只改结尾，就用 `revoice_commentary` 改最后几句；改某句解说用 `revoice_commentary(changes=[{line 或 at_sec, text}])`，用户在字幕面板里改了几句则不传 changes 直接调用。
+- **把做好的解说换成用户自己的声音**：`open_project` 打开解说工程（旁边要有 `report.json`），再 `change_commentary_voice(export=true)`。用 AI 设置 > 配音里的声纹录音、步数和参考秒数（用户另给录音就传 `voice_reference`，wav / m4a / mp3 都行，20~25 秒、只有本人、安静）；不管设置里的开关开没开都会换。**只换声音，不重写**：用词、语速、停顿都不变，所以时间线不动。不改原工程，另存 `<名>-换声.mlt`，成片是 `<原片名>-解说-换声.mp4`。很慢（本机 10 步约为解说时长的 1.7 倍，17 分钟的解说约半小时，另加导出），开始前先告诉用户；某句失败会保留原配音；同样的设置再来一次是秒回（缓存在工程的 `tts_vc` 文件夹）。以后用“重配解说句”改的句子也会自动换成同样的声音。
   写解说前会先把整集整理成事件链（`E012 | 34:23 | 3 | 内容`，3 = 必须讲）；用户想先看或改事件链时：`make_commentary(story_only=true)` 拿到 `story_text`，改完把它作为 `story_text` 再调一次（不碰当前工程）。
 - **模板**：`list_templates` / `apply_template`（片头片尾的 `{title}` 用 `title` 填）/ `save_template`（`from_clip_uuid` 复制片段上的特效）。
 - **在线素材**：`search_stock`（query 用英文关键词，kind=video/image/music/sfx，注意横竖屏）→ 按编号给用户看候选，`preview_stock` 试看试听 → `add_stock(item_id=…)` 下载并放上时间线；`list_stock_library` 查已下载的。不要编造素材 id；CC BY 授权的要提醒署名。

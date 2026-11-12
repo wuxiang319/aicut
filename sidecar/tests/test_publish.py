@@ -16,6 +16,8 @@ def test_resolve_aliases():
     assert publish.resolve("抖音").key == "douyin"
     assert publish.resolve("视频号").key == "channels"
     assert publish.resolve("WeChat").key == "channels"
+    assert publish.resolve("B站").key == "bilibili"
+    assert publish.resolve("bilibili").key == "bilibili"
     with pytest.raises(publish.PublishError):
         publish.resolve("快手")
 

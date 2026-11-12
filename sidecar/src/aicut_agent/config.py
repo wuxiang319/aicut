@@ -142,6 +142,22 @@ SCHEMA: tuple[Section, ...] = (
         Field("edge_voice", "Edge 音色", "zh-CN-XiaoxiaoNeural", type="voice:edge"),
         Field("rate", "默认语速调整（%）", 0, type="number"),
         Field("sentence_gap_ms", "句间停顿（毫秒）", 200, type="number"),
+        Field("voice_convert", "配音后用本地声纹换声（Seed-VC）", False, type="bool",
+              help="一键解说 / 主题解说 / 重配解说句：Azure、Edge 等配音生成后，用下面的声纹录音在本机把音色换成你的声音，"
+                   "语速和停顿不变。换声在后台和审查、搭时间线并行，但这台电脑上仍会让整个流程多花一些时间（显卡越慢越久）。"
+                   "关闭 = 和以前完全一样。需要装好 Seed-VC 的 voicevc 环境（AI 设置 > Muse 视频生成 > 音色统一的 Python）"),
+        Field("vc_reference", "声纹录音", "", type="path", placeholder="你自己的一段朗读，20~25 秒；WAV / M4A / MP3 都可以",
+              help="只有你一个人的声音、安静无背景音乐和回声、语气平稳的连续朗读（首尾静音会自动去掉，最多用前 25 秒）。"
+                   "单声道 WAV，44.1 / 48 kHz 最好。音色以这段为准，语气也会跟着走，所以别选情绪起伏大的片段。"
+                   "Azure 音色请选和你同性别的"),
+        Field("vc_ref_sec", "参考录音取多长（秒）", 8, type="number",
+              help="从声纹录音里挑出说话最满的这么多秒来用。越长越像你，但换声会慢得多（25 秒比 10 秒慢约 3 倍），"
+                   "所以默认 8 秒；录了 25 秒也只会用其中最好的 8 秒"),
+        Field("vc_steps", "换声步数", 10, type="number",
+              help="扩散步数，越大越像越自然、也越慢：8 最快，10 默认，15 更好，30 最细（慢约 3 倍）"),
+        Field("vc_max_shift", "换声最多调整音高（半音）", 4, type="number",
+              help="把配音的平均音高向你的声音靠拢，最多移动这么多半音。男声配音 + 男声声纹用 4 就够；"
+                   "音色性别和你不同时要调大（如 8~12），但音质会变差，建议直接换同性别的 Azure 音色"),
     )),
     Section("subtitle_style", "字幕样式", help="AI 字幕和配音字幕显示在画面上时的样式。颜色格式 #AARRGGBB。", fields=(
         Field("font", "字体", "Microsoft YaHei"),

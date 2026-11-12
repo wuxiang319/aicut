@@ -56,7 +56,7 @@ def build_map(clips: list[Path], segs: list[dict[str, Any]], out_dir: Path) -> d
                 voices[s["speaker"]] = {"clip": clip.name, "start": max(0.0, s["start"] - 0.1), "end": s["end"] + 0.15}
         clip_specs[clip.name] = spans
     return {"clips_dir": str(clips[0].parent), "out_dir": str(out_dir), "voices": voices, "clips": clip_specs,
-            "settings": {"mode": "f0", "diffusion_steps": 30, "cfg_rate": 0.7, "max_f0_shift": 4.0}}
+            "settings": {"mode": "f0", "diffusion_steps": 30, "cfg_rate": 0.7, "max_f0_shift": 4.0, "fp16": False}}
 
 
 async def unify(ctx: TaskContext, cfg: Config, clips: list[Path], segs: list[dict[str, Any]], out_dir: Path,

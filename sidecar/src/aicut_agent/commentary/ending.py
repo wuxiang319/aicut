@@ -19,6 +19,7 @@ STEP = 6.0          # seconds between the frames that are looked at
 PER_STRIP = 8       # frames per vision request
 MAX_FRAMES = 64     # frames per film (about 6 minutes of tail at STEP; a longer tail is looked at more coarsely)
 STORY = "story"
+CREDITS = "credits"
 BACK_MAX = 300.0    # how far before the last spoken line the credits may already have started
 
 
@@ -42,9 +43,17 @@ async def story_end(cfg, writer, src: Path, last_speech: float, duration: float,
         got = await writer.label_tail_frames(img, chunk) if img else []
         labels += (got + ["?"] * len(chunk))[:len(chunk)]
     out["frames"] = len(labels)
+    # Once the credits have begun (two credit frames in a row) nothing after that is story: credit cards laid over a
+    # montage of the film's own footage were labelled "story" by the model and moved the end of a film 150 s into its
+    # credits. If the credits are already running at the first frame, the last spoken line is in them (a song): the
+    # story ended before it, and _back_to_story looks for where.
+    first_credits = next((k for k, lab in enumerate(labels)
+                          if lab == CREDITS and (k + 1 >= len(labels) or labels[k + 1] == CREDITS)), len(labels))
     # a story frame counts when a neighbour is a story frame too (one wrong label must not move the end by minutes)
     ok = [k for k, lab in enumerate(labels)
-          if lab == STORY and (k == 0 or labels[k - 1] == STORY or (k + 1 < n and labels[k + 1] == STORY))]
+          if k < first_credits and lab == STORY
+          and (k == 0 or labels[k - 1] == STORY or (k + 1 < n and labels[k + 1] == STORY))]
+    out["credits_from_frame"] = first_credits
     if not ok:   # nothing of the story after the last line: the credits may have started before it
         out["labels"] = "".join({"story": "S", "credits": "C", "black": "B", "preview": "P"}.get(lab, "?") for lab in labels)
         return await _back_to_story(cfg, writer, src, base, cuts, out)

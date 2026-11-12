@@ -58,18 +58,33 @@ def scan_library(root: Path) -> list[dict[str, Any]]:
     return tracks
 
 
-def library_tracks(cfg) -> list[dict[str, Any]]:
-    """The configured BGM library plus music downloaded with 在线素材 (stock.download)."""
-    root = Path(cfg.get("commentary", "bgm_library") or "")
-    tracks = scan_library(root) if str(root) not in ("", ".") and root.is_dir() else []
+def library_tracks(cfg, folder: str | None = None) -> list[dict[str, Any]]:
+    """The tracks to choose from, from ONE place:
+
+    1. `folder`, the library folder chosen for this video: only its tracks (empty when it has none or is missing;
+       a folder that was chosen is never replaced by another one);
+    2. else the library folder of the settings (一键解说 > BGM 曲库目录): only its tracks;
+    3. only when no library folder is set (or the one in the settings has no music in it): the music downloaded with
+       在线素材 (stock.download, %LOCALAPPDATA%\\aicut\\stock\\music).
+
+    The downloaded music used to be added to the library's tracks in every case, so a video made with a chosen folder
+    still got songs from the stock folder."""
+    chosen = str(folder or "").strip().strip('"')
+    if chosen:
+        root = Path(chosen)
+        return scan_library(root) if root.is_dir() else []
+    configured = str(cfg.get("commentary", "bgm_library") or "").strip().strip('"')
+    if configured not in ("", "."):
+        root = Path(configured)
+        tracks = scan_library(root) if root.is_dir() else []
+        if tracks:
+            return tracks
     try:
         from ..stock import music_tracks
 
-        known = {t["path"] for t in tracks}
-        tracks += [t for t in music_tracks(cfg) if t["path"] not in known]
+        return music_tracks(cfg)
     except OSError:
-        pass
-    return tracks
+        return []
 
 
 def _score(track: dict[str, Any], mood: str, genres: list[str]) -> float:
@@ -85,15 +100,31 @@ def _score(track: dict[str, Any], mood: str, genres: list[str]) -> float:
     return score
 
 
+BAND = 1.0       # tracks scoring within this much of the best fit for a mood are equally good choices
+MIN_POOL = 3     # ... and at least this many of the best-fitting tracks are in the pool (when there are that many)
+
+
 def pick_for_acts(tracks: list[dict[str, Any]], moods: list[str], genres: list[str],
-                  seed: int = 0) -> list[dict[str, Any] | None]:
+                  seed: int | None = None) -> list[dict[str, Any] | None]:
+    """One track per mood (act), never the same track twice while there are others.
+
+    The track is drawn at random from those that fit the mood about as well as the best one (see BAND / MIN_POOL), so
+    two films with the same moods do not get the same songs in the same order. It used to take the best-scoring track
+    (ties broken by a fixed seed), which made every film of a library with similar tags sound alike.
+    seed=None = a different draw every time; a number = reproducible (tests)."""
     rng = random.Random(seed)
     used: set[str] = set()
     out: list[dict[str, Any] | None] = []
     for mood in moods:
-        ranked = sorted(tracks, key=lambda t: (_score(t, mood, genres), rng.random()), reverse=True)
-        choice = next((t for t in ranked if t["path"] not in used), ranked[0] if ranked else None)
-        if choice:
+        scored = sorted(((_score(t, mood, genres), t) for t in tracks), key=lambda x: x[0], reverse=True)
+        fresh = [(sc, t) for sc, t in scored if t["path"] not in used] or scored
+        choice = None
+        if fresh:
+            best = fresh[0][0]
+            pool = [t for sc, t in fresh if sc >= best - BAND]
+            if len(pool) < MIN_POOL:
+                pool = [t for _sc, t in fresh[:MIN_POOL]]
+            choice = rng.choice(pool)
             used.add(choice["path"])
         out.append(choice)
     return out

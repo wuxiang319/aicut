@@ -171,20 +171,38 @@ async def bridge_gaps(cfg, writer, src, events: list[dict[str, Any]], cuts: list
     return len(added)
 
 
-def finalize(events: list[dict[str, Any]], scenes: list[Scene], visuals: list[dict[str, Any]]) -> list[dict[str, Any]]:
+# What makes a picture-only beat of the showdown a highlight: somebody is killed, eaten, struck down, hurt.
+HIGHLIGHT = re.compile("吞|咬|吃掉|撕|扯断|绞|勒|杀|死|毙|击毙|砍|劈|刺|捅|枪击|开枪|击中|撞飞|甩飞|抽飞|拖走|拖入|拖进|"
+                       "爆炸|坠|摔|重伤|倒地|倒下|血|惨叫|尖叫")
+
+
+def finalize(events: list[dict[str, Any]], scenes: list[Scene], visuals: list[dict[str, Any]],
+             climax_from: float | None = None) -> list[dict[str, Any]]:
     """Adds the sudden events the vision model flagged but the extraction left out, orders the events and gives
-    them ids, ends and scenes."""
+    them ids, ends and scenes.
+
+    climax_from: where the showdown begins. In the showdown every picture-only beat that the vision model called
+    important and that tells of a kill / injury (HIGHLIGHT) is a must-tell event too, "sudden" or not: the one shot in
+    which the monster swallows a man is the best second of such a film, and a short wordless beat is exactly what the
+    extraction (which reads dialogue and long descriptions) skips. Those events are marked "highlight"."""
     events = sorted(events, key=lambda e: e["start"])
     for v in visuals:
-        if not v.get("sudden"):
+        high = (climax_from is not None and v["end"] > climax_from and bool(v.get("important"))
+                and bool(HIGHLIGHT.search(str(v.get("text") or ""))))
+        if not v.get("sudden") and not high:
             continue
         near = [e for e in events if v["start"] - 1.5 <= e["start"] <= v["end"]]
         if near:
             for e in near:
-                e["importance"], e["sudden"] = 3, True
+                e["importance"] = 3
+                if v.get("sudden"):
+                    e["sudden"] = True
+                if high:
+                    e["highlight"] = True
         else:
-            events.append({"start": float(v["start"]), "text": v["text"], "importance": 3, "gap": "", "sudden": True,
-                           "source": "visual", "vid": v["id"]})
+            events.append({"start": float(v["start"]), "text": v["text"], "importance": 3, "gap": "",
+                           "sudden": bool(v.get("sudden")), "source": "visual", "vid": v["id"],
+                           **({"highlight": True} if high else {})})
     events.sort(key=lambda e: e["start"])
     out: list[dict[str, Any]] = []
     for e in events:  # the same thing reported twice by neighbouring chunks
@@ -253,7 +271,8 @@ def quotas(events: list[dict[str, Any]]) -> dict[str, int]:
 
 def for_writer(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The shape the act writer reads (the dossier's event list)."""
-    return [{"id": e["id"], "time": hms(e["start"]), "start": e["start"], "end": e["end"], "event": e["text"],
+    return [{"id": e["id"], "time": hms(e["start"]), "start": e["start"], "end": e["end"],
+             "event": ("【高光】" + e["text"]) if e.get("highlight") else e["text"],
              "scenes": [e["scene"]], "evidence": "", "importance": e["importance"], "vid": e.get("vid", "")}
             for e in events]
 

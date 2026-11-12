@@ -343,6 +343,11 @@ async def commentary_revoice(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *
     return await revoice(ctx, cfg, sc, **params)
 
 
+async def commentary_voice(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **params: Any) -> dict[str, Any]:
+    from .commentary.voicechange import change_voice
+    return await change_voice(ctx, cfg, sc, **params)
+
+
 async def rough_cut(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **params: Any) -> dict[str, Any]:
     from .roughcut import rough_cut as run
 
@@ -438,6 +443,7 @@ PIPELINES = {
     "short_video": short_video,
     "rough_cut": rough_cut,
     "commentary_revoice": commentary_revoice,
+    "commentary_voice": commentary_voice,
     "qc": quality_check,
     "photo_effect": photo_effect,
     "auto_subtitle": auto_subtitle,

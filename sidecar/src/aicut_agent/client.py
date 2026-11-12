@@ -125,13 +125,13 @@ class ShotcutClient:
                     fut.exception()  # mark retrieved; a waiting call() still raises it
             self._pending.clear()
 
-    async def call(self, method: str, params: dict[str, Any] | None = None, **kwargs: Any) -> Any:
+    async def call(self, method: str, params: dict[str, Any] | None = None, timeout: float | None = None, **kwargs: Any) -> Any:
         """Call a remote method. Keyword args are merged into ``params``."""
         if not self.connected:
             await self.connect()
-        return await self._call(method, {**(params or {}), **kwargs})
+        return await self._call(method, {**(params or {}), **kwargs}, timeout=timeout)
 
-    async def _call(self, method: str, params: dict[str, Any]) -> Any:
+    async def _call(self, method: str, params: dict[str, Any], timeout: float | None = None) -> Any:
         if self._ws is None:
             raise ShotcutError(-1, "not connected to Shotcut")
         req_id = next(self._ids)
@@ -141,7 +141,7 @@ class ShotcutClient:
             json.dumps({"jsonrpc": "2.0", "id": req_id, "method": method, "params": params})
         )
         try:
-            reply = await asyncio.wait_for(fut, self._timeout)
+            reply = await asyncio.wait_for(fut, timeout or self._timeout)
         finally:
             self._pending.pop(req_id, None)
         if "error" in reply:

@@ -55,7 +55,7 @@ HIDDEN = {"call_method"}
 # Long-running AI tools: wait for completion inside the turn.
 LONG = {"auto_subtitle": 900, "voiceover": 600, "export_video": 1800, "task_status": 900,
         "make_photo_video": 1800, "make_photo_effect": 600, "check_video": 1800,
-        "revoice_commentary": 600, "rough_cut": 1800, "make_short_video": 1800,
+        "revoice_commentary": 600, "change_commentary_voice": 7200, "rough_cut": 1800, "make_short_video": 1800,
         "publish_video": 3600, "publish_login": 360, "youtube_dub": 7200, "transcribe_recording": 7200,
         "stop_recording": 180, "make_commentary": 3600, "make_theme_commentary": 3600, "make_commentary_series": 3600,
         "merge_commentary_series": 7200, "muse_status": 660, "muse_generate_clip": 3600,
@@ -110,6 +110,8 @@ SYSTEM_PROMPT = """你是 AICut 视频剪辑器（基于 Shotcut）里的剪辑�
   悬念句），集与集之间淡入淡出，并写入章节。只处理文件，不动当前工程。
 - 一键解说生成的工程：用户要改某句解说时，用 revoice_commentary(changes=[{line 或 at_sec, text}]) 重配并替换；
   用户说“我在字幕里改了几句”时，不传 changes 直接调用。
+- 做好的解说要换成用户自己的声音：先 open_project 打开解说工程，再 change_commentary_voice（用 AI 设置里的声纹录音；
+  用户另给录音就传 voice_reference）。不改原工程，另存“-换声.mlt”并导出“-解说-换声.mp4”；很慢（约解说时长的 1.7 倍），开始前先告诉用户。
 - 导出前或用户问“声音大小合不合适 / 有没有问题”时，用 check_video 质检（响度、破音、静音、黑屏），
   需要时 fix_loudness=true 自动调整整体音量。
 - 单张图片做特效图：放到时间线后加效果，snapshot 给用户看；用户要图片文件时用 export_frame 保存（默认放在原图旁边，
@@ -121,7 +123,7 @@ SYSTEM_PROMPT = """你是 AICut 视频剪辑器（基于 Shotcut）里的剪辑�
   recording_status 看状态，pause_recording，stop_recording（等成片生成），然后 transcribe_recording(source=录制文件夹或文件)
   用本地 GPU 转写，再写会议纪要 / 摘要 / 待办（templates）。开始录制前必须让用户确认。转写任何已有的音频、视频文件也用
   transcribe_recording。会议主题、参会人、专业术语放进 context，能提高人名和术语的准确度。
-- 一键发布到抖音 / 微信视频号：publish_video（platforms 默认两个都发）。发布是公开的，调用前先跟用户确认平台、
+- 一键发布到抖音 / 微信视频号 / B站：publish_video（platforms 默认抖音和视频号，B站要用户点名才发）。发布是公开的，调用前先跟用户确认平台、
   文件、标题和话题；用户没给标题时可以先留空让它自动写，或者你根据字幕写好给用户看。还没导出时 export_first=true。
   没登录时会弹出浏览器窗口让用户扫码，告诉用户去扫；publish_status 查登录状态，publish_login 换账号。
   自主声明默认 declaration=内容为个人观点或见解（用户的设定），用户另有要求再改。
@@ -212,7 +214,7 @@ def needs_confirmation(name: str, args: dict[str, Any]) -> str | None:
                  if args.get("system_sound", True) else ""]
         return f"开始{what}：{' + '.join(p for p in parts if p)}。录制涉及隐私，确认参会人都知道并同意吗？"
     if name == "publish_video":
-        names = {"douyin": "抖音", "channels": "微信视频号"}
+        names = {"douyin": "抖音", "channels": "微信视频号", "bilibili": "B站"}
         where = "、".join(names.get(p, p) for p in (args.get("platforms") or ["douyin", "channels"]))
         what = args.get("file") or ("先导出当前时间线" if args.get("export_first") else "视频")
         title = args.get("title") or "（AI 自动写）"

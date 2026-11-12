@@ -27,6 +27,7 @@ from typing import Any
 
 from ..ai import tts
 from ..ai.audio import wav_duration
+from ..ai.voiceconv import VoiceConverter
 from ..client import ShotcutClient
 from ..config import Config
 from ..subtitles import segments_to_cues, to_srt
@@ -47,6 +48,7 @@ from . import visuals as VL
 from .checks import PAD_OUT as QUOTE_PAD_OUT, keeps_names, narration_asr, verify_quotes
 from .media import loudness, probe, shot_cuts, strip_jpeg
 from .pipeline import FADE_OUT, GAP, OUTRO_RATE_DELTA, _cached, _cps, _dialogue_at, _hash, _source_key, _transcript
+from . import posters as posters_lib
 from . import proofread as proofread_lib
 from . import softsubs as softsubs_lib
 from .scenes import build_scenes, build_tokens, hms, scene_text
@@ -58,6 +60,7 @@ MAX_AXIOMS = 3            # "不是……而是……" sentences in a whole comm
 WORK_SUB = "theme"
 MAX_LINE_CHARS = 40       # longer lines are written shorter
 MIN_LINE_CHARS = 4
+END_LINE = "本片完，感谢观赏。"   # the last line of every theme commentary
 
 
 @dataclass
@@ -111,6 +114,7 @@ def _settings(p: dict[str, Any], cfg: Config) -> dict[str, Any]:
         "rate": float(p.get("rate") if p.get("rate") is not None else (cfg.get("commentary", "rate") or 22)),
         "bgm_mode": (p.get("bgm") or {}).get("mode", "auto"),
         "bgm_files": (p.get("bgm") or {}).get("files", []),
+        "bgm_library": str((p.get("bgm") or {}).get("library") or "").strip().strip('"'),   # folder chosen for this film
         "humor": humor if humor in ("none", "light", "more") else "light",
         "quotes": bool(p.get("quotes", True)),
         "orig_quotes": bool(p.get("orig_quotes", True)),   # quote lines play the film's own sound where it is found
@@ -200,7 +204,7 @@ async def _prepare(ctx: TaskContext, cfg: Config, s: dict[str, Any], src: Path, 
             return await ending_lib.story_end(cfg, writer, src, last_speech, meta["duration"], cuts)
         ctx.progress(30, "检查最后一句台词之后还有没有剧情，找出片尾字幕从哪里开始…")
         try:
-            end_info = await _cached(work / "ending.json", {**key, "v": 2, "last": round(last_speech, 1)}, find_end)
+            end_info = await _cached(work / "ending.json", {**key, "v": 3, "last": round(last_speech, 1)}, find_end)
         except Exception as e:  # noqa: BLE001 - the last spoken line
             end_info = {"cutoff": min(meta["duration"], last_speech + 2.0), "tail": 0.0, "error": str(e)[:200]}
         cutoff = float(end_info["cutoff"])
@@ -244,7 +248,9 @@ async def _prepare(ctx: TaskContext, cfg: Config, s: dict[str, Any], src: Path, 
             bursts = VL.find_action_bursts(cuts, speech, s["start_sec"], cutoff, existing_gaps=gaps)
             if bursts:
                 gaps = sorted(gaps + bursts, key=lambda g: g[0])
-        vkey = {**key, "v": 8, "gaps": [list(g) for g in gaps], **({"video": 1} if seer else {}),
+        gaps = VL.add_climax_gaps(gaps, speech, s["start_sec"], cutoff, [])
+        climax = VL.climax_from(s["start_sec"], cutoff)
+        vkey = {**key, "v": 9, "gaps": [list(g) for g in gaps], **({"video": 1} if seer else {}),
                 **({"ocr": 1} if subs else {})}
         partial_path = work / "visual_gaps_partial.json"
         vstats: dict[str, Any] = {}
@@ -260,7 +266,7 @@ async def _prepare(ctx: TaskContext, cfg: Config, s: dict[str, Any], src: Path, 
             except (OSError, ValueError, KeyError):
                 pass
             got = await VL.describe(cfg, ThemeWriter(cfg), src, gaps, "", prog, cuts=cuts, known=known, stats=vstats,
-                                    segments=speech, seer=seer)
+                                    segments=speech, seer=seer, climax_from=climax)
             if vstats.get("failed"):
                 partial_path.write_text(json.dumps({"_key": vkey, "value": got}, ensure_ascii=False), encoding="utf-8")
                 return None
@@ -310,9 +316,10 @@ async def _prepare(ctx: TaskContext, cfg: Config, s: dict[str, Any], src: Path, 
                                                                                          seer=seer)
             if evs and storyline:
                 report.setdefault("story", {})["storyline_points"] = storyline_lib.merge_key_points(evs, storyline)
-            return story_lib.finalize(evs, scenes, visuals) if evs else None
+            return (story_lib.finalize(evs, scenes, visuals, climax_from=VL.climax_from(s["start_sec"], cutoff))
+                    if evs else None)
         ctx.progress(31, "整理剧情事件链…")
-        ledger = await _cached(work / "story.json", {**key, "v": 3, "scenes": _hash(scenes_blob),
+        ledger = await _cached(work / "story.json", {**key, "v": 4, "scenes": _hash(scenes_blob),
                                                      "storyline": _hash(storyline_text),
                                                      **({"video": 1} if seer else {})}, make_ledger) or []
     if not ledger:
@@ -926,6 +933,7 @@ async def make_theme_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient
     (tdir / "tts").mkdir(parents=True, exist_ok=True)
     report: dict[str, Any] = {"settings": s, "source": meta, "mode": "theme"}
     writer = ThemeWriter(cfg)
+    poster_task = posters_lib.start(src, s["title"]) if build else None   # IMDb posters, in parallel with everything below
 
     stages.mark("读片（转写、字幕、故事线、事件链）")
     prep = await _prepare(ctx, cfg, s, src, meta, work, writer, report)
@@ -1042,6 +1050,12 @@ async def make_theme_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient
             if ln is not None and ln.text == fx["before"]:
                 ln.review["proofread"] = {k: fx.get(k, "") for k in ("before", "problem", "evidence", "kind")}
                 ln.text = fx["after"]
+    # ---- the sign-off: the commentary ends on a fixed closing line instead of stopping after the last view ----------------
+    if not any("感谢观赏" in ln.text for ln in lines[-2:]):
+        last = lines[-1]
+        used = {ln.id for ln in lines}
+        lines.append(Line(id="L999" if "L999" not in used else "L9999", text=END_LINE, type="essay", beat=last.beat,
+                          act=last.act, role="outro", at=last.at))
     cps = _cps(s["rate"])
     est_total = sum(TP.cn_len(ln.text) / cps + 0.15 + GAP for ln in lines)
     report["estimated_sec"] = round(est_total)
@@ -1064,6 +1078,13 @@ async def make_theme_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient
     voice = s["voice"] or (cfg.get("commentary", "voice") if engine == "azure" else tts.default_voice(cfg, engine))
     sem = asyncio.Semaphore(s["tts_concurrency"])
     done = 0
+    # AI 设置 > 配音 > 配音后用本地声纹换声: lines go to the background converter as soon as their TTS file exists; the review and the
+    # read-back use the ORIGINAL files, the converted ones replace them just before the timeline is built
+    vc, vc_note = VoiceConverter.create(cfg, tdir)
+    vc_src: dict[str, Path] = {}
+    if vc_note:
+        report["voice_convert"] = {"enabled": False, "note": vc_note}
+        ctx.progress(52, vc_note)
 
     async def synth(ln: Line, total: int) -> None:
         nonlocal done
@@ -1075,6 +1096,11 @@ async def make_theme_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient
                 await tts.synthesize_to_wav(cfg, engine, ln.text, voice, rate, tmp, s["tts_style"] or None)
                 tmp.replace(path)
         ln.audio, ln.audio_dur = str(path), wav_duration(path)
+        if vc is not None:
+            if vc_src.get(ln.id) not in (None, path):
+                vc.discard(vc_src[ln.id])      # the line was written again
+            vc_src[ln.id] = path
+            vc.submit(path)
         done += 1
         ctx.progress(52 + 10 * min(done, total) / max(1, total), f"合成解说配音 {min(done, total)}/{total}（{engine} / {voice}）…")
 
@@ -1100,7 +1126,7 @@ async def make_theme_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient
 
     asr_stats: dict[str, Any] = {"checked": 0, "flagged": 0, "misread": 0, "unresolved": []}
     if s["asr_check"]:
-        await _read_back(ctx, cfg, writer, voiced, names, synth, asr_stats, prep, s)
+        await _read_back(ctx, cfg, writer, voiced, names, synth, asr_stats, prep, s, vc)
         _assign_windows(lines, prep.cuts, start, cutoff, s["fast_cut"])
     report["asr"] = asr_stats
 
@@ -1136,6 +1162,19 @@ async def make_theme_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient
             raise RuntimeError(f"生成画面副本失败：{e}") from e
         proxies = {k: str(p) for k, p in zip(keys, outs)}
 
+    if vc is not None:
+        # the converted lines are as long as the originals, so nothing above depended on them; the last ones are waited for here
+        ctx.progress(88, "换声：等后台把配音换成你的声音…")
+        await vc.drain(lambda d, n: ctx.progress(88, f"换声：{d}/{n} 句配音已换成你的声音…"))
+        swapped = 0
+        for ln in voiced:
+            out = vc.converted(vc_src[ln.id]) if ln.id in vc_src else None
+            if out is not None:
+                ln.audio, ln.audio_dur = str(out), wav_duration(out)
+                swapped += 1
+        report["voice_convert"] = {**vc.stats(), "swapped": swapped, "narration_lines": len(voiced)}
+        await vc.close()
+
     stages.mark("合成时间线")
     # ---- timeline ---------------------------------------------------------------------------------------------------
     ctx.progress(88, "在 AICut 里搭建时间线…")
@@ -1144,6 +1183,7 @@ async def make_theme_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient
     report.update({"title": title, "elapsed_sec": round(time.time() - t_start), "timings": stages.done(), "llm_calls": writer.calls,
                    "narration_lines": len(lines), "tts_chars": sum(len(ln.text) for ln in lines),
                    "units": [asdict(u) for u in lines]})
+    report["posters"] = await posters_lib.finish(poster_task, src, [title, str(payload.get("title") or "")])
     (tdir / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     unresolved = review.get("unresolved") or []
     shots = sum(len(ln.pieces) for ln in lines)
@@ -1161,6 +1201,7 @@ async def make_theme_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient
                f"（{report['originals']['quote_lines']} 句原话里找到 {report['originals'].get('found', 0)} 处可用）。\n"
                f"整理文案：{_tidy_line(report.get('tidy') or {})}\n"
                f"{_proof_line(report.get('proofread') or {})}"
+               f"{posters_lib.summary_line(report['posters'])}"
                f"工程已保存：{result['project']}\n解说稿：{tdir / 'script.txt'}\n"
                f"用时 {(time.time() - t_start) // 60:.0f} 分 {(time.time() - t_start) % 60:.0f} 秒，大模型调用 {writer.calls} 次。\n"
                f"各步骤用时：{Stages.text(report.get('timings') or {})}\n"
@@ -1327,12 +1368,19 @@ async def _visual_review(ctx: TaskContext, cfg: Config, s: dict[str, Any], write
 
 
 async def _read_back(ctx: TaskContext, cfg: Config, writer: ThemeWriter, lines: list[Line], names: list[str], synth,
-                     stats: dict[str, Any], prep: Prep, s: dict[str, Any]) -> None:
-    """Whisper listens to every line; a line the voice really read wrong is written another way and voiced again."""
+                     stats: dict[str, Any], prep: Prep, s: dict[str, Any], vc=None) -> None:
+    """Whisper listens to every line; a line the voice really read wrong is written another way and voiced again.
+    vc: the background voice converter, held while Whisper has the GPU (two GPU jobs together are far slower than in turn)."""
     try:
         ctx.progress(78, f"配音回听：用 Whisper 把 {len(lines)} 句配音再听一遍…")
         model = cfg.get("asr", "local_model")
-        results = await narration_asr(cfg, [(ln.id, ln.audio, ln.text) for ln in lines], names, model)
+        if vc is not None:
+            await vc.pause()
+        try:
+            results = await narration_asr(cfg, [(ln.id, ln.audio, ln.text) for ln in lines], names, model)
+        finally:
+            if vc is not None:
+                vc.resume()
         by_id = {r["id"]: r for r in results}
         for ln in lines:
             if ln.id in by_id:
@@ -1520,7 +1568,9 @@ async def _place_bgm(ctx: TaskContext, cfg: Config, sc: ShotcutClient, s: dict[s
         files = [f for f in s["bgm_files"] if Path(f).is_file()]
         picks = [{"path": files[i % len(files)], "title": Path(files[i % len(files)]).stem} for i in range(len(act_ids))] if files else []
     else:
-        tracks_lib = bgm_lib.library_tracks(cfg)
+        tracks_lib = bgm_lib.library_tracks(cfg, s["bgm_library"])
+        report["bgm_source"] = {"folder": s["bgm_library"] or str(cfg.get("commentary", "bgm_library") or ""),
+                                "tracks": len(tracks_lib)}
         moods = []
         for a in act_ids:
             beat_ids = [b["id"] for b in beats if acts_by_beat.get(b["id"]) == a]
