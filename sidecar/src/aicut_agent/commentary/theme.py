@@ -47,7 +47,7 @@ from .timing import Stages
 from . import video as video_lib
 from . import visuals as VL
 from .checks import PAD_OUT as QUOTE_PAD_OUT, keeps_names, narration_asr, verify_quotes
-from .media import loudness, probe, shot_cuts, strip_jpeg
+from .media import frame_jpeg, loudness, probe, shot_cuts, strip_jpeg
 from .pipeline import FADE_OUT, GAP, OUTRO_RATE_DELTA, _cached, _cps, _dialogue_at, _hash, _source_key, _transcript
 from . import posters as posters_lib
 from . import proofread as proofread_lib
@@ -676,7 +676,7 @@ async def _plan_play(ctx: TaskContext, cfg: Config, s: dict[str, Any], prep: Pre
     reveal = (theme.get("reveal") or {}).get("event") or ""
     avoid = [(float(r["start"]), float(r["end"])) for r in rows if r["id"] == cold]
     language = str(prep.tr.get("language") or "")
-    key = {**prep.key, "v": 2, "n": n, "min": s["play_min_sec"], "max": s["play_max_sec"], "gap": s["play_gap_sec"],
+    key = {**prep.key, "v": 3, "n": n, "min": s["play_min_sec"], "max": s["play_max_sec"], "gap": s["play_gap_sec"],
            "lang": language, "start": s["start_sec"], "cutoff": round(prep.cutoff, 1), "reveal": reveal,
            "avoid": [list(a) for a in avoid], "thesis": _hash(theme.get("thesis", "")),
            "events": _hash(*[f"{e['id']}:{e['start']:.0f}:{e['importance']}" for e in prep.ledger])}
@@ -688,7 +688,8 @@ async def _plan_play(ctx: TaskContext, cfg: Config, s: dict[str, Any], prep: Pre
     async def make() -> dict[str, Any]:
         return await PS.plan(writer, prep.ledger, prep.segments, prep.cuts, s["start_sec"], prep.cutoff, n=n,
                              thesis=str(theme.get("thesis") or ""), min_sec=s["play_min_sec"], max_sec=s["play_max_sec"],
-                             min_gap=s["play_gap_sec"], avoid=avoid, reveal=reveal, max_chars=max_chars)
+                             min_gap=s["play_gap_sec"], avoid=avoid, reveal=reveal, max_chars=max_chars,
+                             grab=lambda t: frame_jpeg(cfg, Path(s["source"]), t))
     try:
         res = await _cached(tdir / "playscenes.json", key, make) or {"scenes": [], "info": {}}
     except Exception as e:  # noqa: BLE001 - without them the commentary is made as before

@@ -746,7 +746,8 @@ async def make_commentary_series(episodes: list[str], previous_episode: str | No
 @mcp.tool()
 async def merge_commentary_series(videos: list[str], title: str = "", output: str | None = None,
                                   drop_intro: bool = True, drop_finale: bool = True, drop_tail_lines: int = 0,
-                                  fade_sec: float = 0.4, chapters: bool = True, wait_sec: float = 50) -> str:
+                                  fade_sec: float = 0.4, chapters: bool = True, episode_label: bool = True,
+                                  wait_sec: float = 50) -> str:
     """合并剧集解说: join the finished per-episode commentary videos ('<episode>-解说.mp4', from
     make_commentary / make_commentary_series) into ONE complete-season video. 'videos' = the mp4 files
     and/or folders holding them (episode order from the file names). It does not just concatenate:
@@ -755,11 +756,14 @@ async def merge_commentary_series(videos: list[str], title: str = "", output: st
     episode but the last the 终章/全剧终 closing lines (drop_finale) and optionally the last
     drop_tail_lines narration lines (the cliff-hanger sentences). An episode whose report does not
     match its video is joined whole (with a note). fade_sec = extra fade out/in at each join (0 = none);
-    chapters = chapter markers in the mp4 plus '<name>-分集时间.txt'. output = the mp4 path (default:
+    chapters = chapter markers in the mp4 plus '<name>-分集时间.txt'. episode_label = show the episode
+    being introduced ('第N集', from the file name) as a text in the top right corner of every episode (needs a CJK
+    font; config [merge] font names one). output = the mp4 path (default:
     '<title>-全集解说.mp4' next to the first episode). Works on the files with ffmpeg, the open
     project is untouched. Result 'video'. Long (re-encodes everything): poll task_status."""
     params = {"videos": videos, "title": title, "output": output or "", "drop_intro": drop_intro,
-              "drop_finale": drop_finale, "drop_tail": drop_tail_lines, "fade_sec": fade_sec, "chapters": chapters}
+              "drop_finale": drop_finale, "drop_tail": drop_tail_lines, "fade_sec": fade_sec, "chapters": chapters,
+              "episode_label": episode_label}
     return await _run_task("merge_series", params, wait_sec)
 
 

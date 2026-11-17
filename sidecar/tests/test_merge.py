@@ -159,3 +159,21 @@ def test_needs_two_episodes(tmp_path):
     (tmp_path / "1-解说.mp4").write_bytes(b"x")
     with pytest.raises(RuntimeError):
         asyncio.run(merge.merge_series(Ctx(), Config(tmp_path / "c.toml"), None, videos=[str(tmp_path)]))
+
+
+def test_episode_label_is_a_drawtext_in_the_top_right_corner_and_fades_with_the_picture():
+    graph, _ = merge.episode_filter([(0.0, 5.0)], size=(1920, 1080), fps="25/1", fade_in=0.4, fade_out=0.4,
+                                    label="第3集", font="C:/Windows/Fonts/msyh.ttc")
+    assert "drawtext=fontfile='C\\:/Windows/Fonts/msyh.ttc':text='第3集'" in graph
+    assert "x=w-text_w-48:y=" in graph and "fontsize=45" in graph
+    assert graph.index("drawtext") < graph.index("fade=t=in")        # the label fades in and out with the episode
+    plain, _ = merge.episode_filter([(0.0, 5.0)], size=(1920, 1080), fps="25/1", fade_in=0, fade_out=0)
+    assert "drawtext" not in plain
+    no_font, _ = merge.episode_filter([(0.0, 5.0)], size=(1920, 1080), fps="25/1", fade_in=0, fade_out=0, label="第1集")
+    assert "drawtext" not in no_font                                # no font found: no label, no broken graph
+
+
+def test_label_text_cannot_break_the_filter_graph():
+    f = merge.label_filter("第1集: it's 50%;[x],y=z\\", "/f.ttc", (1280, 720))
+    text = f.split("text='", 1)[1].split("':fontsize", 1)[0]
+    assert not any(ch in text for ch in "'\\:%;,[]=")

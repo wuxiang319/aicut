@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import re
 from bisect import bisect_left, bisect_right
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from ..subtitles import segments_to_cues
@@ -38,6 +39,13 @@ DUCK_DB = 40.0            # the music under a scene: practically off
 MAX_GAIN_DB = 6.0         # the film's own sound is brought to the voice's level, but never by more than this
 EVENT_WEIGHT = {3: 3.0, 2: 1.0, 1: 0.2}
 MIN_CUE_SEC = 1.0         # a subtitle of a scene stays up at least this long (when the next one leaves room)
+CLIMAX_OVERRUN = 12.0     # a scene may run this far past max_sec when it has to hold an important event to its end
+SAME_START = 1.0          # events that start within this of each other begin together: the first one has no time of its own
+WHOLE_EVENT_MARGIN = 2.0  # an important event that starts less than this before the end of a stretch is not "cut off"
+TAIL_CUT_FWD = 6.0        # an end that had to move forward may go this far on to land on a hard cut
+CLOSURE_ROUNDS = 2        # how many times the picture after a scene is looked at to see whether the scene was cut short
+CLOSURE_AFTER = (1.5, 4.0, 7.0, 10.0)   # seconds after the end of a scene that are shown to the vision model
+CLOSURE_LAND = 4.0        # the extended end moves on to a hard cut at most this far past the last frame of the action
 
 
 # ------------------------------------------------------------------------------------------------ settings
@@ -124,6 +132,18 @@ def _event(e: dict[str, Any]) -> dict[str, Any]:
             "hot": bool(e.get("sudden") or e.get("highlight"))}
 
 
+def _true_ends(evs: list[dict[str, Any]]) -> None:
+    """The ledger gives an event the time up to the next event. Two events that begin together (a reveal and its "truth"
+    entry, both at 01:54:16) leave the first one a second long, which made a stretch built on the events before it
+    stop right at the start of the action. An event owns the time up to the next event that begins later."""
+    for k, e in enumerate(evs):
+        j = k + 1
+        while j < len(evs) and evs[j]["start"] <= e["start"] + SAME_START:
+            j += 1
+        if j < len(evs):
+            e["end"] = max(e["end"], min(evs[j]["start"], e["start"] + 60.0))
+
+
 # ------------------------------------------------------------------------------------------------ candidates
 
 def _overlap(a: float, b: float, ranges) -> float:
@@ -142,6 +162,7 @@ def build_candidates(events: list[dict[str, Any]], segments: list[dict[str, Any]
     how much of it is speech, and a small bonus for length."""
     avoid = list(avoid or [])
     evs = sorted((_event(e) for e in events if e.get("start") is not None), key=lambda e: e["start"])
+    _true_ends(evs)
     ev_starts = [e["start"] for e in evs]
     segs = sorted((s for s in segments if seg_text(s) and s["end"] > start and s["start"] < cutoff), key=lambda s: s["start"])
     seg_starts = [s["start"] for s in segs]
@@ -175,6 +196,36 @@ def build_candidates(events: list[dict[str, Any]], segments: list[dict[str, Any]
             if k < len(cuts) and b - 0.2 <= cuts[k] <= b + CUT_FWD and not speech_in(b, cuts[k]):
                 b = cuts[k]
         return max(lo, a), min(hi, b)
+
+    def settle(a: float, b: float) -> tuple[float, bool, bool]:
+        """The end of a stretch must not cut an important event off: an event of weight 3 that begins inside the stretch
+        (not in its last WHOLE_EVENT_MARGIN seconds) is held to its end, however long that is, up to max_sec +
+        CLIMAX_OVERRUN. The new end moves on to the next hard cut, as far as that is still inside the limit.
+        -> (end, extended, incomplete): incomplete = the limit was reached and an event is still running."""
+        limit = min(hi, a + max_sec + CLIMAX_OVERRUN)
+        end = b
+        for _ in range(4):      # holding one event can take in the start of the next one
+            need = end
+            k = bisect_left(ev_starts, a - 1.0)
+            while k < len(evs) and evs[k]["start"] < end - WHOLE_EVENT_MARGIN:
+                e = evs[k]
+                k += 1
+                if e["imp"] >= 3 and e["start"] >= a - 0.5 and e["end"] > need:
+                    need = e["end"]
+            if need <= end + 0.05:
+                break
+            end = min(need, limit)
+            if end >= limit:
+                break
+        if end <= b + 0.05:
+            return b, False, False
+        incomplete = any(e["imp"] >= 3 and a - 0.5 <= e["start"] < end - WHOLE_EVENT_MARGIN and e["end"] > end + 0.5
+                         for e in evs[max(0, bisect_left(ev_starts, a - 1.0)):bisect_left(ev_starts, end)])
+        if cuts and not incomplete:
+            k = bisect_left(cuts, end - 0.2)
+            if k < len(cuts) and cuts[k] <= min(limit, end + TAIL_CUT_FWD):
+                end = cuts[k]
+        return end, True, incomplete
 
     raw: list[tuple[float, float, bool, float]] = []     # (start, end, wordless, bonus for starting / ending at a pause)
     n = len(segs)
@@ -213,8 +264,9 @@ def build_candidates(events: list[dict[str, Any]], segments: list[dict[str, Any]
     scored: list[dict[str, Any]] = []
     for a, b, wordless, bonus in raw:
         a, b = snap(a, b)
+        b, extended, incomplete = settle(a, b)
         length = b - a
-        if length < min_sec * 0.85 or length > max_sec + 1.5:
+        if length < min_sec * 0.85 or length > max_sec + 1.5 + (CLIMAX_OVERRUN if extended else 0.0):
             continue
         if avoid and _overlap(a, b, avoid) > 1.0:
             continue
@@ -240,8 +292,11 @@ def build_candidates(events: list[dict[str, Any]], segments: list[dict[str, Any]
         score += bonus + 0.5 * (length - min_sec) / max(1.0, max_sec - min_sec)
         if a < lo + EDGE_FRACTION * span:
             score -= 2.0
+        if incomplete:      # still cut in the middle of an important event even at the longest allowed length
+            score -= 3.0
         scored.append({"start": round(a, 2), "end": round(b, 2), "score": round(score, 2), "events": ids,
-                       "event_texts": texts[:3], "speech": round(density, 2), "wordless": wordless})
+                       "event_texts": texts[:3], "speech": round(density, 2), "wordless": wordless,
+                       "extended": extended, "incomplete": incomplete})
     scored.sort(key=lambda c: -c["score"])
     out: list[dict[str, Any]] = []
     for c in scored:
@@ -291,8 +346,10 @@ SYSTEM = "你是影视解说的剪辑师，要决定全片哪几段交给原片�
 def _clip_text(c: dict[str, Any]) -> str:
     what = "；".join(c.get("event_texts") or []) or "（事件链里没有描述）"
     lines = " / ".join(f"「{x}」" for x in c.get("lines") or []) or "（几乎没有台词）"
+    flag = ("⚠末尾仍在重要事件中途被截断，慎选｜" if c.get("incomplete")
+            else "已延长到把末尾的重要事件完整放完｜" if c.get("extended") else "")
     return (f"{c['id']}｜{hms(c['start'])}–{hms(c['end'])}（{round(c['end'] - c['start'])} 秒）｜"
-            f"{'几乎没有台词｜' if c.get('wordless') else ''}事件：{what}｜台词：{lines}")
+            f"{'几乎没有台词｜' if c.get('wordless') else ''}{flag}事件：{what}｜台词：{lines}")
 
 
 def _pick_prompt(cands: list[dict[str, Any]], thesis: str, n: int) -> str:
@@ -306,6 +363,7 @@ def _pick_prompt(cands: list[dict[str, Any]], thesis: str, n: int) -> str:
 请选出至多 {n} 段（宁少勿滥，可以更少）：
 - 选演员自己演出来的高潮：摊牌、告白、崩溃、诀别、真相揭开、情绪最满的一场戏，让观众听到角色自己的声音比任何转述都有力；
 - 这段要能独立成立：观众不需要解说中途解释就看得懂；只是交代背景、讲规则的段落不要选；
+- 这段必须把这场戏演完：结尾要停在结果上（牌翻开了、谁倒下了、人走出了门），不要停在动作进行到一半；标了⚠的不要选；
 - 和主旨最贴的优先；几段之间在全片里相隔要远，不要挤在一起；
 - 每段写两句话给解说员：lead_in = 它之前最后一句解说该铺垫什么（只铺垫处境和悬念，不预告台词内容，≤30 字）；
   after = 它之后第一句解说该接什么（接结果或人物的反应，≤30 字）。
@@ -379,12 +437,83 @@ async def scene_subs(writer: Any, scene: dict[str, Any], segments: list[dict[str
     return cues, note
 
 
+def _closure_prompt(what: str, times: list[float], end: float) -> str:
+    rows = "\n".join(f"第 {k} 帧：片段结束后 {t - end:+.1f} 秒" if k > 1 else f"第 1 帧：片段的最后一秒（结束前 {end - t:.1f} 秒）"
+                     for k, t in enumerate(times, 1))
+    return (f"一段电影要不加解说、原样连续播放。它讲的是：{what or '一场戏'}。\n"
+            f"下面按时间顺序给出 {len(times)} 帧：第 1 帧是这段的最后一秒，后面是这段结束之后紧接着的画面。\n{rows}\n\n"
+            "请判断这段是不是在这场戏演完之前就被截断了：\n"
+            "- 戏里的关键动作、揭示和结果（例如：几张牌要全部翻开、枪响之后要看到结果、对峙要看到谁让步、人要走出门）"
+            "在第 1 帧时是否已经全部交代清楚？\n"
+            "- 如果第 1 帧时还在动作中间，或者后面的帧里还有同一场戏、同一个动作的关键镜头（例如接着翻开下一张牌、"
+            "对方的反应、动作的结果），找出后面最后一个仍然属于这个动作的帧。\n"
+            "- 只有同一场戏里这个动作的延续才算；换了场景、转到了另一件事、只是情绪余波和闲聊，都不算，不要为了“更完整”随意延长。\n"
+            "- 拿不准时判 complete=true。\n"
+            '只输出 JSON：{"complete": true, "last_frame": 1, "why": "…（20 字以内，写你看到了什么）"}；'
+            f"complete=false 时 last_frame 写 2~{len(times)} 之间的帧序号。")
+
+
+async def close_scene(writer: Any, grab: Callable[[float], Awaitable[str | None]], scene: dict[str, Any],
+                      cuts: list[float], *, hi: float, limit: float,
+                      avoid: list[tuple[float, float]] | None = None) -> dict[str, Any]:
+    """Looks at the picture right after a scene and moves its end on while the film is still in the middle of the action
+    the scene is about (the second card that was never turned, the shot that was fired but has no result yet). The end
+    moves at most CLOSURE_ROUNDS times and never past `limit`, `hi` or a range in `avoid`. Without frames or when the
+    model fails the scene stays as it is. -> {"end": new end, "checked": rounds looked, "moved": seconds, "why": last note}"""
+    out: dict[str, Any] = {"end": float(scene["end"]), "checked": 0, "moved": 0.0, "why": ""}
+    what = "；".join(scene.get("event_texts") or [])
+    for _ in range(CLOSURE_ROUNDS):
+        end = out["end"]
+        times = [max(float(scene["start"]), end - 1.0)] + [end + d for d in CLOSURE_AFTER if end + d <= hi]
+        if len(times) < 2 or end >= limit - 0.5:
+            break
+        try:
+            shots = [(t, await grab(t)) for t in times]
+            shots = [(t, img) for t, img in shots if img]
+            if len(shots) < 2 or shots[0][0] != times[0]:
+                break
+            content: list[dict[str, Any]] = [{"type": "text", "text": _closure_prompt(what, [t for t, _ in shots], end)}]
+            for k, (_, img) in enumerate(shots, 1):
+                content.append({"type": "text", "text": f"第 {k} 帧"})
+                content.append({"type": "image_url", "image_url": {"url": img}})
+            data = await writer.ask_json("你是严谨的影视剪辑审片员，检查原声片段有没有把一场戏演完。只输出 JSON。", content,
+                                         vision=True)
+        except Exception as e:  # noqa: BLE001 - the scene stays as the candidates made it
+            out["why"] = f"收尾检查失败：{str(e)[:80]}"
+            break
+        out["checked"] += 1
+        if not isinstance(data, dict):
+            break
+        out["why"] = str(data.get("why") or "")[:60]
+        try:
+            last = int(data.get("last_frame") or 1)
+        except (TypeError, ValueError):
+            last = 1
+        if data.get("complete") is not False or not 2 <= last <= len(shots):
+            break
+        new_end = shots[last - 1][0] + 0.5
+        k = bisect_left(cuts, new_end - 0.2)
+        if k < len(cuts) and cuts[k] <= new_end + CLOSURE_LAND:
+            new_end = cuts[k]
+        new_end = min(new_end, limit, hi)
+        if new_end <= end + 0.5:
+            break
+        if avoid and _overlap(float(scene["start"]), new_end, avoid) > 1.0:
+            out["why"] = (out["why"] + "；延长会碰到不能占用的片段，未延长").strip("；")
+            break
+        out["moved"] = round(out["moved"] + new_end - end, 2)
+        out["end"] = round(new_end, 2)
+    return out
+
+
 async def plan(writer: Any, events: list[dict[str, Any]], segments: list[dict[str, Any]], cuts: list[float],
                start: float, cutoff: float, *, n: int, thesis: str = "", min_sec: float = MIN_SEC,
                max_sec: float = MAX_SEC, min_gap: float = MIN_GAP, avoid: list[tuple[float, float]] | None = None,
-               reveal: str = "", max_chars: int = 18) -> dict[str, Any]:
+               reveal: str = "", max_chars: int = 18,
+               grab: Callable[[float], Awaitable[str | None]] | None = None) -> dict[str, Any]:
     """-> {"scenes": [scene dicts with subs], "info": {...}}. Never raises for the model's sake: when the model fails the
-    best-scoring candidates are used."""
+    best-scoring candidates are used. grab(t) -> a data: URL of the film's frame at t: with it (and a model) the end of
+    every chosen scene is checked against the picture that follows it (close_scene)."""
     info: dict[str, Any] = {"wanted": n, "candidates": 0}
     cands = build_candidates(events, segments, cuts, start, cutoff, min_sec=min_sec, max_sec=max_sec, avoid=avoid,
                              reveal=reveal)
@@ -412,6 +541,20 @@ async def plan(writer: Any, events: list[dict[str, Any]], segments: list[dict[st
         sc = {"id": f"P{k}", "start": c["start"], "end": c["end"], "events": c["events"], "event_texts": c["event_texts"],
               "why": nt.get("why", ""), "lead_in": nt.get("lead_in", ""), "after": nt.get("after", ""),
               "score": c["score"], "wordless": c["wordless"]}
+        if c.get("extended"):
+            sc["extended"] = True
+        if c.get("incomplete"):
+            sc["incomplete"] = True
+        if grab is not None and writer is not None:
+            others = [(float(o["start"]), float(o["end"])) for o in chosen if o is not c]
+            cl = await close_scene(writer, grab, sc, cuts, hi=float(cutoff) - 0.5,
+                                   limit=min(float(cutoff) - 0.5, float(sc["start"]) + max_sec + CLIMAX_OVERRUN),
+                                   avoid=list(avoid or []) + [(a - min_gap, b + min_gap) for a, b in others])
+            sc["closure"] = {k2: v for k2, v in cl.items() if k2 != "end"}
+            if cl["moved"] > 0:
+                sc["end"] = cl["end"]
+                sc["extended"] = True
+                sc.pop("incomplete", None)
         sc["subs"], note = await scene_subs(writer, sc, segments, max_chars)
         if note:
             sc["sub_note"] = note

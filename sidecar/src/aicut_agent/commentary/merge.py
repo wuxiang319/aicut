@@ -42,6 +42,12 @@ START_CHAPTERS = {"前情承接", "钩子"}
 LEAD_WINDOW = 12            # the opening block is looked for among the first units only
 MIN_KEEP = 0.3              # kept pieces shorter than this are dropped
 MATCH_TOLERANCE = 1.5       # seconds between the report's total and the video's duration
+LABEL_HEIGHT = 0.042        # episode label: font size as a share of the picture height
+LABEL_MARGIN = 0.025        # and its distance from the top / right edge, as a share of width / height
+FONT_FILES = ("C:/Windows/Fonts/msyhbd.ttc", "C:/Windows/Fonts/msyh.ttc", "C:/Windows/Fonts/simhei.ttf",
+              "/System/Library/Fonts/PingFang.ttc", "/System/Library/Fonts/STHeiti Medium.ttc",
+              "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc", "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+              "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc")
 
 
 def _stem(video: Path) -> str:
@@ -146,10 +152,45 @@ def plan_episode(units: list[dict[str, Any]], fps: float, duration: float, *, is
     return {"ok": True, "keep": keep, "removed": removed, "note": ""}
 
 
+def find_font(cfg: Config | None = None) -> str | None:
+    """A CJK font for the episode label: config [merge] font, else the first of the usual system fonts."""
+    if cfg is not None:
+        try:
+            custom = str(cfg.get("merge", "font") or "").strip()
+        except (KeyError, StopIteration):
+            custom = ""
+        if custom and Path(custom).is_file():
+            return custom.replace("\\", "/")
+    return next((f for f in FONT_FILES if Path(f).is_file()), None)
+
+
+def _filter_text(text: str) -> str:
+    """Text safe inside a drawtext option: the characters that filter graphs and drawtext treat specially are dropped."""
+    return re.sub(r"[\\'\":%;,\[\]=\r\n]+", " ", text).strip()
+
+
+def label_filter(text: str, font: str, size: tuple[int, int]) -> str:
+    """drawtext for the episode label in the top right corner: white, black outline over a light dark box so it reads on
+    bright and dark pictures alike. The size follows the picture height."""
+    w, h = size
+    fs = max(18, int(round(h * LABEL_HEIGHT)))
+    margin_x, margin_y = int(round(w * LABEL_MARGIN)), int(round(h * LABEL_MARGIN * 1.4))
+    fontfile = font.replace("\\", "/").replace(":", "\\:")
+    return (f"drawtext=fontfile='{fontfile}':text='{_filter_text(text)}':fontsize={fs}:fontcolor=white:"
+            f"borderw={max(2, fs // 14)}:bordercolor=black@0.9:box=1:boxcolor=black@0.35:boxborderw={max(6, fs // 4)}:"
+            f"x=w-text_w-{margin_x}:y={margin_y}")
+
+
+async def has_filter(exe: str, env: dict[str, str], name: str) -> bool:
+    rc, out, _ = await _run(exe, ["-hide_banner", "-filters"], env)
+    return rc == 0 and bool(re.search(rf"\s{re.escape(name)}\s", out))
+
+
 def episode_filter(keep: list[tuple[float, float]], *, size: tuple[int, int], fps: str, fade_in: float,
-                   fade_out: float) -> tuple[str, float]:
+                   fade_out: float, label: str = "", font: str | None = None) -> tuple[str, float]:
     """filter_complex for one episode: kept pieces joined, fitted to the common size / frame rate, with
-    optional fades at the ends. Returns (graph, duration after the cut)."""
+    optional fades at the ends and (label + font) the episode label in the top right corner, which fades with the
+    picture. Returns (graph, duration after the cut)."""
     w, h = size
     parts: list[str] = []
     for k, (a, b) in enumerate(keep):
@@ -162,7 +203,10 @@ def episode_filter(keep: list[tuple[float, float]], *, size: tuple[int, int], fp
         v, a = "[vc]", "[ac]"
     total = sum(b - a_ for a_, b in keep)
     vf = [f"fps={fps}", f"scale={w}:{h}:force_original_aspect_ratio=decrease", f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2",
-          "setsar=1", "format=yuv420p"]
+          "setsar=1"]
+    if label and font:
+        vf.append(label_filter(label, font, size))
+    vf.append("format=yuv420p")
     af = ["aresample=48000", "aformat=channel_layouts=stereo"]
     if fade_in > 0:
         vf.append(f"fade=t=in:st=0:d={fade_in:.2f}")
@@ -248,7 +292,7 @@ async def run_ffmpeg(ctx: TaskContext, exe: str, env: dict[str, str], args: list
 
 async def merge_series(ctx: TaskContext, cfg: Config, sc: Any, *, videos: list[str], title: str = "",
                        output: str = "", drop_intro: bool = True, drop_finale: bool = True, drop_tail: int = 0,
-                       fade_sec: float = 0.4, chapters: bool = True) -> dict[str, Any]:
+                       fade_sec: float = 0.4, chapters: bool = True, episode_label: bool = True) -> dict[str, Any]:
     t0 = time.time()
     vids = collect_videos(videos)
     if len(vids) < 2:
@@ -273,6 +317,14 @@ async def merge_series(ctx: TaskContext, cfg: Config, sc: Any, *, videos: list[s
     tmp = out.parent / f".合并临时-{int(t0)}"
     tmp.mkdir(parents=True, exist_ok=True)
     encoder = await pick_encoder(exe, env)
+    font = None
+    label_note = ""
+    if episode_label:      # the episode number in the top right corner of every episode
+        font = find_font(cfg)
+        if not font:
+            label_note = "没有找到可用的中文字体，右上角的集数没有加（可在配置 [merge] font 里指定字体文件）"
+        elif not await has_filter(exe, env, "drawtext"):
+            font, label_note = None, "这个 ffmpeg 不支持 drawtext，右上角的集数没有加"
     log.info("merge: %d episodes -> %s (%s)", n, out, "nvenc" if "h264_nvenc" in encoder else "x264")
     rows: list[dict[str, Any]] = []
     parts: list[Path] = []
@@ -291,7 +343,8 @@ async def merge_series(ctx: TaskContext, cfg: Config, sc: Any, *, videos: list[s
             plan = plan_episode(units, info["fps"], info["duration"], is_first=k == 0, is_last=k == n - 1,
                                 drop_intro=drop_intro, drop_finale=drop_finale, drop_tail=drop_tail)
             graph, dur = episode_filter(plan["keep"], size=size, fps=base["fps_text"],
-                                        fade_in=fade if k > 0 else 0.0, fade_out=fade if k < n - 1 else 0.0)
+                                        fade_in=fade if k > 0 else 0.0, fade_out=fade if k < n - 1 else 0.0,
+                                        label=f"第{num if num is not None else k + 1}集", font=font)
             part = tmp / f"ep{k + 1:03d}.mp4"
             await run_ffmpeg(ctx, exe, env, ["-i", str(video), "-filter_complex", graph, "-map", "[vout]", "-map", "[aout]",
                                              *encoder, "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
@@ -301,7 +354,7 @@ async def merge_series(ctx: TaskContext, cfg: Config, sc: Any, *, videos: list[s
             parts.append(part)
             rows.append({"episode": str(video), "label": label, "original_sec": round(info["duration"], 1),
                          "kept_sec": round(real, 1), "removed": plan["removed"], "note": plan["note"],
-                         "cut": bool(plan["ok"] and plan["removed"])})
+                         "cut": bool(plan["ok"] and plan["removed"]), "label_shown": bool(font)})
         ctx.progress(92, "拼接所有集并写入章节…")
         pos, chap = 0.0, []
         for r in rows:
@@ -333,6 +386,7 @@ async def merge_series(ctx: TaskContext, cfg: Config, sc: Any, *, videos: list[s
     elapsed = time.time() - t0
     summary = (f"合并完成：{n} 集，共 {pos / 60:.1f} 分钟，{size_mb:.0f} MB，用时 {elapsed // 60:.0f} 分 {elapsed % 60:.0f} 秒。\n"
                + "\n".join(lines) + f"\n成片：{out}\n"
-               + (f"分集时间（可当 YouTube 章节）：{stamps}\n" if chapters else ""))
+               + (f"分集时间（可当 YouTube 章节）：{stamps}\n" if chapters else "")
+               + (f"注意：{label_note}\n" if label_note else ""))
     return {"summary": summary, "video": str(out), "folder": str(out.parent), "episodes": rows,
             "duration_sec": round(pos, 1), "chapters": [{"start": round(s, 1), "title": t} for s, _e, t in chap]}

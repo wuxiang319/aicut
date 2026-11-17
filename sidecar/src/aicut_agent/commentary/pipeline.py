@@ -38,7 +38,7 @@ from . import video as video_lib
 from . import mix as mix_lib
 from . import playscene as PS
 from .checks import keeps_names, narration_asr, snap_window, speaker_claim, verify_quotes
-from .media import loudness, probe, shot_cuts, strip_jpeg
+from .media import frame_jpeg, loudness, probe, shot_cuts, strip_jpeg
 from .resolve import find_anchor, find_anchor_between, sentence_end
 from .scenes import build_scenes, build_tokens, hms, scene_text
 
@@ -567,7 +567,7 @@ async def _plan_play(cfg: Config, s: dict[str, Any], writer, work: Path, key: di
     report["play_scenes"] = info
     hook_scene = (outline.get("hook") or {}).get("scene")
     avoid = [(float(x.start), float(x.end)) for x in scenes if x.id == hook_scene] + list(s.get("excluded") or [])
-    ckey = {**key, "v": 2, "n": n, "min": s["play_min_sec"], "max": s["play_max_sec"], "gap": s["play_gap_sec"],
+    ckey = {**key, "v": 3, "n": n, "min": s["play_min_sec"], "max": s["play_max_sec"], "gap": s["play_gap_sec"],
             "lang": language, "start": s["start_sec"], "cutoff": round(cutoff, 1), "avoid": [list(a) for a in avoid],
             "events": _hash(*[f"{e['id']}:{e['start']:.0f}:{e['importance']}" for e in ledger])}
     try:
@@ -578,7 +578,8 @@ async def _plan_play(cfg: Config, s: dict[str, Any], writer, work: Path, key: di
     async def make() -> dict[str, Any]:
         return await PS.plan(writer, ledger, segments, cuts, s["start_sec"], cutoff, n=n,
                              thesis=str(outline.get("theme") or ""), min_sec=s["play_min_sec"], max_sec=s["play_max_sec"],
-                             min_gap=s["play_gap_sec"], avoid=avoid, max_chars=max_chars)
+                             min_gap=s["play_gap_sec"], avoid=avoid, max_chars=max_chars,
+                             grab=lambda t: frame_jpeg(cfg, Path(s["source"]), t))
     try:
         res = await _cached(work / "playscenes.json", ckey, make) or {"scenes": [], "info": {}}
     except Exception as e:  # noqa: BLE001 - without them the commentary is made as before
