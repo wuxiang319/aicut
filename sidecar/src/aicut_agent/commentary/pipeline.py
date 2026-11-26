@@ -22,7 +22,13 @@ from ..config import Config
 from ..subtitles import segments_to_cues, to_srt
 from ..tasks import TaskContext
 from . import bgm as bgm_lib
+from . import clarity as clarity_lib
+from . import origaudio as origaudio_lib
 from . import closing as closing_lib
+from . import facts as facts_lib
+from . import castphotos as castphotos_lib
+from . import faces as faces_lib
+from . import names as names_lib
 from . import posters as posters_lib
 from . import proofread as proofread_lib
 from . import softsubs as softsubs_lib
@@ -38,7 +44,7 @@ from . import video as video_lib
 from . import mix as mix_lib
 from . import playscene as PS
 from .checks import keeps_names, narration_asr, snap_window, speaker_claim, verify_quotes
-from .media import frame_jpeg, loudness, probe, shot_cuts, strip_jpeg
+from .media import frame_jpeg, loudness, peak_db, probe, shot_cuts, strip_jpeg
 from .resolve import find_anchor, find_anchor_between, sentence_end
 from .scenes import build_scenes, build_tokens, hms, scene_text
 
@@ -127,6 +133,10 @@ def _settings(p: dict[str, Any], cfg: Config) -> dict[str, Any]:
         "comprehension": bool(p.get("comprehension", False)),
         # the finished narration read once more against the whole film (commentary/proofread.py); wrong lines are rewritten
         "proofread": proofread_lib.enabled(cfg, p.get("proofread")),
+        # 电影深度解说 and 剧集解说 (commentary/clarity.py): time-line and story-line bridges, the first-time viewer's questions
+        # answered (an episode: what the earlier episodes made clear is known, facts.py), words about the material taken
+        # out. Off = the narration as the writer wrote it
+        "clarity": clarity_lib.enabled(cfg, p.get("clarity")),
         # the film's own text subtitles as the transcript when the file has them in the language of its sound
         "soft_subs": softsubs_lib.enabled(cfg, p.get("soft_subs")),
         "story_text": str(p.get("story_text") or ""),
@@ -153,6 +163,13 @@ def _settings(p: dict[str, Any], cfg: Config) -> dict[str, Any]:
         "stop_before_build": bool(p.get("stop_before_build", False)),
         # series batch: characters of the earlier episodes, so names stay the same
         "series_cast": str(p.get("series_cast") or ""),
+        # what the earlier episodes already made clear (facts.py: rules, identities, truths, motives); filled in from the file
+        # next to the episodes when the episode is made. A caller can pass a text of its own
+        "series_known": str(p.get("series_known") or ""),
+        # 人脸识别认人 (faces.py) and the IMDb cast portraits (castphotos.py); imdb_id: the title when the search cannot find it
+        "face_id": faces_lib.enabled(cfg, p.get("face_id")),
+        "cast_photos": castphotos_lib.enabled(cfg, p.get("cast_photos")),
+        "imdb_id": str(p.get("imdb_id") or "").strip(),
     }
 
 
@@ -179,6 +196,83 @@ async def _cached(path: Path, key: dict[str, Any], make) -> Any:
     if value is not None:  # failures are not cached
         path.write_text(json.dumps({"_key": key, "value": value}, ensure_ascii=False), encoding="utf-8")
     return value
+
+
+async def _name_people(ctx: TaskContext, cfg: Config, s: dict[str, Any], src: Path, writer: Any, work: Path,
+                       key: dict[str, Any], visuals: list[dict[str, Any]], storyline: dict[str, Any], cast_rows: str,
+                       names: list[str], segments: list[dict[str, Any]], faces: "faces_lib.Faces | None",
+                       bank: "faces_lib.FaceBank | None", photos: dict[str, Any], cast_reg: Any) -> dict[str, Any]:
+    """After the storyline: the face clusters get their names (cast portraits, then the vision model with the crops), the face
+    codes in the picture descriptions are resolved, and the appearance labels left are replaced by one text pass. The
+    descriptions are changed in place; the result for the next episode's recap is saved as visual_gaps_named.json."""
+    out: dict[str, Any] = {}
+    series = s["kind"] == "recap"
+    if faces is not None and s["cast_photos"] and cast_rows and (not photos.get("people")
+                                                                 or any(not p.get("name") for p in photos["people"])):
+        ctx.progress(30.85, "对照 IMDb 演员表和演员照认人…")
+        own = src.parent.name if series else src.stem
+        photos.update(await castphotos_lib.fetch(
+            src.parent, writer, cfg, imdb_id=s["imdb_id"] or (str(cast_reg.imdb.get("id") or "") if cast_reg else ""),
+            titles=[s["title"], own], cast_rows=cast_rows, names=names, series=series,
+            title_for_guess=castphotos_lib.clean_title(s["title"] or own)))
+        if cast_reg is not None and photos.get("imdb") and photos["imdb"] != cast_reg.imdb:
+            cast_reg.imdb = photos["imdb"]
+            cast_reg.save()
+        out["cast_photos"] = photos.get("note")
+    if faces is not None:
+        if photos.get("people"):
+            faces.name(faces_lib.best_names(faces.clusters, castphotos_lib.refs(photos), faces_lib.REF_SIM), "photo")
+
+        async def ask() -> dict[str, Any]:
+            ctx.progress(30.9, "看图认人：把认不出的人脸对照人物表…")
+            st = await faces_lib.name_clusters(writer, faces, cast_rows, names, segments)
+            return {"named": {cid: [n, faces.how.get(cid, "")] for cid, n in faces.named.items()}, "roles": faces.roles,
+                    "stats": st}
+
+        ckey = {**key, "v": 1, "cast": _hash(cast_rows), "n": len(faces.clusters),
+                "pre": _hash(json.dumps(faces.named, sort_keys=True, ensure_ascii=False))}
+        got = await _cached(work / "faces_named.json", ckey, ask) or {}
+        for cid, (name, how) in (got.get("named") or {}).items():
+            if cid in faces.by_id and name in names:
+                faces.named.setdefault(cid, name)
+                faces.how.setdefault(cid, how)
+        faces.roles.update({k: v for k, v in (got.get("roles") or {}).items() if k not in faces.named})
+        resolved = 0
+        labels = {**faces.roles, **faces.named}
+        for v in visuals:
+            if names_lib.MARK.search(v.get("text", "")):
+                v["text"] = names_lib.resolve_marks(v["text"], labels)
+                resolved += 1
+        out["faces"] = {**faces.stats(), "resolved": resolved, "asked": got.get("stats")}
+        if bank is not None:
+            learned = bank.learn(faces)
+            if learned:
+                bank.save()
+                out["faces"]["banked"] = learned
+    else:   # a description written without face tags can still carry a code from an older run
+        for v in visuals:
+            v["text"] = names_lib.strip_marks(v.get("text", ""))
+
+    before = {v["id"]: v["text"] for v in visuals}
+
+    async def relabel() -> dict[str, Any]:
+        ctx.progress(30.95, "把画面描述里的“黑衣男子”“长发女子”换成人名或身份…")
+        st = await names_lib.relabel(writer, visuals, cast_rows, names, segments, s["check_concurrency"])
+        return {"stats": st, "texts": {v["id"]: v["text"] for v in visuals if v["text"] != before[v["id"]]}}
+
+    if cast_rows.strip() and any(names_lib.LABEL.search(t) for t in before.values()):
+        rkey = {**key, "v": 1, "vis": _hash(*before.values()), "cast": _hash(cast_rows)}
+        got = await _cached(work / "relabel.json", rkey, relabel) or {}
+        texts = got.get("texts") or {}
+        for v in visuals:
+            if v["id"] in texts and v["text"] == before[v["id"]]:
+                v["text"] = texts[v["id"]]
+        out["relabel"] = {**(got.get("stats") or {}), "applied": sum(1 for v in visuals if v["text"] != before[v["id"]])}
+    try:
+        (work / "visual_gaps_named.json").write_text(json.dumps(visuals, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+    return out
 
 
 def _cps(rate: float) -> float:
@@ -361,6 +455,38 @@ def _short_warning(report: dict[str, Any], s: dict[str, Any]) -> str:
         why.append(f"{len(report['unmatched'])} 句没能对上原片台词")
     return (f"注意：成片只有 {got / 60:.1f} 分钟，比目标 {want / 60:.0f} 分钟短不少"
             f"（{'；'.join(why) if why else '原因见 report.json'}）。可以再生成一次，或把“成片时长”调大。\n")
+
+
+def _clarity_line(report: dict[str, Any]) -> str:
+    cl = report.get("clarity") or {}
+    ms = report.get("meta_sweep") or {}
+    bits = []
+    if cl.get("bridges"):
+        bits.append(f"{len(cl['bridges'])} 处时间线切换补了过渡句")
+    if cl.get("explained"):
+        bits.append(f"{len(cl['explained'])} 处观众可能看不懂的地方补了讲解句")
+    if ms.get("fixed"):
+        bits.append(f"{ms['fixed']} 句“旁白道出/画面显示”式的句子改成了直接讲事")
+    left = len(ms.get("left") or [])
+    if left:
+        bits.append(f"仍有 {left} 句带这类说法没能改掉（见 report.json 的 meta_sweep）")
+    return ("让观众看懂：" + "；".join(bits) + "。\n") if bits else ""
+
+
+def _long_warning(report: dict[str, Any], s: dict[str, Any]) -> str:
+    """Say it when what has to be told does not fit in the time asked for (the commentary then runs longer, or is hurried):
+    the user can ask for more minutes instead of getting a story told in fragments."""
+    want = float(s.get("target_sec") or 0) / 60
+    got = float(report.get("duration_sec") or 0) / 60
+    needs = float((report.get("story") or {}).get("needs_min") or 0)
+    if not want:
+        return ""
+    if needs > want * 1.15:
+        return (f"注意：这部片必须讲到的情节需要约 {needs:.0f} 分钟（目标 {want:.0f} 分钟，成片 {got:.1f} 分钟）。"
+                f"时间不够时每个情节只能一两句带过，观众容易看不明白；建议把“成片时长”调到 {needs:.0f} 分钟以上。\n")
+    if got > want * 1.2:
+        return f"注意：成片 {got:.1f} 分钟，比目标 {want:.0f} 分钟长 {100 * (got / want - 1):.0f}%（必须讲到的情节较多）。\n"
+    return ""
 
 
 def _comprehension_line(report: dict[str, Any]) -> str:
@@ -748,6 +874,16 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
             s["series_cast"] = cast_reg.as_text()
             report["cast_registry"] = {"people": len(cast_reg.people), "path": str(cast_reg.path)}
 
+    # What the earlier episodes already made clear: the facts file next to the episodes, like the names above
+    facts_reg: facts_lib.FactsRegistry | None = None
+    if s["kind"] == "recap" and s["clarity"]:
+        facts_reg = facts_lib.FactsRegistry(src.parent / facts_lib.FILE)
+        facts_reg.sync(src)
+        if not s["series_known"]:
+            s["series_known"] = facts_reg.as_text(src)
+        if s["series_known"]:
+            report["series_facts"] = {"known": len(facts_lib.known_texts(s["series_known"])), "path": str(facts_reg.path)}
+
     stages.mark("转写和镜头切点")
     # 1. Transcript + shot cuts (in parallel; both cached) ---------------------
     key = _source_key(src)
@@ -759,9 +895,25 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
             report["shot_cuts_error"] = str(e)[:200]
             return None
 
-    tr, cuts = await asyncio.gather(_transcript(ctx, cfg, src, work, s["language"], 1, 30, s["soft_subs"]),
-                                    _cached(work / "shots.json", key, detect_cuts))
+    async def scan_faces() -> dict[str, Any] | None:
+        try:
+            return await faces_lib.scan(cfg, src, work)
+        except Exception as e:  # noqa: BLE001 - no face tags, as before
+            report["faces"] = {"error": str(e)[:200]}
+            return None
+
+    async def no_faces() -> None:
+        return None
+
+    want_faces = s["face_id"] and s["visual_gaps"] and not s["story_only"]
+    tr, cuts, face_data = await asyncio.gather(
+        _transcript(ctx, cfg, src, work, s["language"], 1, 30, s["soft_subs"]),
+        _cached(work / "shots.json", key, detect_cuts),
+        _cached(work / "faces.json", {**key, "v": 1, "step": faces_lib.STEP}, scan_faces) if want_faces else no_faces())
     cuts = sorted(cuts or [])
+    faces = faces_lib.Faces(face_data) if face_data and face_data.get("clusters") else None
+    if face_data and faces is None:
+        report["faces"] = {"clusters": 0}
     if tr.get("soft_subs"):
         report["transcript"] = tr["soft_subs"]
     segments = [x for x in tr["segments"] if x["end"] > s["start_sec"]]
@@ -864,6 +1016,27 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
         else:
             report["subtitle_ocr"] = {"skipped": "没有检测到原片自带字幕"}
 
+    # 1a3. Who the faces are, as far as it is known before the film is read: the faces of the earlier episodes (the series
+    # face bank) and the IMDb portraits of the cast mapped to the names of the registry (faces.py, castphotos.py) -----------
+    bank: faces_lib.FaceBank | None = None
+    photos: dict[str, Any] = {}
+    if s["kind"] == "recap" and faces is not None:
+        bank = faces_lib.FaceBank(src.parent / faces_lib.BANK_FILE).load()
+        faces.name(faces_lib.best_names(faces.clusters, bank.refs(), faces_lib.BANK_SIM), "bank")
+    if s["cast_photos"] and s["visual_gaps"] and cast_reg is not None and cast_reg.people:
+        ctx.progress(30.4, "找 IMDb 上的演员表和演员照，用来认人…")
+        photos = await castphotos_lib.fetch(
+            src.parent, writer, cfg, imdb_id=s["imdb_id"] or str(cast_reg.imdb.get("id") or ""),
+            titles=[s["title"], src.parent.name], cast_rows=cast_reg.as_text(), names=cast_reg.names(), series=True,
+            title_for_guess=castphotos_lib.clean_title(s["title"] or src.parent.name))
+        if photos.get("imdb") and photos["imdb"] != cast_reg.imdb:
+            cast_reg.imdb = photos["imdb"]
+            cast_reg.save()
+        if faces is not None:
+            faces.name(faces_lib.best_names(faces.clusters, castphotos_lib.refs(photos), faces_lib.REF_SIM), "photo")
+    if photos.get("note"):
+        report["cast_photos"] = photos["note"]
+
     stages.mark("看没有台词的画面")
     # 1b. What happens where nobody talks (the writer only reads dialogue) -------------
     visuals: list[dict[str, Any]] = []
@@ -878,8 +1051,12 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
         gaps = visuals_lib.add_climax_gaps(gaps, speech, s["start_sec"], cutoff, s["excluded"])
         climax = visuals_lib.climax_from(s["start_sec"], cutoff)
 
+        portraits = castphotos_lib.portraits(photos) if faces is None else []
         vkey = {**key, "v": 9, "gaps": [list(g) for g in gaps], **({"video": 1} if seer else {}),
-                **({"ocr": 1} if subs else {})}
+                **({"ocr": 1} if subs else {}),
+                **({"faces": _hash(len(faces.clusters), json.dumps(faces.named, sort_keys=True, ensure_ascii=False))}
+                   if faces is not None else {}),
+                **({"portraits": _hash(*(n for n, _u in portraits))} if portraits else {})}
         partial_path = work / "visual_gaps_partial.json"
         vstats: dict[str, Any] = {}
 
@@ -894,7 +1071,8 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
             except (OSError, ValueError, KeyError):
                 pass
             got = await visuals_lib.describe(cfg, Writer(cfg), src, gaps, s.get("series_cast", ""), prog, cuts=cuts,
-                                             known=known, stats=vstats, segments=speech, seer=seer, climax_from=climax)
+                                             known=known, stats=vstats, segments=speech, seer=seer, climax_from=climax,
+                                             faces=faces, portraits=portraits)
             if vstats.get("failed"):
                 # Some windows were never described (network / API errors): keep what we have for the next run, but
                 # do not cache it as the result - a cache with holes silently dropped the second half of an episode.
@@ -939,9 +1117,31 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
     if s["storyline"]:
         storyline = await storyline_lib.ensure(writer, work, key, scene_text(scenes, segments, visuals=vis_by),
                                                s.get("series_cast", ""), _cached, _hash, report,
-                                               lambda msg: ctx.progress(30.8, msg), episode=s["kind"] == "recap")
+                                               lambda msg: ctx.progress(30.8, msg), episode=s["kind"] == "recap",
+                                               series_known=s["series_known"])
+        if facts_reg is not None and storyline:   # this episode's rules, identities, truths and motives for the next ones
+            report["series_facts"] = {**report.get("series_facts", {}), "added": facts_reg.add_episode(src, storyline)}
+            facts_reg.save()
     storyline_text = storyline_lib.to_text(storyline)
     ledger_cast = "\n".join(x for x in (s.get("series_cast", ""), storyline_lib.cast_text(storyline)) if x)
+
+    # 1b3. Names for the people of the picture descriptions, now that the film's people and their looks are known: the face
+    # clusters get names (portraits, the vision model) and their codes are resolved; the appearance labels left get the names
+    # by one text pass (names.py). The looks go into the series registry for the next episode --------------------------
+    if visuals:
+        stages.mark("认人")
+        people_names = names_lib.cast_names(storyline.get("characters") or [],
+                                            cast_reg.people if cast_reg is not None else [])
+        report["names"] = await _name_people(ctx, cfg, s, src, writer, work, key, visuals, storyline, ledger_cast,
+                                             people_names, speech, faces, bank, photos, cast_reg)
+        vis_by = _vl.for_scenes([*visuals, *subs], scenes) if (visuals or subs) else {}
+        vis_map = {v["id"]: v for v in [*visuals, *subs]}
+        (work / "scenes.txt").write_text(scene_text(scenes, segments, visuals=vis_by), encoding="utf-8")
+    if cast_reg is not None and storyline.get("characters"):
+        got = cast_reg.update_looks(storyline["characters"], cast_lib._number(src.name))
+        if got:
+            cast_reg.save()
+            report.setdefault("cast_registry", {})["looks"] = got
 
     stages.mark("事件链")
     # 1c. Story ledger: the whole story as a chain of events, jumps between neighbours looked at again in the footage --
@@ -966,7 +1166,8 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
                     report.setdefault("story", {})["bridged"] = await story_lib.bridge_gaps(
                         cfg, writer, src, evs, cuts, p2, seer=seer)
                 if evs and storyline:  # what a viewer must understand joins the must-tell events
-                    report.setdefault("story", {})["storyline_points"] = storyline_lib.merge_key_points(evs, storyline)
+                    report.setdefault("story", {})["storyline_points"] = storyline_lib.merge_key_points(
+                        evs, storyline, facts_lib.known_texts(s["series_known"]) or None)
                 return (story_lib.finalize(evs, scenes, visuals, climax_from=_vl.climax_from(s["start_sec"], cutoff))
                         if evs else None)
 
@@ -974,7 +1175,8 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
                 ctx.progress(31, "整理剧情事件链…")
                 ledger = await _cached(work / "story.json",
                                        {**key, "v": 4, "scenes": _hash(scenes_blob),
-                                        "storyline": _hash(storyline_text), **({"video": 1} if seer else {})},
+                                        "storyline": _hash(storyline_text), **({"video": 1} if seer else {}),
+                                        **({"known": _hash(s["series_known"])} if s["series_known"] else {})},
                                        make_ledger) or []
             except Exception as e:  # noqa: BLE001 - the dossier alone, as before
                 if s["story_only"]:
@@ -991,6 +1193,18 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
             raise RuntimeError("没能整理出剧情事件链。" + (report.get("story") or {}).get("error", ""))
         return {"story_text": story_lib.to_text(ledger), "events": len(ledger),
                 "summary": f"剧情事件链：{len(ledger)} 个事件，其中必须讲到的 {report['story']['must_tell']} 个。"}
+
+    # 1d. Time lines: which events are not the film's now (a memory, a told story). The order of the film stays; the writer
+    # is told where the lines are and says so when the narration moves between them ------------------------------------
+    eras: dict[str, str] = {}
+    if s["clarity"] and ledger:
+        eras = await clarity_lib.tag_eras(writer, ledger, ledger_cast, work, key, _cached, _hash, report)
+        report["clarity"] = {"eras": len(eras)}
+    # ... and, for an episode, the story lines that run side by side (the hero acts while the police investigate)
+    threads: dict[str, str] = {}
+    if s["clarity"] and s["kind"] == "recap" and ledger:
+        threads = await clarity_lib.tag_threads(writer, ledger, ledger_cast, work, key, _cached, _hash, report)
+        report.setdefault("clarity", {})["threads"] = sorted(set(threads.values()))
 
     stages.mark("大纲")
     # 2. Dossier + outline -----------------------------------------------------
@@ -1013,6 +1227,14 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
         cast_reg.save()
         report["cast_registry"] = {"people": len(cast_reg.people), "added": added, "renamed": renamed,
                                    "path": str(cast_reg.path)}
+    # the names no rewrite below may swap for an appearance label ("姜在熙……" -> "短发伤者……", names.drops_name)
+    guard_names = names_lib.cast_names(outline.get("characters") or [], storyline.get("characters") or [],
+                                       cast_reg.people if cast_reg is not None else [])
+
+    def keeps_people(old: str, new: str) -> bool:
+        return not names_lib.drops_name(old, new, guard_names)
+
+    report["name_guard"] = 0
     if ledger:  # the complete, ordered chain replaces the plot points the outline call listed itself
         outline["events"] = story_lib.for_writer(ledger)
     # the scenes that the film plays by itself (playscene.py): chosen now, so the narration is written around them
@@ -1028,6 +1250,10 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
     play_events = PS.covered_events(ledger, play) if play else set()
     if play:
         total_lines = max(20, total_lines - int(round(PS.seconds_of(play) * _cps(s["rate"]) * 0.85 / 19)))
+    if s["clarity"]:   # what clarity.py adds afterwards (explanation lines, time-line bridges) comes out of the plan
+        reserve = clarity_lib.reserve_lines(total_lines)
+        total_lines = max(20, total_lines - reserve)
+        report.setdefault("clarity", {})["reserved_lines"] = reserve
     acts = _plan_acts(outline, scene_ids, total_lines, {x.id: x.end - x.start for x in scenes})
     if ledger:
         # Completeness comes before the target length: an act with many must-tell events gets as many lines as it takes
@@ -1044,6 +1270,11 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
             if need > a["lines"]:
                 a["lines"], raised = need, raised + 1
         report.setdefault("story", {})["acts_raised"] = raised
+        # how long the narration has to be to tell what must be told (the target is not raised: the user decides that)
+        # a line of the narration is about 28 characters (the writers' limit) plus the pause after it: measured 5.6 s a line at
+        # the usual rate (210 lines of a film took 1171 s). The 19 characters the plan counts with are the plan's, not the lines'
+        needs = (sum(int(a["lines"]) for a in acts) * (28 / _cps(s["rate"]) + 0.25) + PS.seconds_of(play)) / 60
+        report["story"]["needs_min"] = round(needs, 1)
     outline["acts"] = acts
     (work / "dossier.json").write_text(json.dumps(outline, ensure_ascii=False, indent=1), encoding="utf-8")
 
@@ -1052,7 +1283,10 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
     if prev is not None:
         n_recap = 2 if s["target_sec"] <= 240 else 3 if s["target_sec"] <= 720 else 5
         ctx.progress(33, f"撰写前情承接（上一集结尾 {n_recap} 句 + 桥句）…")
-        lines = await writer.recap_lines(scene_text(prev.scenes, prev.segments),
+        # the previous episode's own picture descriptions and events (with the names) next to its dialogue: its ending is
+        # often told by picture alone, and the dialogue gave the recap nothing to say who was in it
+        report.setdefault("recap", {})["prev_results"] = {"visuals": len(prev.visuals), "events": len(prev.events)}
+        lines = await writer.recap_lines(prev.text(),
                                          scene_text(scenes, segments, set(scene_ids[:3]), visuals=vis_by), outline, n_recap, s)
         for ln in lines:
             from_prev = ln.get("source") != "current"
@@ -1067,8 +1301,8 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
         prev_lines = [u for u in recap_units if u.source]
         bridge = [u for u in recap_units if not u.source][-1:]
         recap_units = prev_lines + bridge
-        report["recap"] = {"lines": len(recap_units), "from_prev": len(prev_lines), "bridge": bool(bridge),
-                           "written": len(lines)}
+        report["recap"].update({"lines": len(recap_units), "from_prev": len(prev_lines), "bridge": bool(bridge),
+                                "written": len(lines)})
         if not prev_lines:
             recap_units = []  # nothing anchored on the previous episode: fall back to a normal hook
 
@@ -1088,7 +1322,7 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
             act_play = [p for p in play if a_lo - 0.5 <= float(p["start"]) <= a_hi]
         lines = await writer.act_lines(act, scene_text(scenes, segments, ids, visuals=vis_by), outline, s,
                                        i == 0, i == len(acts) - 1, prev_tail, has_recap=bool(recap_units),
-                                       act_scenes=ids, storyline=storyline_text, play=act_play)
+                                       act_scenes=ids, storyline=storyline_text, play=act_play, eras=eras, threads=threads)
         for ln in lines:
             ln["act"] = act["act"]
         raw.extend(lines)
@@ -1193,7 +1427,10 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
                 if u is None or not text:
                     continue
                 text = _vl.plain(text)
-                if len(text) >= 6 and not _vl.META_START.match(text):
+                if not keeps_people(u.text, text):
+                    report["name_guard"] += 1
+                    continue
+                if len(text) >= 6 and not _vl.is_meta(text):
                     u.text = text
                     report["picture_lines_restyled"] += 1
 
@@ -1314,6 +1551,9 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
                 by_unit = {u.id: u for u in units}
                 for uid, fix in mutation_fixes.items():
                     u = by_unit.get(uid)
+                    if u and fix.get("rewrite") and not keeps_people(u.text, _vl.plain(fix["rewrite"])):
+                        report["name_guard"] += 1
+                        continue
                     if u and fix.get("rewrite"):
                         u.review["mutation_before"] = u.text
                         u.text = _vl.plain(fix["rewrite"])
@@ -1437,6 +1677,9 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
         except Exception:
             rewrites = {}
         for u in narr_lines:
+            if rewrites.get(u.id) and not keeps_people(u.text, rewrites[u.id]):
+                report["name_guard"] += 1
+                continue
             if rewrites.get(u.id):
                 u.review["dialogue_before"] = u.text
                 u.text = rewrites[u.id].strip()
@@ -1463,10 +1706,62 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
                 if not u or not text:
                     continue
                 text = _vl.plain(text)
-                if 10 <= len(text) <= 32 and not _vl.META_START.match(text):
+                if not keeps_people(u.text, text):
+                    report["name_guard"] += 1
+                    continue
+                if 10 <= len(text) <= 32 and not _vl.is_meta(text):
                     u.review["polish_before"] = u.text
                     u.text = text
                     report["narration_polished"] += 1
+
+    # 4e2. Can someone who has not seen the film follow it? (commentary/clarity.py) Where the narration changes time line without
+    # a word, a bridge line; where a first-time viewer gets lost, an explanation line from the storyline in front of the line.
+    # They are "explain" lines (about the story, not the picture); the planned line budget already made room for them -------
+    def explain_before(target: Unit, text: str, new_id: str, why: dict[str, Any]) -> None:
+        units.insert(units.index(target), Unit(id=new_id, kind="narr", act=target.act, text=text, anchor=target.anchor,
+                                               scene=target.scene, chapter=target.chapter, role="explain",
+                                               match_start=target.match_start, match_end=target.match_end,
+                                               review={"clarity": why}))
+
+    if s["clarity"]:
+        cl = report.setdefault("clarity", {})
+        cl.update({"bridges": [], "explained": [], "confusions": []})
+        if eras or threads:
+            switches = clarity_lib.era_switches(units, eras) if eras else []
+            if threads:      # a line that is already given a time-line bridge does not get a second one
+                taken = {x["id"] for x in switches}
+                switches += [x for x in clarity_lib.thread_switches(units, threads) if x["id"] not in taken]
+            if switches:
+                ctx.progress(49.96, f"{len(switches)} 处回忆 / 故事线的切换没有交代，补过渡句…")
+                try:
+                    bridges = await clarity_lib.write_bridges(writer, switches[:clarity_lib.MAX_BRIDGES], cast_names)
+                except Exception as e:  # noqa: BLE001 - the narration as it is
+                    bridges = {}
+                    cl["bridges_error"] = str(e)[:200]
+                by_unit = {u.id: u for u in units}
+                for sw in switches[:clarity_lib.MAX_BRIDGES]:
+                    text, target = bridges.get(sw["id"]), by_unit.get(sw["id"])
+                    if text and target is not None:
+                        explain_before(target, text, f"u_br_{sw['id']}", {"kind": sw["kind"], "from": sw["from"], "to": sw["to"]})
+                        cl["bridges"].append({"before": sw["id"], "kind": sw["kind"], "text": text, "from": sw["from"],
+                                              "to": sw["to"]})
+        narr_now = [u for u in units if u.kind == "narr"]
+        if len(narr_now) >= 12:
+            ctx.progress(49.965, "让一位没看过片的观众通读解说，找看不懂的地方…")
+            try:
+                fixes, points = await clarity_lib.reader_fixes(
+                    writer, [u.text for u in narr_now], storyline_text, ledger_cast, clarity_lib.fix_budget(len(narr_now)),
+                    known="\n".join(x for x in (s.get("series_cast", ""), s.get("series_known", "")) if x))
+            except Exception as e:  # noqa: BLE001 - the narration as it is
+                fixes, points = [], []
+                cl["reader_error"] = str(e)[:200]
+            cl["confusions"] = [{"line": p["line"], "kind": p["kind"], "what": p["what"]} for p in points]
+            for k, f in enumerate(fixes, 1):
+                target = narr_now[f["line"] - 1]
+                if target.role in clarity_lib.SKIP_ROLES:
+                    continue
+                explain_before(target, f["text"], f"u_cl_{k:02d}", {"kind": f["kind"], "what": f["what"]})
+                cl["explained"].append({"before": target.id, "kind": f["kind"], "text": f["text"]})
 
     # 4f. Read-through: the whole narration against the whole film (what a line says is still true a minute later?) ------
     report["proofread"] = {}
@@ -1474,9 +1769,19 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
         ctx.progress(49.97, "通读全篇解说，对照全片素材找前后矛盾、人物对错、被后面剧情推翻的结论…")
         try:
             report["proofread"] = await proofread_lib.run(
-                writer, units, scenes, segments, vis_by, storyline_text, ledger_cast, s["check_concurrency"])
+                writer, units, scenes, segments, vis_by, storyline_text, ledger_cast, s["check_concurrency"],
+                names=guard_names)
         except Exception as e:  # noqa: BLE001 - the narration as it is
             report["proofread"] = {"error": str(e)[:200]}
+
+    # 4f2. Words about the material ("旁白道出…", "字幕显示…", "画面显示…") in any line, whichever step wrote it: the narration IS the
+    # narrator, the picture is in front of the viewer. A line is rewritten as the story itself ----------------------------
+    try:
+        report["meta_sweep"] = await clarity_lib.sweep_meta(
+            writer, units, lambda u: (vis_map.get(_vl.item_key(u.anchor)) or {}).get("text", ""), cast_names,
+            names=guard_names)
+    except Exception as e:  # noqa: BLE001 - the lines as they are
+        report["meta_sweep"] = {"error": str(e)[:200]}
 
     if sum(1 for u in units if u.kind == "narr") < 8:
         raise RuntimeError(f"能对齐到原片台词的解说太少（{len(unmatched)} 句没对上）。可以换一个更大的转写模型再试。")
@@ -1596,11 +1901,13 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
                 rewrites = await writer.rewrite_mismatches(
                     [{"id": u.id, "text": u.text, "seen": u.review.get("seen", ""), "issue": u.review.get("issue"),
                       "dialogue": _dialogue_at(segs_of(u), u.src_in, u.src_out)} for u in rewritable])
-                changed = [u for u in rewritable if rewrites.get(u.id) and rewrites[u.id].strip() != u.text
-                           and review_guard.rewrite_ok(u.text, rewrites[u.id], u.review.get("issue") != "subject")]
+                def fits(u: Unit) -> bool:
+                    return (review_guard.rewrite_ok(u.text, rewrites[u.id], u.review.get("issue") != "subject")
+                            and keeps_people(u.text, rewrites[u.id]))
+
+                changed = [u for u in rewritable if rewrites.get(u.id) and rewrites[u.id].strip() != u.text and fits(u)]
                 review_stats["rewrite_refused"] += sum(
-                    1 for u in rewritable if rewrites.get(u.id) and rewrites[u.id].strip() != u.text
-                    and not review_guard.rewrite_ok(u.text, rewrites[u.id], u.review.get("issue") != "subject"))
+                    1 for u in rewritable if rewrites.get(u.id) and rewrites[u.id].strip() != u.text and not fits(u))
                 if not changed:
                     break
                 facts = [{"before": u.text, "after": rewrites[u.id].strip(), "seen": u.review.get("seen", "")}
@@ -1619,7 +1926,8 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
                         aligned = {}
                         review_stats["subject_error"] = str(e)[:200]
                     fixed = [u for u in sib if aligned.get(u.id) and aligned[u.id].strip() != u.text
-                             and review_guard.rewrite_ok(u.text, aligned[u.id], False)]
+                             and review_guard.rewrite_ok(u.text, aligned[u.id], False)
+                             and keeps_people(u.text, aligned[u.id])]
                     for u in fixed:
                         u.review.setdefault("before", u.text)
                         u.text = aligned[u.id].strip()
@@ -1850,12 +2158,22 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
         await sc.call("timeline.place_clips", track=a_narr, clips=narr_clips[i:i + PLACE_CHUNK],
                       label="AI 解说：配音")
     quote_clips = []
+    # the film's own sound: a surround track is cut out as stereo with its center (the dialogue) kept; the editor's own
+    # down-mix drops the center of a file whose channel layout is not named (origaudio.py). The level is measured on what
+    # is played
+    orig_audio = await origaudio_lib.OrigAudio(cfg, src, work).open()
+    quote_sound: dict[str, tuple[Path, float]] = {}
     for (u, p, length) in layout:
         if u.kind == "quote":
-            q = await loudness(cfg, src, u.src_in, u.src_out - u.src_in)
-            gain = 0.0 if q is None else max(-6.0, min(PS.MAX_GAIN_DB if u.play else 12.0, voice_lufs - q))
-            quote_clips.append({"path": str(src), "in": fr(u.src_in), "out": fr(u.src_in) + length,
+            path, st = await orig_audio.clip(u.id, u.src_in, length / fps)
+            quote_sound[u.id] = (path, st)
+            span = (u.src_out - u.src_in) if path == src else length / fps
+            q = await loudness(cfg, path, st, span)
+            gain = PS.match_gain(voice_lufs, q, await peak_db(cfg, path, st, span) if q is not None else None,
+                                 PS.MAX_GAIN_DB if u.play else 12.0)
+            quote_clips.append({"path": str(path), "in": fr(st), "out": fr(st) + length,
                                 "position": p, "gain_db": round(gain, 1)})
+    report["orig_audio"] = orig_audio.info()
     if quote_clips:
         await sc.call("timeline.place_clips", track=a_quote, clips=quote_clips, label="AI 解说：原声")
 
@@ -1887,7 +2205,8 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
                 if u.kind == "narr":
                     env = await mix_lib.envelope(cfg, Path(u.audio), 0.0, u.audio_dur)
                 else:
-                    env = await mix_lib.envelope(cfg, src, u.src_in, length / fps)
+                    qp, qs = quote_sound.get(u.id, (src, u.src_in))
+                    env = await mix_lib.envelope(cfg, qp, qs, length / fps)
             voice_tl.add_voice(p / fps, env, gain, quote=u.kind == "quote")
 
         q_gain = {c["position"]: c.get("gain_db", 0.0) for c in quote_clips}
@@ -2009,13 +2328,13 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
     export_line = "时间线上可以直接修改；满意后用 AI > 快速导出 MP4。"
     if s["export"] and s["export_async"]:
         try:
-            export_job = await start_export(sc, output_video(src))
+            export_job = await start_export(sc, output_video(src), cfg)
             export_line = f"成片正在后台导出：{output_video(src)}"
         except Exception as e:  # noqa: BLE001 - reported in the summary
             export_line = export_failed_line(output_video(src), e)
     elif s["export"]:
         ctx.progress(93, "导出成片 MP4…")
-        video, line = await export_result(ctx, sc, output_video(src), 93, 99.5)
+        video, line = await export_result(ctx, sc, output_video(src), 93, 99.5, cfg)
         export_line = line + ("\n改了时间线后要重新导出（AI > 快速导出 MP4）。" if video else "")
 
     # report
@@ -2060,6 +2379,8 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
                + (f"顺序错乱（锚点跳到了后面的剧情）而删掉的句子：{len(report['out_of_order'])}。\n"
                   if report.get("out_of_order") else "")
                + _short_warning(report, s)
+               + _long_warning(report, s)
+               + _clarity_line(report)
                + _comprehension_line(report)
                + _extra_summary(report) + posters_lib.summary_line(report["posters"]) +
                f"工程已保存：{project}\n"

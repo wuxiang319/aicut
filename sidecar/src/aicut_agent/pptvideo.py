@@ -759,13 +759,19 @@ async def render_states(ctx: TaskContext, pptx: Path, work: Path, script: dict[s
 # ---------------------------------------------------------------------------
 # the AICut project
 
-async def _place_v1(sc: ShotcutClient, clips: list[dict[str, Any]]) -> tuple[int, list[str]]:
+async def _place_v1(sc: ShotcutClient, clips: list[dict[str, Any]], *, margin_frames: float = 2.0
+                    ) -> tuple[int, list[str]]:
     """clips: [{path, dur | in+out, trans: (resource, d) to the NEXT clip | None}] appended one after another;
     each clip is lengthened by its outgoing transition, so after the (ripple) transitions every clip starts
-    exactly at the sum of the planned durations before it."""
+    exactly at the sum of the planned durations before it.
+
+    margin_frames: how many frames before the end of the media file a section may still reach. The default
+    keeps 2 frames of safety for sections cut out of a long video (PPT pages). A clip that uses the whole
+    file on purpose (one rendered animation shot per file) passes 0: with the default every such clip lost
+    2 frames, 296 shots of a long film drifted 17 s from the narration, which sits at the planned times."""
     # A section of a video ('max' = media length) cannot be lengthened past the end of the file: clamp
     # 'out', and shorten the outgoing transition to the material that is left (or cut when there is none).
-    margin = 2.0 / FPS
+    margin = max(0.0, float(margin_frames)) / FPS
     for c in clips:
         if "in" not in c or not c.get("max"):
             continue
@@ -1119,7 +1125,7 @@ async def ppt_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *, pptx: s
         (work / "素材署名.txt").write_text("\n".join(credits), encoding="utf-8")
     video, export_line = None, "满意后 AI > 快速导出 MP4。"
     if export:
-        video, export_line = await export_result(ctx, sc, work / f"{name}.mp4", 92, 99.5)
+        video, export_line = await export_result(ctx, sc, work / f"{name}.mp4", 92, 99.5, cfg)
     chars = sum(len(a["text"]) for s in script["slides"] for a in s.get("audio", []))
     eng = "PowerPoint 原生元素动画" if engine == "powerpoint" else "AICut 逐块浮现"
     summary = (f"PPT 解说视频完成：{len(pages)} 页，{total / 60:.1f} 分钟（{eng}，镜头{camera}，调色 {look}）。\n"

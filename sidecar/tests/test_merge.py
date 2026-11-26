@@ -177,3 +177,26 @@ def test_label_text_cannot_break_the_filter_graph():
     f = merge.label_filter("第1集: it's 50%;[x],y=z\\", "/f.ttc", (1280, 720))
     text = f.split("text='", 1)[1].split("':fontsize", 1)[0]
     assert not any(ch in text for ch in "'\\:%;,[]=")
+
+
+def test_the_encoder_is_held_to_the_bit_rate_of_the_episode():
+    # 12 episodes of 2 Mbps came out as 5 Mbps with the quality-only NVENC setting: 2.3 times the size of the episodes together
+    assert merge.rate_budget(2_000_000, "libx264") == 2_200_000
+    assert merge.rate_budget(2_000_000, "h264_nvenc") == 2_500_000            # NVENC needs more bits for the same picture
+    assert merge.rate_budget(100_000, "libx264") == merge.RATE_MIN             # a tiny file is not starved
+    assert merge.rate_budget(40_000_000, "h264_nvenc") == merge.RATE_MAX       # nor a huge one given the budget of its size
+    assert merge.rate_budget(0, "libx264") is None
+    nv = merge.encoder_args(True, 2_000_000)
+    assert nv[:2] == ["-c:v", "h264_nvenc"] and nv[nv.index("-b:v") + 1] == "2500000"
+    assert nv[nv.index("-maxrate") + 1] == "3750000" and nv[nv.index("-bufsize") + 1] == "7500000"
+    x = merge.encoder_args(False, 2_000_000)
+    assert x[:2] == ["-c:v", "libx264"] and "-crf" in x and x[x.index("-maxrate") + 1] == "3300000"
+    assert merge.encoder_args(True)[-2:] == ["-b:v", "0"] and "-maxrate" not in merge.encoder_args(False)    # unknown rate: as before
+
+
+def test_the_bit_rate_of_a_picture_is_read_from_the_stream_or_worked_out_from_the_file():
+    v, a = {"bit_rate": "2049989"}, {"bit_rate": "199190"}
+    assert merge._video_bitrate(v, a, {}, 600.0) == 2_049_989
+    assert merge._video_bitrate({}, a, {"bit_rate": "2255169"}, 600.0) == 2_055_979          # the file's, less the sound
+    assert merge._video_bitrate({}, None, {"size": "75000000"}, 600.0) == 1_000_000 - 192_000     # from the size and length
+    assert merge._video_bitrate({}, None, {}, 0.0) == 0

@@ -35,6 +35,7 @@ from ..tasks import TaskContext
 from . import bgm as bgm_lib
 from . import hardsub as hardsub_lib
 from . import mix as mix_lib
+from . import origaudio as origaudio_lib
 from . import sdrproxy
 from . import story as story_lib
 from . import themeplan as TP
@@ -47,10 +48,13 @@ from .timing import Stages
 from . import video as video_lib
 from . import visuals as VL
 from .checks import PAD_OUT as QUOTE_PAD_OUT, keeps_names, narration_asr, verify_quotes
-from .media import frame_jpeg, loudness, probe, shot_cuts, strip_jpeg
+from .media import frame_jpeg, loudness, peak_db, probe, shot_cuts, strip_jpeg
 from .pipeline import FADE_OUT, GAP, OUTRO_RATE_DELTA, _cached, _cps, _dialogue_at, _hash, _source_key, _transcript
 from . import posters as posters_lib
 from . import proofread as proofread_lib
+from . import castphotos as castphotos_lib
+from . import faces as faces_lib
+from . import names as names_lib
 from . import softsubs as softsubs_lib
 from .scenes import build_scenes, build_tokens, hms, scene_text
 from .themewriter import ThemeWriter
@@ -147,6 +151,10 @@ def _settings(p: dict[str, Any], cfg: Config) -> dict[str, Any]:
         # the finished lines read once more against the whole film (commentary/proofread.py); wrong lines are rewritten
         "proofread": proofread_lib.enabled(cfg, p.get("proofread")),
         "soft_subs": softsubs_lib.enabled(cfg, p.get("soft_subs")),   # the film's own text subtitles as the transcript
+        # 人脸识别认人 (faces.py) and the IMDb cast portraits (castphotos.py), as in the other mode (same cache files)
+        "face_id": faces_lib.enabled(cfg, p.get("face_id")),
+        "cast_photos": castphotos_lib.enabled(cfg, p.get("cast_photos")),
+        "imdb_id": str(p.get("imdb_id") or "").strip(),
         "force": bool(p.get("force", False)),
         "export": bool(p.get("export", True)),
     }
@@ -188,9 +196,24 @@ async def _prepare(ctx: TaskContext, cfg: Config, s: dict[str, Any], src: Path, 
             report["shot_cuts_error"] = str(e)[:200]
             return None
 
-    tr, cuts_raw = await asyncio.gather(_transcript(ctx, cfg, src, work, s["language"], 1, 30, s["soft_subs"]),
-                                        _cached(work / "shots.json", key, detect_cuts))
+    async def scan_faces() -> dict[str, Any] | None:
+        try:
+            return await faces_lib.scan(cfg, src, work)
+        except Exception as e:  # noqa: BLE001 - no face tags, as before
+            report["faces"] = {"error": str(e)[:200]}
+            return None
+
+    async def no_faces() -> None:
+        return None
+
+    want_faces = s.get("face_id") and s["visual_gaps"] and not s["story_text"].strip()
+    tr, cuts_raw, face_data = await asyncio.gather(
+        _transcript(ctx, cfg, src, work, s["language"], 1, 30, s["soft_subs"]),
+        _cached(work / "shots.json", key, detect_cuts),
+        # the same cache file and key as the story-retelling mode: a film read by one mode is not scanned again by the other
+        _cached(work / "faces.json", {**key, "v": 1, "step": faces_lib.STEP}, scan_faces) if want_faces else no_faces())
     cuts = sorted(cuts_raw or [])
+    faces = faces_lib.Faces(face_data) if face_data and face_data.get("clusters") else None
     if tr.get("soft_subs"):
         report["transcript"] = tr["soft_subs"]
     segments = [x for x in tr["segments"] if x["end"] > s["start_sec"]]
@@ -252,8 +275,11 @@ async def _prepare(ctx: TaskContext, cfg: Config, s: dict[str, Any], src: Path, 
                 gaps = sorted(gaps + bursts, key=lambda g: g[0])
         gaps = VL.add_climax_gaps(gaps, speech, s["start_sec"], cutoff, [])
         climax = VL.climax_from(s["start_sec"], cutoff)
+        # the same key as the other mode (pipeline.py) for the same film and settings, so the descriptions are shared
         vkey = {**key, "v": 9, "gaps": [list(g) for g in gaps], **({"video": 1} if seer else {}),
-                **({"ocr": 1} if subs else {})}
+                **({"ocr": 1} if subs else {}),
+                **({"faces": _hash(len(faces.clusters), json.dumps(faces.named, sort_keys=True, ensure_ascii=False))}
+                   if faces is not None else {})}
         partial_path = work / "visual_gaps_partial.json"
         vstats: dict[str, Any] = {}
 
@@ -268,7 +294,7 @@ async def _prepare(ctx: TaskContext, cfg: Config, s: dict[str, Any], src: Path, 
             except (OSError, ValueError, KeyError):
                 pass
             got = await VL.describe(cfg, ThemeWriter(cfg), src, gaps, "", prog, cuts=cuts, known=known, stats=vstats,
-                                    segments=speech, seer=seer, climax_from=climax)
+                                    segments=speech, seer=seer, climax_from=climax, faces=faces)
             if vstats.get("failed"):
                 partial_path.write_text(json.dumps({"_key": vkey, "value": got}, ensure_ascii=False), encoding="utf-8")
                 return None
@@ -304,6 +330,19 @@ async def _prepare(ctx: TaskContext, cfg: Config, s: dict[str, Any], src: Path, 
                      if s.get("storyline", True) else {})
         storyline_text = storyline_lib.to_text(storyline)
         story_full, story_brief = storyline_text, storyline_lib.to_text(storyline, full=False)
+        if visuals:
+            # names for the people of the picture descriptions, now that the film's people and their looks are known (the
+            # face clusters, the IMDb portraits, one text pass for the labels left: pipeline._name_people); the event chain
+            # below reads the descriptions with the names
+            from .pipeline import _name_people
+
+            stages_note = await _name_people(
+                ctx, cfg, s, src, writer, work, key, visuals, storyline, storyline_lib.cast_text(storyline),
+                names_lib.cast_names(storyline.get("characters") or []), speech, faces, None, {}, None)
+            report["names"] = stages_note
+            vis_by = VL.for_scenes([*visuals, *subs], scenes) if (visuals or subs) else {}
+            scenes_blob = scene_text(scenes, segments, visuals=vis_by)
+            (work / "scenes.txt").write_text(scenes_blob, encoding="utf-8")
 
         async def make_ledger() -> list[dict[str, Any]] | None:
             def p1(done: float, n: int) -> None:
@@ -326,6 +365,8 @@ async def _prepare(ctx: TaskContext, cfg: Config, s: dict[str, Any], src: Path, 
                                                      **({"video": 1} if seer else {})}, make_ledger) or []
     if not ledger:
         raise RuntimeError("没能整理出剧情事件链")
+    for v in visuals:   # a face code left (the user's own story: no storyline, so the faces were not named) reads as its label
+        v["text"] = names_lib.strip_marks(v.get("text", ""))
     (work / "story.txt").write_text(story_lib.to_text(ledger), encoding="utf-8")
     report["story"] = {**report.get("story", {}), "events": len(ledger),
                        "must_tell": sum(1 for e in ledger if e["importance"] >= 3)}
@@ -763,7 +804,14 @@ async def _tidy(ctx: TaskContext, s: dict[str, Any], lines: list[dict[str, Any]]
                 beats: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Keeps the narration clean: no picture talk, no stock intensifiers, no repeats, no sign-off, short sentences,
     nothing the event chain does not support, a length that fits."""
-    notes: dict[str, Any] = {}
+    notes: dict[str, Any] = {"name_guard": 0}
+    people = names_lib.cast_names(payload.get("characters") or [])
+
+    def keeps_people(old: str, new: str) -> bool:
+        if names_lib.drops_name(old, new, people):   # "姜在熙……" -> "短发女子……": the name stays
+            notes["name_guard"] += 1
+            return False
+        return True
 
     def neighbours(k: int) -> tuple[str, str]:
         return (lines[k - 1]["text"] if k > 0 else ""), (lines[k + 1]["text"] if k + 1 < len(lines) else "")
@@ -785,7 +833,7 @@ async def _tidy(ctx: TaskContext, s: dict[str, Any], lines: list[dict[str, Any]]
                 continue
             for ln in lines:
                 t = new.get(ln["id"])
-                if t and MIN_LINE_CHARS <= TP.cn_len(t) <= MAX_LINE_CHARS + 6 and t != ln["text"]:
+                if t and MIN_LINE_CHARS <= TP.cn_len(t) <= MAX_LINE_CHARS + 6 and t != ln["text"] and keeps_people(ln["text"], t):
                     ln.setdefault("before", ln["text"])
                     ln["text"] = t
                     done += 1
@@ -861,7 +909,7 @@ async def _tidy(ctx: TaskContext, s: dict[str, Any], lines: list[dict[str, Any]]
             if not f:
                 continue
             fix = f["fix"]
-            if not (MIN_LINE_CHARS <= TP.cn_len(fix) <= MAX_LINE_CHARS + 6) or VL.is_meta(fix):
+            if not (MIN_LINE_CHARS <= TP.cn_len(fix) <= MAX_LINE_CHARS + 6) or VL.is_meta(fix) or not keeps_people(ln["text"], fix):
                 continue
             if TP.similarity(fix, ln["text"]) < 0.3:  # not the same sentence any more: what it said has no ground
                 removed.append({"id": ln["id"], "problem": f["problem"], "before": ln["text"]})
@@ -1106,7 +1154,7 @@ async def make_theme_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient
         for k, ln in enumerate(raw, 1):
             ln["id"] = f"L{k:03d}"
     else:
-        wkey = {**prep.key, "v": 5, "theme": _hash(TP.theme_to_text(theme)), "min": round(s["target_sec"] / 60, 1),
+        wkey = {**prep.key, "v": 6, "theme": _hash(TP.theme_to_text(theme)), "min": round(s["target_sec"] / 60, 1),
                 "humor": s["humor"], "quotes": s["quotes"], "extra": s["extra"], "hook": s["hook_note"],
                 "end": s["ending_note"], "rate": s["rate"], "events": _hash(story_lib.to_text(prep.ledger)),
                 **({"overview": 1} if s.get("overview") else {}),
@@ -1174,10 +1222,10 @@ async def make_theme_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient
 
             ps = [P(ln.id, ln.text, ln.role, ln.at) for ln in lines if ln.type not in ("quote", "scene")]
             return await proofread_lib.run(writer, ps, prep.scenes, prep.segments, prep.vis_by, prep.storyline, cast,
-                                           int(s.get("check_concurrency") or 4))
+                                           int(s.get("check_concurrency") or 4), names=names_lib.cast_names(cast))
         try:
             report["proofread"] = await _cached(
-                tdir / "proofread.json", {**prep.key, "v": 1, "lines": _hash(*[f"{ln.id}:{ln.text}" for ln in lines])},
+                tdir / "proofread.json", {**prep.key, "v": 2, "lines": _hash(*[f"{ln.id}:{ln.text}" for ln in lines])},
                 read_through) or {}
         except Exception as e:  # noqa: BLE001 - the lines as they are
             report["proofread"] = {"error": str(e)[:200]}
@@ -1412,6 +1460,7 @@ async def _visual_review(ctx: TaskContext, cfg: Config, s: dict[str, Any], write
     another stretch of the events it tells, and when none fits the line is rewritten to what the picture shows."""
     start, cutoff = s["start_sec"], prep.cutoff
     todo = [ln for ln in lines if ln.type in ("fact", "quote") and ln.role != "outro" and not ln.orig]
+    people = names_lib.cast_names(cast)   # a rewrite from the picture must not swap a name for "黑衣男子" (names.drops_name)
     try:
         rounds = int(s.get("review_rounds") or 3)
         for rnd in range(rounds):
@@ -1483,7 +1532,8 @@ async def _visual_review(ctx: TaskContext, cfg: Config, s: dict[str, Any], write
                 for ln in still:
                     t = new.get(ln.id)
                     if (t and t.strip() != ln.text and TP.cn_len(t) >= MIN_LINE_CHARS and not VL.is_meta(t)
-                            and review_guard.rewrite_ok(ln.text, t, ln.review.get("issue") != "subject")):
+                            and review_guard.rewrite_ok(ln.text, t, ln.review.get("issue") != "subject")
+                            and not names_lib.drops_name(ln.text, t, people)):
                         ln.review.setdefault("before", ln.text)
                         ln.text = t.strip()
                         review["rewritten"] += 1
@@ -1500,7 +1550,8 @@ async def _visual_review(ctx: TaskContext, cfg: Config, s: dict[str, Any], write
                     review["subject_error"] = str(e)[:200]
                 for ln in sib:
                     t = aligned.get(ln.id)
-                    if t and t.strip() != ln.text and review_guard.rewrite_ok(ln.text, t, False):
+                    if (t and t.strip() != ln.text and review_guard.rewrite_ok(ln.text, t, False)
+                            and not names_lib.drops_name(ln.text, t, people)):
                         ln.review.setdefault("before", ln.text)
                         ln.text = t.strip()
                         review["rewritten"] += 1
@@ -1626,23 +1677,32 @@ async def _build(ctx: TaskContext, cfg: Config, sc: ShotcutClient, s: dict[str, 
         await sc.call("timeline.place_clips", track=a_narr, clips=narr_clips[i:i + PLACE_CHUNK], label="AI 主题解说：配音")
 
     # the film's own sound for the quotes: level matched to the narrator's voice
+    orig_sound: dict[str, tuple[Path, float]] = {}      # line id -> (file, start second) that the 原声 track plays
     orig_lines = [(ln, p, n) for (ln, p, n) in layout if ln.orig]
     if orig_lines:
         voiced = [ln for (ln, _p, _n) in layout if not ln.orig][:5]
         lvls = [lv for lv in await asyncio.gather(*(loudness(cfg, Path(ln.audio)) for ln in voiced)) if lv is not None]
         voice_lufs = sum(lvls) / len(lvls) if lvls else -18.0
         orig_clips = []
+        # the film's own sound: a surround track is cut out as stereo with its center (the dialogue) kept, because the editor's
+        # own down-mix leaves the center of a file with an unnamed channel layout out (origaudio.py); the level is measured
+        # on what is played
+        orig_audio = await origaudio_lib.OrigAudio(cfg, src, tdir).open()
         for ln, p, n in orig_lines:
-            q = await loudness(cfg, src, ln.src_in, ln.src_out - ln.src_in)
+            path, st = await orig_audio.clip(ln.id, ln.src_in, n / fps)
+            orig_sound[ln.id] = (path, st)
+            span = (ln.src_out - ln.src_in) if path == src else n / fps
+            q = await loudness(cfg, path, st, span)
             top = PS.MAX_GAIN_DB if ln.orig.get("kind") == "scene" else 12.0
-            ln.orig["gain_db"] = 0.0 if q is None else round(max(-6.0, min(top, voice_lufs - q)), 1)
-            f0 = fr(ln.src_in)
-            orig_clips.append({"path": str(src), "in": f0, "out": f0 + n, "position": p, "gain_db": ln.orig["gain_db"]})
+            ln.orig["gain_db"] = PS.match_gain(voice_lufs, q, await peak_db(cfg, path, st, span) if q is not None else None, top)
+            f0 = fr(st)
+            orig_clips.append({"path": str(path), "in": f0, "out": f0 + n, "position": p, "gain_db": ln.orig["gain_db"]})
+        report["orig_audio"] = orig_audio.info()
         await sc.call("timeline.place_clips", track=a_orig, clips=orig_clips, label="AI 主题解说：原声")
 
     # music, one piece per act
     bgm_used = await _place_bgm(ctx, cfg, sc, s, tdir, layout, fps, total_frames, a_bgm, beats, theme, payload,
-                                acts_by_beat, mood_by_beat, report, src)
+                                acts_by_beat, mood_by_beat, report, src, orig_sound)
 
     state = await sc.call("timeline.state", blanks=False, verbose=False)
     by_track = {t["index"]: t["clips"] for t in state["tracks"]}
@@ -1679,7 +1739,7 @@ async def _build(ctx: TaskContext, cfg: Config, sc: ShotcutClient, s: dict[str, 
     export_line = "时间线上可以直接修改；满意后用 AI > 快速导出 MP4。"
     if s["export"]:
         ctx.progress(93, "导出成片 MP4…")
-        video, line = await export_result(ctx, sc, output_video(src), 93, 99.5)
+        video, line = await export_result(ctx, sc, output_video(src), 93, 99.5, cfg)
         export_line = line + ("\n改了时间线后要重新导出（AI > 快速导出 MP4）。" if video else "")
     return {"project": str(project), "video": video, "duration_sec": round(total_frames / fps, 1), "bgm": bgm_used,
             "export_line": export_line}
@@ -1713,7 +1773,7 @@ async def _place_bgm(ctx: TaskContext, cfg: Config, sc: ShotcutClient, s: dict[s
                      layout: list[tuple[Line, int, int]], fps: float, total_frames: int, a_bgm: int,
                      beats: list[dict[str, Any]], theme: dict[str, Any], payload: dict[str, Any],
                      acts_by_beat: dict[str, int], mood_by_beat: dict[str, str], report: dict[str, Any],
-                     src: Path) -> list[str]:
+                     src: Path, orig_sound: dict[str, tuple[Path, float]] | None = None) -> list[str]:
     if s["bgm_mode"] == "none":
         return []
 
@@ -1745,7 +1805,8 @@ async def _place_bgm(ctx: TaskContext, cfg: Config, sc: ShotcutClient, s: dict[s
     async def voice_env(ln: Line, p: int, n: int) -> None:
         async with sem_env:
             if ln.orig:
-                env = await mix_lib.envelope(cfg, src, ln.src_in, n / fps)
+                qp, qs = (orig_sound or {}).get(ln.id, (src, ln.src_in))
+                env = await mix_lib.envelope(cfg, qp, qs, n / fps)
             else:
                 env = await mix_lib.envelope(cfg, Path(ln.audio), 0.0, ln.audio_dur)
         voice_tl.add_voice(p / fps, env, float(ln.orig.get("gain_db", 0.0)) if ln.orig else 0.0, quote=bool(ln.orig))

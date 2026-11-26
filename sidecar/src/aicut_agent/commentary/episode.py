@@ -12,7 +12,7 @@ from typing import Any
 from ..ai.asr import transcribe_local
 from ..config import Config
 from .media import extract_wav, probe, shot_cuts
-from .scenes import Scene, Token, build_scenes, build_tokens
+from .scenes import Scene, Token, build_scenes, build_tokens, hms, scene_text
 
 TAIL_SECONDS = 8 * 60   # how much of the previous episode's end is transcribed
 
@@ -68,9 +68,11 @@ def skip_excluded(t0: float, length: float, ranges: list[tuple[float, float]]) -
 
 
 class PrevEpisode:
-    """The last minutes of the previous episode: dialogue, scenes ("P001"…) and shot cuts."""
+    """The last minutes of the previous episode: dialogue, scenes ("P001"…) and shot cuts; and what that episode's own run
+    found there (its picture descriptions and its chain of events, with the names), when it has been made."""
 
-    def __init__(self, path: Path, segments: list[dict[str, Any]], cutoff: float, cuts: list[float]):
+    def __init__(self, path: Path, segments: list[dict[str, Any]], cutoff: float, cuts: list[float],
+                 visuals: list[dict[str, Any]] | None = None, events: list[dict[str, Any]] | None = None):
         self.path = path
         self.segments = segments
         self.cutoff = cutoff
@@ -80,6 +82,54 @@ class PrevEpisode:
                                                 soft_len=30.0)
         for k, sc in enumerate(self.scenes):
             sc.id = f"P{k + 1:03d}"
+        self.visuals = visuals or []
+        self.events = events or []
+
+    def text(self) -> str:
+        """The previous episode's ending for the recap writer: its dialogue with the picture descriptions in between (ids
+        "PV012": they are not anchors), then its events there."""
+        from .visuals import for_scenes
+
+        vis = for_scenes(self.visuals, self.scenes) if self.visuals and self.scenes else {}
+        out = scene_text(self.scenes, self.segments, visuals=vis)
+        if self.events:
+            out += "\n\n上一集这段结尾整理好的剧情（人名准确，以此为准）：\n" + "\n".join(
+                f"- {hms(float(e['start']))} {e['text']}" for e in self.events)
+        return out
+
+
+def prev_results(work: Path, start: float, cutoff: float) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """The picture descriptions and events of the previous episode's own run (its work folder) between start and cutoff.
+    The codes of faces not named in it are shown as their labels."""
+    from .names import strip_marks
+
+    def value(name: str) -> list[dict[str, Any]]:
+        try:
+            data = json.loads((work / name).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+        v = data.get("value") if isinstance(data, dict) and "_key" in data else data
+        return [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []
+
+    vis = []
+    # the descriptions with the names put in (pipeline, after the storyline), else the ones of the vision model
+    for v in value("visual_gaps_named.json") or value("visual_gaps.json"):
+        try:
+            a, b = float(v["start"]), float(v["end"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if b >= start - 30 and a <= cutoff and v.get("text"):
+            vis.append({**v, "id": "P" + str(v.get("id") or ""), "text": strip_marks(str(v["text"])),
+                        "important": bool(v.get("important"))})
+    evs = []
+    for e in value("story.json"):
+        try:
+            a = float(e["start"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if start - 30 <= a <= cutoff and e.get("text"):
+            evs.append({"start": a, "text": strip_marks(str(e["text"]))})
+    return vis, evs[-14:]
 
 
 async def load_prev(cfg: Config, path: Path, model: str | None, language: str | None,
@@ -178,4 +228,5 @@ async def load_prev(cfg: Config, path: Path, model: str | None, language: str | 
             cutoff = max(cutoff, float(info["cutoff"]))
         except Exception:  # noqa: BLE001 - the last spoken line, as before
             pass
-    return PrevEpisode(path, segs, cutoff, cuts)
+    vis, evs = prev_results(work, float(segs[0]["start"]), cutoff)
+    return PrevEpisode(path, segs, cutoff, cuts, vis, evs)

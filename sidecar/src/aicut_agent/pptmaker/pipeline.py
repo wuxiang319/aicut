@@ -125,7 +125,8 @@ async def _digest(cfg: Config, name: str, text: str, budget: int) -> str:
         return text[:budget // 2] + "\n…（中间省略）…\n" + text[-budget // 2:]
 
 
-async def _read_sources(cfg: Config, sk: Skills, files: list[str], tmp: Path) -> tuple[str, list[str]]:
+async def _read_sources(cfg: Config, sk: Skills, files: list[str], tmp: Path,
+                        keep_chars: int = 0) -> tuple[str, list[str]]:
     """Attachments (files and whole folders) -> Markdown with ppt-master's source_to_md.py (written to tmp, never
     beside the file); every file is shortened to its share of SOURCE_BUDGET. -> (text, notes for the checklist)."""
     paths, notes = _expand_sources(files or [])
@@ -156,6 +157,8 @@ async def _read_sources(cfg: Config, sk: Skills, files: list[str], tmp: Path) ->
     converted = await asyncio.gather(*(convert(k, p) for k, p in enumerate(paths)))
     docs = [(n, t) for n, t in converted if t and t.strip()]
     budget = min(8000, max(2500, SOURCE_BUDGET // max(1, len(docs))))  # a longer summary also takes minutes to write
+    if keep_chars:   # the caller wants the text itself (an outline to follow, 一键动画视频 without a length limit)
+        budget = keep_chars
     sem2 = asyncio.Semaphore(3)
 
     async def fit(name: str, text: str) -> str:

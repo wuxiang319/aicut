@@ -184,6 +184,16 @@ SCHEMA: tuple[Section, ...] = (
               help="解说写好、配音之前，让大模型把全篇解说和全片素材（台词、画面描述、故事线）对着通读一遍，找出被后面剧情推翻的结论"
                    "（比如说某人窒息而亡，其实她几秒后又露出头来）、人物对错人、素材里没有的结果，有依据的直接改写，"
                    "原句和新句都标在时间线上。多 1~3 次大模型调用（每次读整部片的素材，思考强度同“写作和规划”）；不勾选时完全按原来的方式"),
+        Field("export_gpu", "用 GPU 导出成片", True, type="bool",
+              help="电脑上有 NVIDIA 显卡时，导出 MP4 优先用显卡的 NVENC 编码（纯编码速度约是 CPU x264 medium 的 8 倍；"
+                   "解码和合成仍用 CPU，整体导出时间实测约缩短一半）；显卡编码打不开或失败时自动改用 CPU。"
+                   "没有 NVIDIA 显卡时不受影响。同样码率下 NVENC 的画质略逊于 x264 medium；不勾选时一律用 CPU 的 x264"),
+        Field("clarity", "深度解说 / 剧集解说：让没看过的人看懂", True, type="bool",
+              help="电影深度解说和剧集解说（不含主题解说）。写完后再做几件事：回忆和现在交错、或几条故事线交叉进行的片子，换线处补一句过渡；"
+                   "让大模型当没看过片的观众通读，把看不懂的地方（人物是谁、设定是什么、为什么这么做、时间线跳了）用讲解句补上"
+                   "（最多几句，从总句数里扣，时长基本不变）；剧集解说还会记住前几集已经讲清楚的规则、身份、真相和动机"
+                   "（存在剧集旁边的 aicut-facts.json），这一集不再重复解释；"
+                   "把“旁白道出”“画面显示”这类把素材来源写进解说的句子改成直接讲事。多几次大模型调用；不勾选时完全按原来的方式"),
         Field("subtitle_ocr", "读原片自带字幕（OCR）", False, type="bool",
               help="原片画面上有硬字幕时，把字幕当文字读出来，和语音识别的台词放在一起给大模型看：人名和含义以字幕为准，"
                    "语音识别漏掉的对白也能补回来。用现有的大模型读字幕（整部片约几分钟，可并发），"
@@ -208,6 +218,14 @@ SCHEMA: tuple[Section, ...] = (
         Field("video_model_name", "视频模型", "nvidia/nemotron-3.5-super-vl-120b-a12b",
               help="接受视频输入的模型 ID（只在勾选上一项时使用）"),
         Field("video_concurrency", "视频模型并发数", 6, type="number", help="同时发给视频模型的请求数，网关限流时调小"),
+        Field("face_id", "人脸识别认人", True, type="bool",
+              help="电影深度解说和剧集解说：在本地把全片每 2 秒一帧里的人脸找出来、按长相分组（OpenCV，用“Whisper 的 Python”，需装有 "
+                   "opencv-python；第一次会下载约 40 MB 的人脸模型），看没有台词的画面时告诉看图模型这一段里是谁，"
+                   "解说里就少出现“黑衣男子”“长发女子”。剧集解说会把认出的人脸存在剧集旁边的 aicut-faces.json，下一集直接认得。"
+                   "一集约多 2~3 分钟；本地 Python 没有 OpenCV 或下载失败时自动跳过，和不勾选一样"),
+        Field("cast_photos", "下载演员照辅助认人（IMDb）", True, type="bool",
+              help="从 IMDb 找到这部片 / 这部剧的演员表和演员照（存在视频旁边的 aicut-演员照 文件夹），和片中的人脸比对、给看图模型当参考照。"
+                   "片名是中文、IMDb 搜不到时，可以在生成时用参数 imdb_id（如 tt1234567）指定；找不到时自动跳过"),
         Field("think_write", "思考强度：写作和规划", "high", type="choice",
               choices=(("high", "高 high：想得最仔细，质量最好，较慢"), ("medium", "中 medium"), ("low", "低 low：快"),
                        ("minimal", "最少 minimal"), ("default", "跟随 AI 设置 > 大模型 的思考模式")),
@@ -237,6 +255,21 @@ SCHEMA: tuple[Section, ...] = (
               help="合成后用本地 Whisper 把每句配音再听一遍，数字、人名、多音字读错的句子自动改写重配"),
         Field("hardsub", "原片自带字幕", "auto", type="choice",
               choices=(("auto", "自动检测并遮挡，解说字幕放在原字幕位置"), ("off", "不处理"))),
+    )),
+    Section("anim", "一键动画视频", help="AI > 小视频 > 一键生成动画视频 的设置。", fields=(
+        Field("think", "思考强度（大模型）", "high", type="choice",
+              choices=(("high", "高 high：想得最仔细，分镜和镜头设计质量最好，较慢"), ("medium", "中 medium"),
+                       ("low", "低 low：快"), ("minimal", "最少 minimal"),
+                       ("default", "跟随 AI 设置 > 大模型 的思考模式")),
+              help="写解说词和分镜、AI 设计镜头、看截图审片都用这个强度：动画的好坏主要看大模型想得多仔细，建议保持“高”。"
+                   "这一项只管动画视频，优先于 AI 设置 > 大模型 里的全局思考模式（全局设成“关闭”时不覆盖）"),
+        Field("plan_jobs", "并发：长片同时写几段分镜", 3, type="number",
+              help="时长选“不限制”时资料会分成很多段，同时发给大模型的请求数（1~8），遇到接口限流就调小"),
+        Field("tts_jobs", "并发：同时合成几句配音", 4, type="number", help="长片有成百上千句，同时合成的句数（1~8）"),
+        Field("render_jobs", "并发：同时渲染几个镜头", 2, type="number",
+              help="逐镜头渲染时同时开几个 HyperFrames（1~6）。每个会占满一部分 CPU，电脑配置好可以调大"),
+        Field("output_dir", "输出文件夹", "", type="path", placeholder="留空 = 视频\\AICut动画视频",
+              help="每个动画视频在这里建一个文件夹，放工程、成片、分镜和每个镜头的 HyperFrames 工程"),
     )),
     Section("resvideo", "调研视频", help="AI > 调研视频 的速度和素材覆盖。并发数越大越快，但大模型接口、YouTube 都可能限流"
             "（出现 429 或下载失败变多就调小）。", fields=(

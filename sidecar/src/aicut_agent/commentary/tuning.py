@@ -10,14 +10,15 @@ from __future__ import annotations
 
 from typing import Any
 
-THINK_DEFAULTS = {"write": "high", "events": "low", "other": "low"}
+THINK_DEFAULTS = {"write": "high", "events": "low", "other": "low", "anim": "high"}
 EFFORTS = ("minimal", "low", "medium", "high")
 
 
 def think_force(cfg: Any, kind: str) -> str | None:
     """The reasoning effort set for a kind of call; None = 'default', the call follows the global 思考模式."""
+    section, key = ("anim", "think") if kind == "anim" else ("commentary", "think_" + kind)   # 一键动画视频 has its own
     try:
-        v = str(cfg.get("commentary", "think_" + kind) or "").strip().lower()
+        v = str(cfg.get(section, key) or "").strip().lower()
     except (AttributeError, KeyError, StopIteration):
         v = THINK_DEFAULTS.get(kind, "")
     if not v:

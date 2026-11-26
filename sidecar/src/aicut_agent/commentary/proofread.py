@@ -16,6 +16,7 @@ import logging
 import re
 from typing import Any
 
+from . import names as names_lib
 from . import visuals as _vl
 from .scenes import scene_text
 from .scenes import hms
@@ -41,14 +42,24 @@ def enabled(cfg: Any, param: Any = None) -> bool:
     return True if v is None else bool(v)
 
 
-def accept(old: str, new: str, evidence: str) -> str:
-    """The cleaned new line, or "" when the rewrite is not to be used."""
+def accept(old: str, new: str, evidence: str, names: list[str] | None = None) -> str:
+    """The cleaned new line, or "" when the rewrite is not to be used. names: the cast; a rewrite that takes a name out and
+    puts an appearance label in ("姜在熙……" -> "短发伤者……") is refused (the label came from a picture description)."""
     text = _vl.plain(new)
     if not text or text == old.strip() or not EVIDENCE_RE.search(evidence or ""):
         return ""
     if not (8 <= len(text) <= 42) or _vl.is_meta(text) or len(text) < MIN_KEEP * len(old):
         return ""
+    if names and names_lib.drops_name(old, text, names):
+        return ""
     return text
+
+
+def checked_units(units: list[Any]) -> list[Any]:
+    """The narration lines the read-through can check: not the 前情承接 lines that play over the previous episode (their
+    times are on the previous episode's clock, and the material here is this episode's: "57:41" was checked against this
+    episode's 57:40 and the recap rewritten as what happens there)."""
+    return [u for u in units if u.kind == "narr" and not getattr(u, "source", "")]
 
 
 def _evidence(scenes: list[Any], segments: list[dict[str, Any]], vis_by: dict[str, list[dict[str, Any]]],
@@ -86,7 +97,10 @@ def _prompt(rows: list[str], evidence: str, storyline: str, cast: str) -> str:
 - 同一个错误涉及几句（比如连续几句都把同一个女人叫错了名字，或都说了她死了），这几句都要列出来，各自给出改后的句子。
 - 每个错误必须给依据：写素材里的时间或编号和原话（如“76:53 [画面 V159] 女子只露出脑袋仰头呼喊”）。给不出依据的不要报。
 - 改后的句子只写素材能支撑的事实：能确定的写确定的，不能确定的就只写看得到的动作，不下“死亡”“窒息”这类结论。
-  人名沿用人物表。保持口语，12~28 字；不要比原句短很多，不要写“画面”“镜头”。
+  人名沿用人物表。保持口语，12~28 字；不要比原句短很多，不要写“画面”“镜头”“旁白道出”“字幕显示”。
+- 素材里的“男子”“女子”只是审片员认不出人时的外貌称呼，不能当成“解说叫错了人”的依据：原句写了名字，改后的句子也要写名字
+  （确实是另一个人就写那个人的名字），不要把名字换成“黑衣男子”“短发女子”这类外貌称呼。
+- {names_lib.IDENTITY_RULE}
 
 只输出 JSON：{{"issues": [{{"id": "u_181", "kind": "死亡|人物|无依据|矛盾", "problem": "≤30 字说明哪里错了", "evidence": "素材里的时间/编号和原话", "text": "改后的解说词"}}]}}
 没有发现错误时输出 {{"issues": []}}"""
@@ -94,13 +108,15 @@ def _prompt(rows: list[str], evidence: str, storyline: str, cast: str) -> str:
 
 async def run(writer: Any, units: list[Any], scenes: list[Any], segments: list[dict[str, Any]],
               vis_by: dict[str, list[dict[str, Any]]], storyline: str = "", cast: str = "",
-              concurrency: int = 4, progress: Any = None) -> dict[str, Any]:
+              concurrency: int = 4, progress: Any = None, names: list[str] | None = None) -> dict[str, Any]:
     """Reads the narration units (kind "narr") against the film and rewrites the ones that are wrong. Each rewritten unit
     keeps the old line in unit.review["proofread"] = {before, problem, evidence, kind}. Returns the report entry."""
     from .writer import THINK
 
-    narr = [u for u in units if u.kind == "narr"]
-    stats: dict[str, Any] = {"checked": len(narr), "found": 0, "fixed": 0, "rejected": 0, "fixes": []}
+    narr = checked_units(units)
+    names = names if names is not None else names_lib.cast_names(cast)
+    stats: dict[str, Any] = {"checked": len(narr), "found": 0, "fixed": 0, "rejected": 0, "fixes": [],
+                             "skipped_recap": sum(1 for u in units if u.kind == "narr" and getattr(u, "source", ""))}
     if len(narr) < 8:
         return stats
     whole = scene_text(scenes, segments, visuals=vis_by)
@@ -139,7 +155,7 @@ async def run(writer: Any, units: list[Any], scenes: list[Any], segments: list[d
         if u is None or u.id in seen:
             stats["rejected"] += 1
             continue
-        new = accept(u.text, str(it["text"]), str(it.get("evidence") or ""))
+        new = accept(u.text, str(it["text"]), str(it.get("evidence") or ""), names)
         if not new or stats["fixed"] >= cap:
             stats["rejected"] += 1
             continue

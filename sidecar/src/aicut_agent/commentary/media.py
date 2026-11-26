@@ -55,13 +55,31 @@ async def loudness(cfg: Config, path: Path, start: float = 0.0, dur: float | Non
         args += ["-ss", f"{start:.3f}"]
     if dur:
         args += ["-t", f"{dur:.3f}"]
-    args += ["-i", str(path), "-vn", "-af", "ebur128=framelog=quiet", "-f", "null", "-"]
-    _, _, err = await _run(exe, args, env)
-    m = re.findall(r"I:\s+(-?\d+(?:\.\d+)?)\s+LUFS", err)
+    # older ffmpeg builds do not know framelog=quiet and then print a summary of zeros: that is a failure, not 0 LUFS
+    for flt in ("ebur128=framelog=quiet", "ebur128"):
+        rc, _, err = await _run(exe, args + ["-i", str(path), "-vn", "-af", flt, "-f", "null", "-"], env)
+        if rc == 0:
+            break
+    else:
+        return None
+    m = re.findall(r"I:\s+(-?\d+(?:\.\d+)?)\s+LUFS", err[err.rfind("Summary"):])
     if not m:
         return None
     value = float(m[-1])
-    return None if value < -60 else value
+    return None if value < -60 or value == 0.0 else value
+
+
+async def peak_db(cfg: Config, path: Path, start: float = 0.0, dur: float | None = None) -> float | None:
+    """Loudest sample (dBFS) of a file section, None when it cannot be measured."""
+    exe, env = find_ffmpeg(cfg)
+    args = ["-hide_banner", "-nostats"]
+    if start > 0:
+        args += ["-ss", f"{start:.3f}"]
+    if dur:
+        args += ["-t", f"{dur:.3f}"]
+    rc, _, err = await _run(exe, args + ["-i", str(path), "-vn", "-af", "volumedetect", "-f", "null", "-"], env)
+    m = re.findall(r"max_volume:\s*(-?\d+(?:\.\d+)?)\s*dB", err)
+    return float(m[-1]) if rc == 0 and m else None
 
 
 async def _pipe(cfg: Config, args: list[str]) -> bytes | None:

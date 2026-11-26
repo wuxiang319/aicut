@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from . import names as names_lib
 from .scenes import has_subtitles, sub_note
 from .themeplan import BANNED, ERA_NAMES, IMAGINED, PAST, STRUCTURES, expand_ids, parse_eras
 from .writer import THINK, THINK_OTHER, Writer
@@ -30,7 +31,8 @@ VOICE_GUIDE = """【叙述风格：温情、发人深思】
 7. {humor}
 8. 同一件事只说一次；相邻句子不要用同一个字开头；不用“随后”“接着”“然后”“此时”“这时”开头；不要连着三句用同一个主语；
    人名第一次出现写全，之后在名字和“他/她”之间自然交替；同一个人全篇用同一个称呼（人物表里写“外公”就不要一会儿“爷爷”，名字也不要换）。
-9. 不出现“画面”“镜头”“可以看到”“只见”；不说“大家好”“今天我们来聊”“这部电影讲述了”；不说“感谢观看”“点赞”“关注”“下期”。
+   """ + names_lib.IDENTITY_RULE + """
+9. 不出现“画面”“镜头”“可以看到”“只见”，也不出现“旁白道出”“画面显示”“台词里提到”（你就是解说员，素材只是素材，直接讲这件事本身）；不说“大家好”“今天我们来聊”“这部电影讲述了”；不说“感谢观看”“点赞”“关注”“下期”。
 10. 事实（谁、做了什么、数字、因果）只能来自给出的事件链、台词和画面描述。观点可以有，但不能凭空添加剧情、人名、数字、年龄、时间。
 11. 数字和外文名写成中文读法，便于配音。
 12. 不要写成格言：“不是……而是……”“从来不是……”“往往……”这类对仗的警句，整部解说最多 3 句。不用“风雨同行”“岁月静好”“人间烟火”“治愈”这类套话。
@@ -353,6 +355,7 @@ class ThemeWriter(Writer):
                 for it in items]
         user = f"""下面是影视解说旁白里需要改写的句子。改写要求：{instruction}
 信息和语气保持不变，长度与原句相近（12~28 字），口语化，和上一句、下一句接得上，不要以“他/她说”开头。
+{names_lib.IDENTITY_RULE}
 
 {chr(10).join(rows)}
 

@@ -8,6 +8,8 @@ from bisect import bisect_left
 from dataclasses import dataclass, field
 from typing import Any
 
+from .names import strip_marks
+
 # One token per character for the scripts that are not written with spaces between words, and for Korean syllables:
 # Chinese, Japanese kana, Korean Hangul (syllables and jamo). Without the last two a Korean or Japanese line has no tokens,
 # so no anchor can ever be found in it and no clip can be compared with what was said.
@@ -142,7 +144,9 @@ def scene_text(scenes: list[Scene], segments: list[dict[str, Any]],
                 rows.append((v["start"], f"  {hms(v['start'])} [{label} {v['id']} · {v['end'] - v['start']:.0f} 秒] {v['text']}"))
                 continue
             star = "★" if v.get("important") else ""
-            rows.append((v["start"], f"  {hms(v['start'])} [画面 {v['id']} · {v['end'] - v['start']:.0f} 秒]{star} {v['text']}"))
+            # a face code not resolved yet ("〔F07:黑衣男子〕", faces.py) reads as its label
+            rows.append((v["start"], f"  {hms(v['start'])} [画面 {v['id']} · {v['end'] - v['start']:.0f} 秒]{star} "
+                                     f"{strip_marks(v['text'])}"))
         out += [r for _t, r in sorted(rows, key=lambda x: x[0])]
     return "\n".join(out)
 

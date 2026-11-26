@@ -10,6 +10,7 @@ from typing import Any
 import httpx
 
 from .. import llmcall
+from . import names as names_lib
 from . import story as story_lib
 from . import tuning
 from .playscene import inside as play_inside, note_for as play_note_for
@@ -48,6 +49,8 @@ COMMON_RULES = """写作硬规则（来自电影深度解说 / 剧集解说 SOP�
 5. 对话多的场景：一句概括 + 至多一两句关键原话，不要逐轮转述。
 6. 时间只往前走：后一句的 anchor 不早于前一句（钩子前 2 句除外）；相邻两句尽量用不同台词。
 7. 每句 12~28 个汉字，一句讲一件事，口语化，不堆形容词，不用“其实”“可以说”凑字。数字和外文人名写成中文读法。
+   唯一的例外是讲解句（有故事线时才会写）：可以到 40 字。除此之外每一句都**不要超过 28 个汉字**（标点不算），要讲清因果就拆成两句、
+   或者压短，不要把一句越写越长——句子越长，成片越超时。
 8. 场景里“[画面 V012 · 18 秒]”是没有台词、只靠画面交代的情节（★ = 推动剧情）。★ 的画面段要写进解说：这时 anchor 直接写它的编号
    （例如 "V012"），scene 写它所在的场景；画面段不能当原声 quote。
    连续的几条★画面如果是同一件事的延续，可以合成一句；但画面里突然发生的意外（撞击、枪响、闯入、有人倒下或被带走）必须单独交代，
@@ -55,12 +58,14 @@ COMMON_RULES = """写作硬规则（来自电影深度解说 / 剧集解说 SOP�
    这类句子要和其它句子一个口吻：把它当成剧情事件来讲，主语是人物，写他做了什么、发现了什么、结果如何，并和前后台词讲到的剧情接上
    （用人物名、因果、承接），不要照抄“[画面]”那行的字。**禁止**出现“此时/这时画面中”“画面里出现了”“镜头”“可以看到”“只见”
    这类描述图片的说法（写“林夏推开仓库门，地上的血迹让她愣住了”，不写“此时画面中出现了一扇门和血迹”）。
+   同样**禁止**把素材来源写进解说：“旁白道出……”“画面显示……”“台词里提到……”“解说员说……”——你就是解说员，
+   场景台词和画面描述都只是你的素材：直接讲这件事本身（写“他早就知道真相”，不写“旁白道出他早就知道真相”）。
 9. 每一段至少落到一层：关键细节（凭什么看出来）、动机与反差、核心戏剧问题。每 60~90 秒要有一个小钩子（反转、新疑问、原声）。
 10. 原声插句（type=quote）：角色自己的声音比解说转述更有力。凡是清晰、完整、有分量的台词（反转、摊牌、告白、怒斥、争执、金句，也包括让人物立住的普通对白），
    都优先用 quote 原样播出，而不是改写成“他说……”：挑一句或连续的几句（2~10 秒，有头有尾），anchor 写整句原文，subtitle 写忠实的中文译文（≤16 字；
    原片是中文就照抄）。quote 前一句解说做铺垫（不预告台词内容），后一句说后果/反应；前后解说不能依赖原声一定播出（不写“他说道：”）。
    两条 quote 之间隔 1 句解说即可，对话密集的戏可以一句解说带一条 quote。
-"""
+11. """ + names_lib.IDENTITY_RULE + "\n"
 
 
 # Calls that depend on the model's own ability (understanding the whole film, planning, writing and checking the
@@ -225,8 +230,13 @@ class Writer:
                         s: dict[str, Any], is_first: bool, is_last: bool,
                         prev_tail: list[str], has_recap: bool = False,
                         act_scenes: set[str] | None = None, storyline: str = "",
-                        play: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
-        """play: the scenes of this act that the film plays by itself (playscene.py): no narration is written for them."""
+                        play: list[dict[str, Any]] | None = None,
+                        eras: dict[str, str] | None = None,
+                        threads: dict[str, str] | None = None) -> list[dict[str, Any]]:
+        """play: the scenes of this act that the film plays by itself (playscene.py): no narration is written for them.
+        eras: {event id: "past" | "imagined"} for a film that cuts between now and memories / a told story (clarity.py);
+        events that are not in it are the present. Empty / None: the film has one time line.
+        threads: {event id: name of the story line} for an episode that crosscuts several lines (clarity.tag_threads)."""
         kind = "电影深度解说" if s["kind"] == "film" else "剧集解说"
         n = int(act.get("lines") or 40)
         cast = "；".join(f"{c.get('name')}（{c.get('orig', '')}）{c.get('note', '')}"
@@ -240,6 +250,9 @@ class Writer:
         def ev(e: dict[str, Any]) -> str:
             imp = int(e.get("importance") or 2) if str(e.get("importance") or "2").isdigit() else 2
             head = f"{e['id']} [{e.get('time', '')}] " if e.get("id") else ""
+            head += {"past": "【过去】", "imagined": "【想象】"}.get((eras or {}).get(e.get("id")), "")
+            if (threads or {}).get(e.get("id")):
+                head += f"【线：{threads[e['id']]}】"
             tail = f"：{e['evidence']}" if e.get("evidence") else ""
             want = f" ［至少 {quota[e['id']]} 句］" if e.get("id") in quota and e in mine else ""
             if play and e.get("start") is not None and play_inside(float(e["start"]), play, 0.5):
@@ -270,6 +283,11 @@ class Writer:
 6. 剧情完整比篇幅重要：本幕的句数只是参考，★★★ 事件和它们的前因讲不完时，可以超出，成片时长长一些没有关系；
    本幕结尾处没有台词、靠画面讲的收尾戏（见事件链最后几条）也要讲完，不要在对白结束的地方就收住。
 """ if ledger else ""
+        explain_cap = max(3, n // 5) if (s["kind"] == "film" or s.get("clarity")) else max(2, n // 8)
+        known_part = (f"""
+前几集已经讲清楚的事（观众已经知道，**不要再解释**，直接用就行；人物第一次出现时也不用再介绍他是谁，除非他这一集有了新的身份）：
+{s['series_known']}
+""" if s.get("series_known") else "")
         storyline_rules = f"""
 全片故事线（背景知识，事实以此为准；人名只用这里的写法）：
 {storyline}
@@ -284,9 +302,9 @@ class Writer:
    - 声画不必逐句对应：anchor 选和这件事相关的台词或画面段（讲谁就选有谁出场的，讲树的规则就选树出现的），配音时只要画面是相关的就行，
      不必是此刻正在发生的那件事；
    - 放在观众最需要它的地方：规则放在第一次用到之前，身份放在人物第一次重要出场的地方，叙事层次放在切换的地方；
-   - 用 "events" 写出它讲的事件链编号（来自故事线的那几条）；每幕最多 {max(2, n // 8)} 句，只讲故事线里明确的事实。
+   - 用 "events" 写出它讲的事件链编号（来自故事线的那几条）；每幕最多 {explain_cap} 句，只讲故事线里明确的事实。
    格式：{{"role": "explain", "scene": "S005", "anchor": "逐字台词", "text": "讲解句", "chapter": "小标题", "events": ["E031"]}}
-""" if storyline else ""
+{known_part}""" if storyline else ""
         sub_rules = """
 字幕与锚点（场景台词里带“｜字幕：”或“[字幕 Z…]”）：
 1. 台词行后面的“｜字幕：……”是屏幕上的官方中文字幕：解说里的人名、事实以字幕为准；anchor 仍然只能从**原语（日语）台词**里逐字复制，
@@ -295,6 +313,7 @@ class Writer:
    它不能当原声 quote。
 3. “[画面文字 Z…]”是画面里的文字，不是对白，不要写成谁说的话。
 4. 原声 quote 的 subtitle：那句台词后面有“｜字幕：……”时，subtitle 直接用这条字幕（去掉多余标点，≤16 字；太长就取意），不要自己翻译。
+5. 解说里不要写“字幕显示……”“字幕写着……”：字幕只是你的素材，直接讲字幕说的那件事本身。
 """ if has_subtitles(scenes_text) else ""
         mode = ("视听拉片（essay）：叙事之外，每幕至少 2 句点评画面里字面可见/可闻的视听证据（构图、色彩、道具、声音、镜头运动、母题）。"
                 if s.get("mode") == "essay" else "剧情解说（story）：叙事密度高，围绕冲突、博弈、反转推进。")
@@ -310,6 +329,10 @@ class Writer:
 钩子类型：{HOOK_STYLES.get(s['hook_style'], HOOK_STYLES['auto'])}。{('用户对开场白的要求：' + s['hook_note']) if s.get('hook_note') else ''}
 钩子只有前 2 句可以用后面的场景（闪前），第 3 句用一句话把观众带回故事开头（“而这一切，要从……说起。”），之后严格按时间顺序。
 **从第 3 句起，任何一句的 anchor 都不许再取自钩子所在的那个靠后的场景**（那个场景只是给钩子借用的），否则整段时间线会被带到片尾。不要写“大家好”“今天我们讲”“这部电影讲述”。前 3 句每句 ≤14 字。8 秒内要有爆点（反转、利害揭晓，或一条原声 quote）。"""
+            if s["kind"] == "film" or s.get("clarity"):
+                hook_part += """
+定位句：紧接着的第 4 句写成讲解句（"role": "explain"，"events" 留空数组也可以），一句话交代这个故事发生的时间、地点，主角是谁、此刻处在什么处境
+（≤40 字，只写台词或故事线里有依据的；anchor 取故事开头的场景）。观众听完钩子和“要从……说起”之后，先知道在讲谁、在哪，再往下看。"""
         outro_part = ""
         if is_last:
             if s["kind"] == "film" or s.get("finale"):
@@ -327,6 +350,25 @@ class Writer:
         outro_example = (',\n  {{"role": "outro", "scene": "S200", "anchor": "…", "text": "…", "chapter": "终章"}}'
                          if outro_part and is_last else "")
         play_part = play_note_for(play or [])
+        era_part = ""
+        if eras:
+            era_part = """
+时间线（事件前标【过去】的是闪回或前史，标【想象】的是片中人物讲出来的故事、梦境或幻觉，没标的是现在）：
+1. 解说仍然按原片的顺序往下讲，不要重排；但相邻两句讲的事件换了时间线时，换线的那一句要用半句点明，让观众分得清自己在看哪一层：
+   进入过去：“那年”“当时”“要说清这件事，得回到……”；回到现在：“回到……”“时间回到眼下”；进入想象：“据他说”“在他的讲述里”“故事里”。
+2. 【过去】的事用过去的口吻讲，不要和现在混在一句里；【想象】的事不要当成真的发生过。
+3. 一直待在同一条时间线里时不用重复点明；每次换线最多一句，不要啰嗦。
+"""
+            if s["kind"] != "film":
+                era_part += """4. 这是剧集的一集：【过去】的事如果是观众在前几集已经看过的，用“还记得……”点一下就行，不要把前几集演过的事重新交代一遍。
+"""
+        if threads:
+            era_part += """
+故事线（事件前标【线：X】的，是这一集里交替进行的几条故事线之一；没标的属于最近的那一条）：
+1. 解说仍然按原片的顺序往下讲，不要重排；相邻两句讲的事件换了线，换线的那一句要用半句点明，让观众知道现在在谁那边：
+   “另一边，X……”“与此同时，X……”“回到X这边……”；一直在同一条线上时不用重复点明；
+2. 每次换线最多一句，点明时带上人物或地点的名字，不要啰嗦；不要把两条线的事混在一句里讲。
+"""
         user = f"""你在写一部影片的{kind}，现在写第 {act['act']} 幕《{act.get('title', '')}》，约 {n} 句解说（其中可含 {max(2, n // 10)}~{max(3, n // 6)} 条原声 quote 候选，能用角色自己的声音的地方都尽量用 quote）。
 模式：{mode}
 人物：{cast}
@@ -336,7 +378,7 @@ class Writer:
 {('上一幕最后几句解说：' + ' / '.join(prev_tail)) if prev_tail else ''}
 {('用户的额外要求：' + s['extra']) if s.get('extra') else ''}
 
-{COMMON_RULES}{ledger_rules}{storyline_rules}{sub_rules}{hook_part}{outro_part}{play_part}
+{COMMON_RULES}{ledger_rules}{storyline_rules}{era_part}{sub_rules}{hook_part}{outro_part}{play_part}
 
 本幕的场景台词（只能从这里选 anchor）：
 {scenes_text}
@@ -442,6 +484,7 @@ class Writer:
                         f"该时刻台词：{it.get('dialogue') or '（无）'}")
         user = f"""下面这些解说句和画面对不上。按每句标注的问题改写，同时尽量保留它在故事里的作用（推进剧情/铺垫/反应）。
 12~28 字，口语化，不写画面和台词里没有的具体事实，不要以“他/她说”开头。
+{names_lib.IDENTITY_RULE}
 用讲剧情的口吻，主语是人物；不要写“此时画面中”“画面里出现”“镜头”“可以看到”这类描述图片的话。
 
 {chr(10).join(rows)}
@@ -485,7 +528,8 @@ class Writer:
 - 把它当成剧情事件来讲，主语是人物，说他做了什么、发现了什么、结果怎样；
 - 和上一句、下一句接得上（承接、因果、人物名保持一致），不要突然换一种说话方式；
 - 12~28 字，口语化；只写“这段画面里发生的事”里有的内容，不加新的具体事实，不猜动机；
-- 不出现“此时/这时”开头，也不出现“画面”“镜头”“图像”“出现了”“可以看到”“只见”。
+- {names_lib.IDENTITY_RULE}
+- 不出现“此时/这时”开头，也不出现“画面”“镜头”“图像”“出现了”“可以看到”“只见”，也不要写“旁白道出”“字幕显示”“画面显示”“台词里提到”这类把素材来源写进解说的话（你就是解说员，直接讲这件事本身）。
 {('人物表：' + cast) if cast else ''}
 
 {chr(10).join(rows)}
@@ -502,13 +546,16 @@ class Writer:
         bridge line into this episode. Lines carry "source": "prev" | "current"."""
         cast = "；".join(f"{c.get('name')}（{c.get('orig', '')}）" for c in dossier.get("characters", [])[:16]
                         if isinstance(c, dict))
+        if s.get("series_cast"):   # the people of the earlier episodes too: the ending may be about someone not in this one
+            cast = s["series_cast"] + "；" + cast
         user = f"""这是剧集解说的“前情承接”：本集解说的开头，用上一集结尾最揪心的一两个瞬间把观众拉回剧情，同时它就是本集的钩子。
 写 {n_lines} 句取自上一集结尾的解说 + 最后 1 句转折桥句，结构：
 1. 定格：第 1 句 ≤ 14 字，直接说上一集结尾最强的一拍（悬念/冲突/情绪最重的那一刻），不要“上集说到”“上回书说到”。
 2. 余波（可选）：这一刻意味着什么、人物此刻的处境。
 3. 桥句（最后 1 句，"source": "current"）：切入本集，如“而这一集，……”，只指向本集要发生什么类型的事，不剧透。
-规则：只讲上一集结尾的 1~2 个关键事件，不复述整集；事实只能来自给出的台词；人名统一用：{cast}。
-每句绑定一句台词 anchor，从对应的台词里**逐字复制**（英文 ≥4 词，中文 ≥6 字）：前面几句用“上一集结尾”的场景（P 开头），
+规则：只讲上一集结尾的 1~2 个关键事件，不复述整集；事实只能来自给出的台词、画面描述和整理好的剧情；人名统一用：{cast}。
+{names_lib.IDENTITY_RULE}
+每句绑定一句台词 anchor，从对应的台词里**逐字复制**（英文 ≥4 词，中文 ≥6 字；“[画面 PV…]”那几行不是台词，不能当 anchor）：前面几句用“上一集结尾”的场景（P 开头），
 桥句用“本集开头”的场景（S 开头）。每句 12~28 字（第 1 句 ≤ 14 字）。
 {('用户对开场白的要求：' + s['hook_note']) if s.get('hook_note') else ''}
 
@@ -993,6 +1040,7 @@ class Writer:
 - 交代这件事：谁对谁做了什么、结果如何，让上一句和下一句接得上；
 - 只写“发生的事”里有的内容，不加新的具体事实，不猜动机；
 - 12~28 字，口语化，主语是人物，人物名和前后句保持一致；不写“画面”“镜头”“此时”“出现了”“可以看到”。
+- {names_lib.IDENTITY_RULE}
 - 事情前面标着【规则】【身份】【叙事层次】【真相】【结局】【动机】的，是观众必须明白的背景：把它讲成一句让没看过片的人听得懂的话
   （规则怎么起作用、某人是谁、这段讲述是谁说的、真相的依据），可以不以人物为主语，最多 40 字。
   这些方括号标签只是给你看的分类，补写的句子里不能出现“【结局】”“【真相】”这类标签或“结局：”“真相：”这样的总结口吻，要像解说员在讲故事。
@@ -1018,6 +1066,7 @@ class Writer:
 - 交代这件突然发生的事：谁对谁做了什么、结果如何（被撞倒、被击中、闯入、爆炸……），让上一句和下一句接得上；
 - 只写“突然发生的事”里有的内容，不加新的具体事实，不猜动机；画面里没拍到的过程不编，只写能确定的结果；
 - 12~28 字，口语化，主语是人物，人物名和前后句保持一致；不写“画面”“镜头”“此时”“出现了”“可以看到”。
+- {names_lib.IDENTITY_RULE}
 {('人物表：' + cast) if cast else ''}
 
 {chr(10).join(rows)}

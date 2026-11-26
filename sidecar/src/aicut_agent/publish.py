@@ -1,4 +1,4 @@
-"""一键发布: upload a finished video to 抖音, 微信视频号 and B站 (bilibili) by driving the creator websites in a real
+"""一键发布: upload a finished video to 抖音, 微信视频号, B站 (bilibili) and 小红书 by driving the creator websites in a real
 Google Chrome window (through Playwright; AICUT_CHROME can point at chrome.exe).
 
 Login: every platform has its own browser profile in %LOCALAPPDATA%\\aicut\\publish\\<platform>\\profile
@@ -47,10 +47,15 @@ PLATFORMS: dict[str, Platform] = {
     "bilibili": Platform("bilibili", "B站", "哔哩哔哩 App",
                          "https://member.bilibili.com/platform/upload/video/frame?page_from=creative_home_top_upload",
                          "/platform/upload/video/frame?success"),
+    "xiaohongshu": Platform("xiaohongshu", "小红书", "小红书 App",
+                            "https://creator.xiaohongshu.com/publish/publish?source=official",
+                            "publish/success"),
 }
 ALIASES = {"抖音": "douyin", "douyin": "douyin", "视频号": "channels", "微信视频号": "channels", "wechat": "channels",
            "weixin": "channels", "channels": "channels", "tencent": "channels",
-           "b站": "bilibili", "哔哩哔哩": "bilibili", "bilibili": "bilibili", "bili": "bilibili", "bstation": "bilibili"}
+           "b站": "bilibili", "哔哩哔哩": "bilibili", "bilibili": "bilibili", "bili": "bilibili", "bstation": "bilibili",
+           "小红书": "xiaohongshu", "xiaohongshu": "xiaohongshu", "xhs": "xiaohongshu", "rednote": "xiaohongshu",
+           "红书": "xiaohongshu"}
 VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi"}
 LOGIN_TIMEOUT = 300  # seconds to scan the QR code
 MANUAL_TIMEOUT = 1800  # seconds the user has to finish by hand
@@ -66,7 +71,7 @@ class PublishError(RuntimeError):
 def resolve(name: str) -> Platform:
     key = ALIASES.get((name or "").strip().lower(), ALIASES.get((name or "").strip(), ""))
     if key not in PLATFORMS:
-        raise PublishError(f"不支持的平台“{name}”（支持：抖音 douyin、微信视频号 channels、B站 bilibili）")
+        raise PublishError(f"不支持的平台“{name}”（支持：抖音 douyin、微信视频号 channels、B站 bilibili、小红书 xiaohongshu）")
     return PLATFORMS[key]
 
 
@@ -294,6 +299,16 @@ async def login_state(page, key: str) -> str:
         # the creator centre may redirect to the login page a moment after loading: the session cookie decides
         names = {c.get("name") for c in await page.context.cookies("https://www.bilibili.com")}
         return "in" if "SESSDATA" in names else "out"
+    if key == "xiaohongshu":
+        if "/login" in url:
+            return "out"
+        if "creator.xiaohongshu.com" not in url:
+            return "unknown"
+        if await _any_text_visible(page, ["发布笔记", "上传视频", "笔记管理"], exact=False):
+            return "in"
+        if await _any_text_visible(page, ["扫码登录", "短信登录", "手机号登录"], exact=False):
+            return "out"
+        return "unknown"
     # channels
     if "login.html" in url or any("open.weixin.qq.com/connect" in (f.url or "") for f in page.frames):
         return "out"
@@ -333,6 +348,10 @@ async def _account_name(page, key: str) -> str:
                 "fetch('https://api.bilibili.com/x/web-interface/nav', {credentials: 'include'})"
                 ".then(r => r.json()).catch(() => ({}))"), 10)
             return str(((data or {}).get("data") or {}).get("uname") or "")[:40]
+        if key == "xiaohongshu":
+            lines = (await page.evaluate("document.body.innerText")).splitlines()[:4]
+            name = next((l.strip() for l in lines[1:] if l.strip() and l.strip() != "发布笔记"), "")
+            return name[:40]
         for sel in (".finder-nickname", "[class*='finder-nickname']", ".account-name", "[class*='nickname']"):
             el = await _find(page, sel)
             if el is not None:
@@ -788,6 +807,98 @@ async def _bili_submit(page, progress: Progress) -> None:
                 return
     raise PublishError("点了“立即投稿”但没有看到投稿成功的页面（必填项没填完？）")
 
+XHS_DECLARATIONS = {"内容由AI生成": "笔记含AI合成内容"}   # the 内容类型声明 list has no "personal opinion" entry
+
+
+async def _xhs_btn_attr(page, name: str) -> str:
+    try:
+        return str(await page.evaluate(
+            "n => { const e = document.querySelector('xhs-publish-btn'); return e ? e.getAttribute(n) : null }", name))
+    except Exception:
+        return "None"
+
+
+async def _xhs_fill(page, job: Job, progress: Progress, notes: list[str]) -> None:
+    if "publish/publish" not in page.url:
+        await page.goto(PLATFORMS["xiaohongshu"].start_url, wait_until="domcontentloaded", timeout=90000)
+    await _click_text(page, ["上传视频"], exact=True)   # the default tab, but the page may remember 上传图文
+    file_input = await _wait_find(page, 'input.upload-input[type="file"], input[type="file"]', 60, visible=False,
+                                  what="上传视频的按钮")
+    await file_input.set_input_files(job.file)
+    progress("小红书：上传视频中…")
+    title = await _wait_find(page, 'input[placeholder*="填写标题"]', 180, what="标题输入框")
+    await title.fill(job.title[:20])
+    editor = await _wait_find(page, ".tiptap.ProseMirror, div.ql-editor", 60, what="正文输入框")
+    await editor.click()
+    body = job.description.strip()[:900]
+    if body:
+        await page.keyboard.insert_text(body)
+    for tag in job.tags:   # "#tag" opens the topic list: Enter takes the first entry (the exact topic)
+        await page.keyboard.insert_text(" ")
+        await page.keyboard.type("#" + tag, delay=40)
+        await asyncio.sleep(1.8)
+        exact = page.locator(".tippy-box").get_by_text("#" + tag, exact=True)
+        if await _visible(exact):   # the list starts with more popular topics that merely begin with the tag
+            with suppress(Exception):
+                await exact.first.click(timeout=3000)
+                await asyncio.sleep(0.5)
+                continue
+        await page.keyboard.press("Enter")
+        await asyncio.sleep(0.5)
+    started = time.monotonic()
+    while True:   # the 发布 button is enabled when the video has been processed
+        _alive(page)
+        if (await _xhs_btn_attr(page, "submit-disabled") == "false"
+                and await _xhs_btn_attr(page, "submit-loading") in ("false", "None")):
+            break
+        if await _any_text_visible(page, ["上传失败"], exact=False):
+            raise PublishError("小红书上传失败（网络或代理可能拦了上传）")
+        waited = time.monotonic() - started
+        if waited > UPLOAD_TIMEOUT:
+            raise PublishError("小红书上传超时")
+        progress(f"小红书：上传视频中…（{int(waited)} 秒）")
+        await asyncio.sleep(2)
+    want = XHS_DECLARATIONS.get(job.declaration, "")
+    if want:
+        progress(f"小红书：视频已上传，内容类型声明选“{want}”…")
+        ok = False
+        if await _click_text(page, ["添加内容类型声明"], exact=True):
+            await asyncio.sleep(1)
+            ok = await _click_text(page, [want], exact=True)
+        if not ok:
+            with suppress(Exception):
+                await page.keyboard.press("Escape")
+            notes.append(f"小红书：没能设上“{want}”声明，可以发布前在窗口里手动选")
+    elif job.declaration == "内容为转载信息":
+        notes.append("小红书：没有“转载”声明项（只有“内容来源声明”），没有设置")
+
+
+async def _xhs_done(page) -> bool:
+    return "publish/success" in (page.url or "") or bool(await _any_text_visible(page, ["发布成功"], exact=False))
+
+
+async def _xhs_submit(page, progress: Progress) -> None:
+    deadline = time.monotonic() + 600
+    told = False
+    while time.monotonic() < deadline:
+        _alive(page)
+        if await _xhs_done(page):
+            return
+        if await _any_text_visible(page, ["获取验证码", "身份验证", "短信验证"], exact=False) and not told:
+            progress("小红书要求验证身份：请在浏览器窗口里完成验证，之后会自动发布…")
+            told = True
+        # <xhs-publish-btn> keeps its buttons in a closed shadow root: 发布 is the right one of the pair
+        box = await page.evaluate("() => { const e = document.querySelector('xhs-publish-btn');"
+                                  " if (!e) return null; const r = e.getBoundingClientRect();"
+                                  " return [r.x + r.width / 2, r.y + r.height / 2] }")
+        if box and await _xhs_btn_attr(page, "submit-disabled") == "false":
+            with suppress(Exception):
+                await page.mouse.click(box[0] + 72, box[1])
+        for _ in range(8):
+            await asyncio.sleep(0.5)
+            if await _xhs_done(page):
+                return
+    raise PublishError("点了“发布”但没有看到发布成功的页面")
 
 async def _wait_manual(page, key: str, progress: Progress, reason: str) -> str:
     """The user finishes in the window: 'published' when the success page shows, 'closed' otherwise."""
@@ -804,6 +915,9 @@ async def _wait_manual(page, key: str, progress: Progress, reason: str) -> str:
         if key == "bilibili":
             if await _bili_done(page):
                 return "published"
+        elif key == "xiaohongshu":
+            if await _xhs_done(page):
+                return "published"
         elif p.success in url or (key == "channels" and "/post/" in url and "/post/create" not in url):
             return "published"
         await asyncio.sleep(1.5)
@@ -817,8 +931,10 @@ async def publish_one(key: str, job: Job, progress: Progress) -> dict[str, Any]:
         async with open_browser(key) as (_ctx, page):
             account = await ensure_login(page, key, progress)
             progress(f"{p.label}：打开发布页…")
-            fill = {"douyin": _douyin_fill, "channels": _channels_fill, "bilibili": _bili_fill}[key]
-            submit = {"douyin": _douyin_submit, "channels": _channels_submit, "bilibili": _bili_submit}[key]
+            fill = {"douyin": _douyin_fill, "channels": _channels_fill, "bilibili": _bili_fill,
+                    "xiaohongshu": _xhs_fill}[key]
+            submit = {"douyin": _douyin_submit, "channels": _channels_submit, "bilibili": _bili_submit,
+                      "xiaohongshu": _xhs_submit}[key]
             result = "published"
             try:
                 await fill(page, job, progress, notes)
@@ -940,7 +1056,7 @@ async def publish_video(ctx, cfg: Config, sc, *, file: str = "", platforms: list
                         title: str = "", description: str = "", tags: Any = None, declaration: str = DEFAULT_DECLARATION,
                         auto_submit: bool = True, export_first: bool = False) -> dict[str, Any]:
     keys: list[str] = []
-    for name in platforms or ["douyin", "channels"]:   # B站 only when asked for
+    for name in platforms or ["douyin", "channels"]:   # B站 and 小红书 only when asked for
         k = resolve(name).key
         if k not in keys:
             keys.append(k)

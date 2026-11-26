@@ -35,7 +35,7 @@ log = logging.getLogger("aicut.commentary.storyline")
 VERSION = 1
 KINDS = ("rule", "identity", "layer", "truth", "outcome", "motive")
 KIND_NAMES = {"rule": "规则", "identity": "身份", "layer": "叙事层次", "truth": "真相", "outcome": "结局", "motive": "动机"}
-MAX_KEY_POINTS = 28
+MAX_KEY_POINTS = 36
 NEAR = 10.0       # s: a key point this close to an event of the chain raises that event instead of adding a new one
 SAME_TEXT = 0.6   # similarity from which a key point is the event already in the chain
 
@@ -86,13 +86,15 @@ def clean(raw: Any) -> dict[str, Any]:
     return out
 
 
-async def build(writer, scenes_text: str, series_cast: str = "", episode: bool = False) -> dict[str, Any]:
+async def build(writer, scenes_text: str, series_cast: str = "", episode: bool = False,
+                series_known: str = "") -> dict[str, Any]:
     """The storyline of the film. One request, at the highest thinking effort: everything after depends on it."""
     from .writer import THINK
 
     user = f"""下面是一部影片（剧集）的全部内容，按场景整理：每行“时间 台词”（台词是语音识别的，人名常被识别成不同的写法，
 有错字和漏句）；“[画面 V012 · 8 秒]”开头的行是没有台词的画面里发生的事（审片员看图写的），★ 表示推动剧情。
 {('本剧前几集已经出现的人物（沿用同样的中文译名）：' + series_cast) if series_cast else ''}
+{('前几集已经讲清楚的事（观众已经知道，这一集的 key_points 里不要重复列它们，只列这一集新出现、新揭开的；它们可以在 synopsis 里作为背景提到）：' + chr(10) + series_known) if series_known else ''}
 
 任务：通读全片，写出一份给后面所有步骤用的《完整故事线》。这份东西要让一个没看过片的人读完就能把故事讲对。
 {EPISODE_NOTE if episode else ""}
@@ -182,19 +184,20 @@ def check_evidence(sl: dict[str, Any], scenes_text: str) -> dict[str, int]:
 
 
 async def ensure(writer, work: Path, key: dict[str, Any], scenes_text: str, series_cast: str, cached, hash_fn,
-                 report: dict[str, Any], progress=None, episode: bool = False) -> dict[str, Any]:
+                 report: dict[str, Any], progress=None, episode: bool = False, series_known: str = "") -> dict[str, Any]:
     """The storyline of this film: from the cache next to the work files, or made now. A failure leaves the flow as it
     was before this step existed (no storyline): the error goes to report['storyline'].
     cached / hash_fn: the helpers of the flows that call this (pipeline._cached, pipeline._hash)."""
     async def make() -> dict[str, Any]:
-        return await build(writer, scenes_text, series_cast, episode)
+        return await build(writer, scenes_text, series_cast, episode, series_known)
 
     try:
         if progress:
             progress("通读全片，写出完整故事线…")
         sl = await cached(work / "storyline.json",
                           {**key, "v": VERSION, "scenes": hash_fn(scenes_text), "cast": hash_fn(series_cast),
-                           **({"episode": 1} if episode else {})}, make) or {}
+                           **({"episode": 1} if episode else {}),
+                           **({"known": hash_fn(series_known)} if series_known else {})}, make) or {}
     except Exception as e:  # noqa: BLE001
         log.warning("storyline failed: %s", e)
         report["storyline"] = {"error": str(e)[:200]}
@@ -259,16 +262,21 @@ def stats(sl: dict[str, Any]) -> dict[str, Any]:
 
 # --- key points join the event chain ------------------------------------------------------------------------------
 
-def merge_key_points(events: list[dict[str, Any]], sl: dict[str, Any]) -> dict[str, int]:
+def merge_key_points(events: list[dict[str, Any]], sl: dict[str, Any], known: list[str] | None = None) -> dict[str, int]:
     """The key points are must-tell events: an event of the chain that is the same fact is raised to importance 3, any
     other key point is added as an event of its own (importance 3, source 'storyline'). The narration is written from
     the chain and its coverage is checked against it, so what a viewer must understand cannot be left out unnoticed.
-    events: the chain before finalize() gave it ids (changed in place)."""
-    raised = added = 0
+    events: the chain before finalize() gave it ids (changed in place).
+    known: facts the earlier episodes of a series already made clear (facts.py): a key point that says one of them again is
+    not a must-tell event of this episode (the storyline prompt asks not to list them, this is for the ones that slip through)."""
+    raised = added = skipped = 0
     for p in sl.get("key_points") or []:
         if p.get("inferred"):
             continue
         t, text = float(p["t"]), p["text"]
+        if known and any(SequenceMatcher(None, text, k).ratio() >= SAME_TEXT for k in known):
+            skipped += 1
+            continue
         same = [e for e in events if abs(e["start"] - t) <= NEAR
                 and SequenceMatcher(None, e["text"], text).ratio() >= SAME_TEXT]
         if same:
@@ -279,4 +287,4 @@ def merge_key_points(events: list[dict[str, Any]], sl: dict[str, Any]) -> dict[s
         events.append({"start": t, "text": f"【{KIND_NAMES.get(p['kind'], p['kind'])}】{text}", "importance": 3, "gap": "",
                        "sudden": False, "source": "storyline"})
         added += 1
-    return {"raised": raised, "added": added}
+    return {"raised": raised, "added": added, **({"known_skipped": skipped} if known else {})}

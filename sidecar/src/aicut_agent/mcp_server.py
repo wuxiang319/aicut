@@ -584,11 +584,12 @@ async def list_voices(engine: Literal["azure", "edge", "openai"] = "azure",
 
 
 @mcp.tool()
-async def export_video(path: str, vcodec: str = "libx264", crf: int = 20,
+async def export_video(path: str, vcodec: str = "auto", crf: int = 20,
                        width: int | None = None, height: int | None = None,
                        wait_sec: float = 50) -> str:
     """Render the timeline to a video file (e.g. D:\\out\\final.mp4). Runs in Shotcut's Jobs panel.
-    vcodec 'h264_nvenc' uses the NVIDIA encoder if the ffmpeg build supports it."""
+    vcodec 'auto' (default) renders on the NVIDIA GPU (NVENC) when there is one and on the CPU (x264, crf) otherwise or when
+    the GPU encoder cannot be opened; any other value (libx264, h264_nvenc, ...) is used as given."""
     return await _run_task("export", {"path": path, "vcodec": vcodec, "crf": crf,
                                       "width": width, "height": height}, wait_sec)
 
@@ -605,6 +606,7 @@ async def make_commentary(source: str, kind: Literal["film", "recap"] = "film",
                           previous_episode: str | None = None, excluded: str | None = None,
                           story_only: bool = False, story_text: str | None = None,
                           play_scenes: int | None = None, play_max_sec: float | None = None,
+                          face_id: bool | None = None, imdb_id: str = "",
                           export: bool = True, wait_sec: float = 50) -> str:
     """One-click commentary video (电影深度解说 / 剧集解说) from a movie or episode file: full-film
     GPU transcription -> LLM dossier and 4-act plan -> Scene-First narration bound to real dialogue
@@ -635,8 +637,12 @@ async def make_commentary(source: str, kind: Literal["film", "recap"] = "film",
     not narrated at all - the narrator stops, the film plays by itself with its own sound, the dialogue is shown as
     Chinese subtitles and the music is off; the line before sets it up, the line after takes it up. None = automatic
     (about one for every 7 minutes of commentary, none under 5 minutes), 0 = off, n = at most n. play_max_sec: the
-    longest scene (default 40)."""
-    params = {"source": source, "kind": kind, "target_minutes": target_minutes, "mode": mode,
+    longest scene (default 40).
+    face_id (人脸识别认人): the faces of the film are found locally and grouped, so the picture descriptions name who is
+    on screen instead of "the man in black"; series: the named faces are kept next to the episodes (aicut-faces.json) for
+    the next episode. None = the setting. imdb_id: the IMDb title (e.g. tt1234567) for the cast portraits, when the
+    search by name cannot find it (a Chinese file or folder name)."""
+    params = {"source": source, "kind": kind, "face_id": face_id, "imdb_id": imdb_id, "target_minutes": target_minutes, "mode": mode,
               "play_scenes": play_scenes, "play_max_sec": play_max_sec,
               "story_only": story_only, "story_text": story_text or "",
               "title": title, "hook_style": hook_style, "hook_note": hook_note, "ending_style": ending_style,
@@ -660,6 +666,7 @@ async def make_theme_commentary(source: str, target_minutes: float | None = None
                                 start_sec: float | None = None, credits_start_sec: float | None = None,
                                 visual_review: bool | None = None, visual_gaps: bool = True, video_model: bool | None = None, subtitle_ocr: bool | None = None,
                                 play_scenes: int | None = None, play_max_sec: float | None = None,
+                                face_id: bool | None = None, imdb_id: str = "",
                                 discard_unsaved: bool = False, export: bool = True, wait_sec: float = 50) -> str:
     """主题解说 (theme-style commentary) of ONE film: a commentary that makes a point, not a retelling. Separate from
     make_commentary (that one keeps the film's time line and tells the story event by event; this one is left alone).
@@ -695,8 +702,9 @@ async def make_theme_commentary(source: str, target_minutes: float | None = None
     7 minutes of commentary, none under 5 minutes), 0 = off, n = at most n. play_max_sec: the longest scene (default 40).
     hook_note / ending_note / extra: wishes for the opening, the closing words, or anything else.
     It REPLACES the open project (fails if it has unsaved changes) - ask the user first. Takes about as long as make_commentary
-    (HDR films: add about the length of the finished video for converting the footage); poll task_status."""
-    params = {"source": source, "target_minutes": target_minutes, "title": title, "themes_only": themes_only,
+    (HDR films: add about the length of the finished video for converting the footage); poll task_status.
+    face_id / imdb_id: as for make_commentary (人脸识别认人 and the IMDb cast portraits; the same cache files)."""
+    params = {"source": source, "target_minutes": target_minutes, "face_id": face_id, "imdb_id": imdb_id, "title": title, "themes_only": themes_only,
               "theme_index": theme_index, "theme_text": theme_text or "", "theme_hint": theme_hint,
               "script_only": script_only, "script_text": script_text or "", "story_text": story_text or "",
               "play_scenes": play_scenes, "play_max_sec": play_max_sec,
@@ -718,6 +726,7 @@ async def make_commentary_series(episodes: list[str], previous_episode: str | No
                                  voice: str | None = None, rate_percent: float | None = None,
                                  extra: str = "", visual_review: bool | None = None, visual_gaps: bool = True, video_model: bool | None = None, subtitle_ocr: bool | None = None,
                                  play_scenes: int | None = None, play_max_sec: float | None = None,
+                                 face_id: bool | None = None, imdb_id: str = "",
                                  discard_unsaved: bool = False, wait_sec: float = 50) -> str:
     """剧集解说 for several episodes (or a whole season) in ONE background task: 'episodes' = episode
     files and/or folders (all video files inside), put in episode order (S01E03 / 第3集 / natural
@@ -732,8 +741,9 @@ async def make_commentary_series(episodes: list[str], previous_episode: str | No
     and the next one goes on. The MP4 of an episode is rendered in the background while the next episode is being
     made (only the last one is waited for), so a series takes about the sum of the episodes minus their exports.
     Takes about as long as one make_commentary per episode: poll
-    task_status. Replaces the open project (fails on unsaved changes unless discard_unsaved)."""
-    params = {"episodes": episodes, "prev_source": previous_episode or "", "finale_last": finale_last,
+    task_status. Replaces the open project (fails on unsaved changes unless discard_unsaved).
+    face_id / imdb_id: as for make_commentary (the IMDb title is kept in aicut-cast.json for the later episodes)."""
+    params = {"episodes": episodes, "face_id": face_id, "imdb_id": imdb_id, "prev_source": previous_episode or "", "finale_last": finale_last,
               "skip_done": skip_done, "target_minutes": target_minutes, "mode": mode, "title": title or "",
               "hook_style": hook_style, "hook_note": hook_note, "ending_style": ending_style,
               "ending_note": ending_note, "voice": voice, "rate": rate_percent, "extra": extra,
@@ -886,6 +896,62 @@ async def make_short_video(videos: list[str] | None = None, stock_query: str = "
               "title": title, "title_mode": "none" if no_title else ("text" if title else "auto"),
               "force": discard_unsaved, "export": export, "visual": visual}
     return await _run_task("short_video", params, wait_sec)
+
+
+# --- 一键生成动画视频 -------------------------------------------------------------------------
+
+@mcp.tool()
+async def make_animation_video(topic: str, kind: Literal["explainer", "promo"] = "explainer", duration_sec: int = 60,
+                               orientation: Literal["landscape", "portrait", "square"] = "landscape",
+                               style: Literal["tech", "neon", "circuit", "blueprint", "swiss", "flat", "aurora", "minimal",
+                                              "chalk", "terminal", "memphis", "ink"] = "tech",
+                               script_mode: Literal["ai", "verbatim"] = "ai", files: list[str] | None = None,
+                               product_name: str = "", product_slogan: str = "", product_url: str = "",
+                               accent: str = "", energy: Literal["calm", "normal", "intense"] = "normal",
+                               pace: Literal["slow", "normal", "fast"] = "normal", transition: str = "auto",
+                               narration: bool = True,
+                               voice: Literal["news_male", "calm_male", "deep_male", "sunny_male", "warm_female",
+                                              "intellectual_female", "lively_female"] = "sunny_male",
+                               voice_convert: Literal["settings", "on", "off"] = "settings",
+                               bgm_mode: Literal["auto", "library", "online", "file", "none"] = "auto",
+                               bgm_file: str | None = None, beat_sync: bool = True, sfx: bool = True,
+                               subtitles: bool = True, gen: Literal["hybrid", "ai", "template"] = "hybrid",
+                               ai_max: int = 4, render: Literal["shots", "film"] = "shots", extra: str = "",
+                               plan_only: bool = False, plan_text: str | None = None, folder: str | None = None,
+                               discard_unsaved: bool = False, export: bool = True, wait_sec: float = 50) -> str:
+    """一键生成动画视频: a topic (or a full script with script_mode=verbatim) -> a motion-graphics video drawn
+    entirely in code (HyperFrames): the LLM writes the narration and a storyboard of shots (kinetic titles,
+    number count-ups, flows, hubs, comparisons, 3D cards, timelines, a product UI drawn in code, logo
+    lockups), voice-over, music with cuts on the beat, sound effects and subtitles, as a NEW editable
+    project + MP4 (in Videos\\AICut动画视频). kind: explainer (知识科普) or promo (产品宣传: give product_name).
+    style: tech 暗夜科技 / neon 霓虹 / circuit 电路板 / blueprint 蓝图 / swiss 瑞士网格 / flat 扁平 / aurora 极光玻璃 /
+    minimal 极简 / chalk 黑板 / terminal 故障终端 / memphis 孟菲斯 / ink 水墨. gen: hybrid (the model designs the
+    opening, key and closing shots itself, checked and reviewed, the rest from templates) / ai (every shot) /
+    template. render: shots (one clip per shot) / film (one render, overlapping transitions).
+    files: reference material for the facts and numbers - any number of files and/or whole folders (every Word / PDF /
+    PPT / Excel / md / txt inside, subfolders included, at most 60 files).
+    duration_sec: 0 = no limit: the material (an outline, documents, a folder) decides the length, which can be tens of
+    minutes - it is cut into parts at its headings, every part is storyboarded by itself, and a stopped run goes on when
+    called again with the same arguments (use plan_only first to see the length). Over 240 counts as 0.
+    voice_convert: settings = follow AI 设置 > 配音 > 本地声纹换声, on = turn the narration into the user's own voice
+    (local Seed-VC, needs the 声纹录音 setting), off. The music is mixed like 一键解说 (measured, 17 dB under the voice).
+    plan_only: only the storyboard text (result 'text' and 'folder'); pass it back edited as plan_text with
+    the same folder. Takes 10-30 minutes; REPLACES the open project (fails on unsaved changes unless
+    discard_unsaved - ask first). Background task: poll task_status."""
+    params = {"topic": topic, "kind": kind, "duration": duration_sec, "orientation": orientation, "style": style,
+              "script_mode": script_mode, "files": files or [],
+              "product": {"name": product_name, "slogan": product_slogan, "url": product_url}, "accent": accent,
+              "energy": energy, "pace": pace, "transition": transition, "narration": narration, "voice": voice,
+              "voice_convert": voice_convert,
+              "bgm": {"mode": {"online": "online", "file": "files"}.get(bgm_mode, bgm_mode),
+                      **({"files": [bgm_file]} if bgm_file else {})},
+              "beat_sync": beat_sync, "sfx": sfx, "subtitles": subtitles, "gen": gen, "ai_max": ai_max,
+              "render": render, "extra": extra, "force": discard_unsaved, "export": export}
+    if plan_text:
+        params["plan_text"] = plan_text
+    if folder:
+        params["folder"] = folder
+    return await _run_task("anim_plan" if plan_only else "anim_video", params, wait_sec)
 
 
 # --- 调研视频 -------------------------------------------------------------------------------
@@ -1261,11 +1327,11 @@ async def publish_status(check: bool = False) -> str:
 
 
 @mcp.tool()
-async def publish_video(platforms: list[Literal["douyin", "channels", "bilibili"]] | None = None, file: str = "",
+async def publish_video(platforms: list[Literal["douyin", "channels", "bilibili", "xiaohongshu"]] | None = None, file: str = "",
                         title: str = "", description: str = "", tags: list[str] | None = None,
                         export_first: bool = False, declaration: str = "内容为个人观点或见解", auto_submit: bool = True,
                         wait_sec: float = 50) -> str:
-    """PUBLICLY post a finished video to 抖音 (douyin), 微信视频号 (channels) and/or B站 (bilibili) - default douyin + channels; bilibili only when asked - by
+    """PUBLICLY post a finished video to 抖音 (douyin), 微信视频号 (channels) and/or B站 (bilibili) and/or 小红书 (xiaohongshu) - default douyin + channels; bilibili and xiaohongshu only when asked - by
     filling the creator website in a browser window. ALWAYS confirm platforms, file and title with
     the user first. file: the exported MP4; export_first=True renders the timeline to 'file' (or
     next to the project) first. title empty = AI writes title, description and topics from the
@@ -1279,7 +1345,7 @@ async def publish_video(platforms: list[Literal["douyin", "channels", "bilibili"
 
 
 @mcp.tool()
-async def publish_login(platform: Literal["douyin", "channels", "bilibili"], wait_sec: float = 50) -> str:
+async def publish_login(platform: Literal["douyin", "channels", "bilibili", "xiaohongshu"], wait_sec: float = 50) -> str:
     """Open the login page of 抖音 / 微信视频号 in a browser window so the user can scan the QR code
     (or switch account); the login is saved for later publish_video calls."""
     return await _run_task("publish_login", {"platform": platform}, wait_sec)

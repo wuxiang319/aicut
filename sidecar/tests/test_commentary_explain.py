@@ -52,9 +52,18 @@ def _act_prompt(storyline):
 
 def test_the_act_writer_is_told_how_to_write_explain_lines():
     p = _act_prompt("【全片故事线】\n人物：…")
-    assert '"role": "explain"' in p and "每幕最多 5 句" in p                           # 40 lines -> at most 5
+    assert '"role": "explain"' in p and "每幕最多 8 句" in p                           # film: 40 lines -> at most 8 (n // 5)
     assert "声画不必逐句对应" in p and "【推断】【推测】" in p
     assert "explain" not in _act_prompt("")                                         # no storyline, no explain lines
+
+def test_an_episode_keeps_the_smaller_explain_allowance():
+    w = Capture()
+    act = {"act": 1, "title": "x", "lines": 40, "first_scene": "S001", "last_scene": "S009"}
+    s = {"kind": "recap", "mode": "story", "hook_style": "auto"}
+    asyncio.run(w.act_lines(act, "S001 [00:00-00:10]\n  00:01 台词", {"characters": [], "events": [], "theme": ""}, s,
+                            False, False, [], storyline="【全片故事线】\n人物：…"))
+    assert "每幕最多 5 句" in w.prompts[0]
+
 
 def test_the_outro_role_is_shown_only_in_the_prompt_of_the_last_act():
     def prompt(is_last):

@@ -366,18 +366,23 @@ def grade_of(q: dict[str, Any], r: dict[str, Any]) -> dict[str, Any]:
             "why": str(r.get("why") or "")}
 
 
-async def find_confusion(writer, lines: list[str]) -> list[dict[str, Any]]:
+async def find_confusion(writer, lines: list[str], known: str = "", limit: int | None = None) -> list[dict[str, Any]]:
+    """known: what this viewer already knows from outside the text (the earlier episodes of a series); what it covers is not
+    a confusion. limit: how many points at most (default MAX_CONFUSION)."""
     if not lines:
         return []
-    user = f"""你是第一次听这段影片解说的观众，没看过片。请从头到尾通读，标出让你开始困惑的地方（最多 {MAX_CONFUSION} 处，最严重的在前）。
+    cap = limit or MAX_CONFUSION
+    known_part = (f"\n这位观众已经知道的（来自前面看过的内容，不算看不懂）：{known}\n" if known else "")
+    user = f"""你是第一次听这段影片解说的观众，没看过片。请从头到尾通读，标出让你开始困惑的地方（最多 {cap} 处，最严重的在前）。
 困惑的类型（kind）：
 - unknown_person：某个人物突然出现，没交代他是谁、和别人什么关系
 - pronoun：代词或称呼（“他”“那个青年”“对方”）指不清是谁
 - jump：时间线、地点或讲述层次（现在/回忆/某人的录音）突然切换，没有任何提示
 - undefined：用到了没解释的设定、术语或事物
 - causal_gap：前后因果跳了一步，看不出为什么
+- motive_gap：人物突然做了某个决定或改变了态度，看不出他为什么这么做、图什么
 - contradiction：前后说法矛盾
-只标真正会让观众迷路的地方；纯画面描写、氛围句不算。
+只标真正会让观众迷路的地方；纯画面描写、氛围句不算。{known_part}
 
 解说文字：
 {numbered(lines)}
@@ -390,7 +395,7 @@ async def find_confusion(writer, lines: list[str]) -> list[dict[str, Any]]:
             k = int(p["line"])
             out.append({"line": k, "text": lines[k - 1] if 1 <= k <= len(lines) else "",
                         "kind": str(p.get("kind") or ""), "what": str(p.get("what") or "")})
-    return out[:MAX_CONFUSION]
+    return out[:cap]
 
 
 # --- the whole test ---------------------------------------------------------------------------------------------

@@ -253,6 +253,9 @@ def from_text(text: str, scenes: list[Scene]) -> list[dict[str, Any]]:
 DENSE_WINDOW = 180.0   # seconds either side of an event that count as "around it"
 DENSE_AT = 8           # must-tell events within that window (itself included) from which the stretch is a climax
 LONG_EVENT = 70        # an event text this long is several steps: one line cannot tell it
+# A fact of the story that rests on a reason (why someone does it, what the truth rests on, how a rule works) is told in two
+# steps - the conclusion and its ground - or the viewer is given the conclusion and nothing to follow it with.
+REASONED = re.compile(r"^\s*[【\[](?:真相|动机|规则)[】\]]")
 
 
 def quotas(events: list[dict[str, Any]]) -> dict[str, int]:
@@ -265,7 +268,8 @@ def quotas(events: list[dict[str, Any]]) -> dict[str, int]:
     for e, t in zip(must, starts):
         dense = sum(1 for x in starts if abs(x - t) <= DENSE_WINDOW) >= DENSE_AT
         steps = len(str(e.get("text") or e.get("event") or "")) > LONG_EVENT
-        out[e["id"]] = min(3, 1 + int(dense) + int(steps))
+        reasoned = bool(REASONED.match(str(e.get("text") or e.get("event") or "")))
+        out[e["id"]] = min(3, 1 + int(dense) + int(steps) + int(reasoned))
     return out
 
 

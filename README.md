@@ -18,6 +18,7 @@
 | 合并剧集解说 | 整季每一集的解说视频合成一个完整的剧情解说：按各集的生成记录去掉第 2 集起的前情承接 / 开场钩子和中间集的“全剧终”收尾，可选去掉每集结尾的悬念句，集间淡入淡出，写入章节和分集时间 |
 | 一键生成小视频 | 风景视频（或在线搜，或 Muse AI 按文案生成画面）+ 主题 / 文案 → 一句一屏字幕 + 配音（浑厚男声等 7 种）+ 按情绪选的配乐，可去原声，竖屏 / 横屏 / 方形；最后自动导出 MP4 |
 | 调研视频 | 写下观点和调研方向 → Tavily 联网调研 → 分段解说文案（每段写明要什么画面和 YouTube 搜索词，可先改文案）→ 配音 → YouTube 多候选搜索（解说 / 评测 / 访谈类降权）→ 低清预览、按镜头截图让视觉模型逐个检查：默认只排除黑场、片头片尾和模糊的镜头（比赛转播自带的比分条、选手小窗、台标都保留，做体育 / 电竞解说用这个）；可选“严格素材审查”：博主露脸、字幕、新闻滚动条、水印台标、幻灯片、画中画、录屏的镜头不用，只在底部的字幕裁掉后可用（可再选角落小台标裁掉后可用）→ 按解说配镜头，配不上的段落换词再搜、再用 Pexels / Pixabay 补 → 1080p 下载并复查 → 新建工程（画面、配音、字幕、片头标题、配乐）并导出 MP4；`素材来源.txt` 写明每段用了哪个视频的哪几秒 |
+| 一键生成动画视频 | 写主题（或粘贴完整解说稿、加 Word / PDF 资料）→ 选知识科普 / 产品宣传、时长、横竖屏、12 种代码绘制的视觉风格（暗夜科技、霓虹、电路板、蓝图、瑞士网格、扁平、极光玻璃、极简、黑板、故障终端、孟菲斯、水墨）、动感和节奏 → AI 写解说和分镜（每个镜头一个动作：大标题砸入、大字快闪、数字滚动、流程点亮、中心辐射、左右对比、3D 卡片、时间轴平移、代码画的产品界面、品牌标志拼合）→ 配音 → 配乐找节拍、切点卡拍 → 重点镜头由大模型自己写动画代码（自动检查渲染、看截图审片，不合格修改，三轮不过退回模板）→ HyperFrames 渲染（逐镜头或整片）→ 新建工程（画面、解说、动作音效、配乐、字幕）并导出 MP4（`视频\AICut动画视频\`）；可先看改分镜。需 Node.js |
 | 创建 PPT | 粘贴调研材料或大纲（可加 Word / PDF / PPT 附件）→ AI 扩写、规划每页（结论式标题，可选 Tavily 联网查证、可先改大纲）→ 按内容形态从布局库选组件（44 个结构模板 + IBM 封面 / 章节 / 结尾 / 图标卡 / 对比页，统一成 IBM Carbon 配色）→ 逐页写 SVG → ppt-master 4.x Quick 质检、看图检查、清掉给作者看的文字 → 每页写讲稿并用 humanizer-zh 去 AI 味 → 导出可编辑 PPTX，母版加 IBM logo；后台制作，完成后通知；另出一份作者核对清单 |
 | PPT 转解说视频 | 任意 .pptx（需装 PowerPoint）→ AI 看每页写解说（或用演讲者备注）→ 配音 → 内容块随解说逐个出现（PowerPoint 原生动画或 AICut 逐块浮现）、镜头推近正在讲的内容、多样转场、调色、片头片尾、字幕、配乐（可选曲库目录）；流程 / 对比 / 数字 / 开场页用 HyperFrames 重画成动态图形（默认 AI 自由创作，最多 6 页，需 Node.js）；可先看改解说词；新建工程并导出 MP4 |
 | Muse 视频生成（实验） | Meta Muse（muse.ai）10 秒带声音的片段：按描述补镜头 / 空镜 / 片头、照片动起来 / 会说话的照片、按人物照片或产品图生成、AI 短剧 / 产品广告片（分镜表 → 定妆照 → 试第 1 段 → 全部成片，台词字幕，可选统一角色音色）；每段消耗 Muse 额度，生成前先告诉你要发送几次 |
@@ -25,7 +26,7 @@
 | YouTube 视频中文配音 | YouTube 网址（或本地视频）→ 下载、Whisper 取原解说每句时间、AI 按时长写中文解说、云健配音单轨不重叠、配乐、压制前同步检查、烧录中文字幕的 MP4（`视频\AICut中文配音\<标题>\`），可同时生成可编辑工程 |
 | 录制 → 录音 / 录屏（含声音） | 电脑上的录音机和录屏：麦克风 + 电脑播放的声音（线上会议里对方的声音）；录音存 m4a，录屏存 mp4。录制在独立后台进程里，AICut 关闭也不会断；屏幕上有个小窗口（计时、音量条、暂停、停止，不会录进画面）。默认存到 `视频\AICut录制\<时间-标题>\` |
 | 录制 → 转写与总结 | 本机显卡 Whisper 转写（中文夹英文），“我”（麦克风）和“对方”（电脑声音）分开转，再用大模型写会议纪要 / 一页摘要 / 待办事项 / 访谈整理 / 课程笔记；生成 `转写.txt` `转写.srt` `会议纪要.md`；也能转写任意录音 / 视频文件 |
-| 一键发布（抖音 / 微信视频号 / B站） | 用 Chrome（Playwright）上传并填写标题、简介、话题、自主声明（默认“内容为个人观点或见解”）后发布；首次扫码登录，登录保存在 `%LOCALAPPDATA%\aicut\publish\` |
+| 一键发布（抖音 / 微信视频号 / B站 / 小红书） | 用 Chrome（Playwright）上传并填写标题、简介、话题、自主声明（默认“内容为个人观点或见解”）后发布；首次扫码登录，登录保存在 `%LOCALAPPDATA%\aicut\publish\` |
 | 重配改过的解说句 | 在字幕面板改了解说字幕 → 只重配这几句，替换配音和字幕，一步撤销 |
 | 智能粗剪 | 口播素材：去停顿、去重说 / 说了一半、按文稿只留需要的话、去“嗯呃”；所有轨一起剪，可先只标记 |
 | 模板 | 片头片尾、字幕样式、特效组合；选中片段可把它的滤镜原样存成模板 |
@@ -56,7 +57,7 @@ Kiro 用户级 `mcp.json` 已配置 `aicut`，命令为 `sidecar\.venv\Scripts\a
 先启动 Shotcut，再在 Kiro 里对话。工具列表：剪辑（add_media、split_clip、trim_clip、move_clip、
 add_text…）、特效与转场（list_effects、list_filters、add_effect、get_effects、set_effect、remove_effect、
 add_transition、set_transition）、查看（get_timeline、snapshot、export_frame）、AI（auto_subtitle、voiceover、
-list_voices、export_video、make_commentary、make_commentary_series、merge_commentary_series、make_short_video、revoice_commentary、detect_intro、make_photo_video、make_photo_effect、
+list_voices、export_video、make_commentary、make_commentary_series、merge_commentary_series、make_short_video、make_animation_video、revoice_commentary、detect_intro、make_photo_video、make_photo_effect、
 analyze_music、add_beat_markers、check_video、ai_status）、在线素材（search_stock、preview_stock、add_stock、
 list_stock_library）、粗剪（rough_cut、remove_ranges）、模板（list_templates、save_template、apply_template、
 delete_template）、发布（publish_video、publish_status、publish_login）、YouTube 中文配音（youtube_dub）、录音录屏与会议纪要（list_record_devices、start_recording、recording_status、

@@ -383,7 +383,7 @@ async def make_photo_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *,
     if export:
         from .pipelines import export_result
 
-        video, export_line = await export_result(ctx, sc, out / f"{safe}.mp4", 90, 99.5)
+        video, export_line = await export_result(ctx, sc, out / f"{safe}.mp4", 90, 99.5, cfg)
         if video:
             export_line += "\n时间线上还可以修改，改完要重新导出（AI > 快速导出 MP4）。"
     summary = (f"图片成片完成：{n} 张照片，{total:.1f} 秒，{prof['name']}。\n"

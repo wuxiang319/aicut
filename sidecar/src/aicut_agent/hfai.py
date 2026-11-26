@@ -56,17 +56,23 @@ CRAFT = """创作要求：
 - 参考范例（一个评价很好的页面）的设计语言和手法，但要根据这一页的内容重新创作，不要照抄范例的布局和文字。"""
 
 
-def _text_call_payload(cfg: Config, messages: list[dict[str, Any]], vision: bool) -> tuple[str, str, dict[str, Any]]:
+def _text_call_payload(cfg: Config, messages: list[dict[str, Any]], vision: bool,
+                       think: str | None = None) -> tuple[str, str, dict[str, Any]]:
     from .ai.llm import _endpoint
 
     base, key = _endpoint(cfg, "llm")
     model = (cfg.get("llm", "vision_model") or cfg.get("llm", "chat_model")) if vision else cfg.get("llm", "chat_model")
-    return base, key, llmcall.apply(cfg, {"model": model, "messages": messages, "temperature": 0.7,
-                                          "max_tokens": 16000})
+    payload = {"model": model, "messages": messages, "temperature": 0.7, "max_tokens": 16000}
+    if think:   # a kind of call with its own thinking setting (commentary/tuning.py): the thinking counts towards max_tokens
+        from .commentary import tuning
+        llmcall.apply(cfg, payload, None, tuning.think_force(cfg, think))
+        payload["max_tokens"] += {"medium": 6000, "high": 14000}.get(str(payload.get("reasoning_effort") or ""), 0)
+        return base, key, payload
+    return base, key, llmcall.apply(cfg, payload)
 
 
-async def ask_text(cfg: Config, messages: list[dict[str, Any]], vision: bool) -> str:
-    base, key, payload = _text_call_payload(cfg, messages, vision)
+async def ask_text(cfg: Config, messages: list[dict[str, Any]], vision: bool, think: str | None = None) -> str:
+    base, key, payload = _text_call_payload(cfg, messages, vision, think)
     timeout = max(600.0, float(cfg.get("llm", "timeout") or 120))
     last = ""
     async with httpx.AsyncClient(base_url=base, headers={"Authorization": f"Bearer {key}"},

@@ -214,7 +214,7 @@ def needs_confirmation(name: str, args: dict[str, Any]) -> str | None:
                  if args.get("system_sound", True) else ""]
         return f"开始{what}：{' + '.join(p for p in parts if p)}。录制涉及隐私，确认参会人都知道并同意吗？"
     if name == "publish_video":
-        names = {"douyin": "抖音", "channels": "微信视频号", "bilibili": "B站"}
+        names = {"douyin": "抖音", "channels": "微信视频号", "bilibili": "B站", "xiaohongshu": "小红书"}
         where = "、".join(names.get(p, p) for p in (args.get("platforms") or ["douyin", "channels"]))
         what = args.get("file") or ("先导出当前时间线" if args.get("export_first") else "视频")
         title = args.get("title") or "（AI 自动写）"

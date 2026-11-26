@@ -18,6 +18,8 @@ def test_resolve_aliases():
     assert publish.resolve("WeChat").key == "channels"
     assert publish.resolve("B站").key == "bilibili"
     assert publish.resolve("bilibili").key == "bilibili"
+    assert publish.resolve("小红书").key == "xiaohongshu"
+    assert publish.resolve("XHS").key == "xiaohongshu"
     with pytest.raises(publish.PublishError):
         publish.resolve("快手")
 
@@ -138,3 +140,4 @@ def test_douyin_upload_state(text, state):
     assert got == state
     if state == "uploading":
         assert "39%" in detail and "14分16秒" in detail
+

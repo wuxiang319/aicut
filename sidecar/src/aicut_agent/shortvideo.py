@@ -383,7 +383,7 @@ async def make_short_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *,
     if export:
         from .pipelines import export_result
 
-        video, export_line = await export_result(ctx, sc, out / f"{safe}.mp4", 88, 99.5)
+        video, export_line = await export_result(ctx, sc, out / f"{safe}.mp4", 88, 99.5, cfg)
         if video:
             export_line += "\n时间线上还可以改字、换配乐，改完要重新导出（AI > 快速导出 MP4）。"
     vlabel = "无" if voice == "none" else f"{VOICES.get(voice, (voice,))[0]}（{voice_used}）"

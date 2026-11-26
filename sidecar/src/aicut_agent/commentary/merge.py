@@ -252,16 +252,71 @@ async def probe_video(cfg: Config, path: Path) -> dict[str, Any]:
     if fps <= 0:
         num, _, den = str(v.get("r_frame_rate") or "25/1").partition("/")
         fps = float(num) / float(den or 1)
-    return {"duration": float(data.get("format", {}).get("duration") or 0), "width": int(v["width"]),
-            "height": int(v["height"]), "fps": fps, "fps_text": f"{num}/{den or 1}", "has_audio": a is not None}
+    fmt = data.get("format", {})
+    duration = float(fmt.get("duration") or 0)
+    return {"duration": duration, "width": int(v["width"]),
+            "height": int(v["height"]), "fps": fps, "fps_text": f"{num}/{den or 1}", "has_audio": a is not None,
+            "video_bitrate": _video_bitrate(v, a, fmt, duration)}
 
 
-async def pick_encoder(exe: str, env: dict[str, str]) -> list[str]:
-    """NVENC when this ffmpeg + GPU can use it (tried on a tiny clip), else x264."""
-    nv = ["-c:v", "h264_nvenc", "-preset", "fast", "-rc", "vbr", "-cq", "21", "-b:v", "0"]
+def _video_bitrate(v: dict[str, Any], a: dict[str, Any] | None, fmt: dict[str, Any], duration: float) -> int:
+    """Bits per second of the picture: the stream's own figure, else what is left of the file's after the sound."""
+    try:
+        own = int(v.get("bit_rate") or 0)
+    except (TypeError, ValueError):
+        own = 0
+    if own > 0:
+        return own
+    try:
+        total = int(fmt.get("bit_rate") or 0) or (int(float(fmt.get("size") or 0) * 8 / duration) if duration else 0)
+        sound = int((a or {}).get("bit_rate") or 192_000)
+    except (TypeError, ValueError):
+        return 0
+    return max(0, total - sound)
+
+
+# The joined season must not come out bigger than the episodes it is made of: every episode is encoded again, and an
+# encoder given only a quality (NVENC at -cq 21) spends 2~3 times the bits of the x264 the episode came from (12 episodes
+# of 2 Mbps became 5 Mbps and 4.6 GB instead of 2 GB, with no better a picture: the noise is what costs the bits).
+RATE_FACTOR = {"h264_nvenc": 1.25, "libx264": 1.1}     # NVENC needs more bits than x264 for the same picture
+RATE_MIN, RATE_MAX = 1_200_000, 12_000_000             # bits per second: no episode is starved, none is spoiled with a huge budget
+RATE_PEAK = 1.5                                        # the ceiling over the average
+
+
+def rate_budget(source_bps: int, codec: str) -> int | None:
+    """The average video bit rate an episode of this bit rate is encoded at; None when it is not known."""
+    if source_bps <= 0:
+        return None
+    return int(min(RATE_MAX, max(RATE_MIN, source_bps * RATE_FACTOR.get(codec, 1.1))))
+
+
+async def has_nvenc(exe: str, env: dict[str, str]) -> bool:
+    """Whether this ffmpeg + GPU can use NVENC (tried on a tiny clip)."""
     rc, _, _ = await _run(exe, ["-hide_banner", "-v", "error", "-f", "lavfi", "-i", "color=c=black:s=320x240:d=0.2",
-                                *nv, "-f", "null", "-"], env)
-    return nv if rc == 0 else ["-c:v", "libx264", "-preset", "veryfast", "-crf", "19"]
+                                "-c:v", "h264_nvenc", "-f", "null", "-"], env)
+    return rc == 0
+
+
+def encoder_args(nvenc: bool, source_bps: int = 0) -> list[str]:
+    """The video encoder for one episode. With the bit rate of the episode as it is, the quality setting is capped to a
+    budget (average and ceiling); without it, the old quality-only setting."""
+    codec = "h264_nvenc" if nvenc else "libx264"
+    avg = rate_budget(source_bps, codec)
+    if nvenc:
+        if avg is None:
+            return ["-c:v", codec, "-preset", "fast", "-rc", "vbr", "-cq", "21", "-b:v", "0"]
+        peak = int(avg * RATE_PEAK)
+        return ["-c:v", codec, "-preset", "fast", "-rc", "vbr", "-cq", "23", "-b:v", str(avg), "-maxrate", str(peak),
+                "-bufsize", str(peak * 2)]
+    if avg is None:
+        return ["-c:v", codec, "-preset", "veryfast", "-crf", "19"]
+    peak = int(avg * RATE_PEAK)
+    return ["-c:v", codec, "-preset", "veryfast", "-crf", "19", "-maxrate", str(peak), "-bufsize", str(peak * 2)]
+
+
+async def pick_encoder(exe: str, env: dict[str, str], source_bps: int = 0) -> list[str]:
+    """NVENC when this ffmpeg + GPU can use it, else x264; held to the bit rate of the episode when that is given."""
+    return encoder_args(await has_nvenc(exe, env), source_bps)
 
 
 async def run_ffmpeg(ctx: TaskContext, exe: str, env: dict[str, str], args: list[str], expect: float,
@@ -316,7 +371,7 @@ async def merge_series(ctx: TaskContext, cfg: Config, sc: Any, *, videos: list[s
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.parent / f".合并临时-{int(t0)}"
     tmp.mkdir(parents=True, exist_ok=True)
-    encoder = await pick_encoder(exe, env)
+    nvenc = await has_nvenc(exe, env)
     font = None
     label_note = ""
     if episode_label:      # the episode number in the top right corner of every episode
@@ -325,7 +380,7 @@ async def merge_series(ctx: TaskContext, cfg: Config, sc: Any, *, videos: list[s
             label_note = "没有找到可用的中文字体，右上角的集数没有加（可在配置 [merge] font 里指定字体文件）"
         elif not await has_filter(exe, env, "drawtext"):
             font, label_note = None, "这个 ffmpeg 不支持 drawtext，右上角的集数没有加"
-    log.info("merge: %d episodes -> %s (%s)", n, out, "nvenc" if "h264_nvenc" in encoder else "x264")
+    log.info("merge: %d episodes -> %s (%s)", n, out, "nvenc" if nvenc else "x264")
     rows: list[dict[str, Any]] = []
     parts: list[Path] = []
     try:
@@ -347,14 +402,16 @@ async def merge_series(ctx: TaskContext, cfg: Config, sc: Any, *, videos: list[s
                                         label=f"第{num if num is not None else k + 1}集", font=font)
             part = tmp / f"ep{k + 1:03d}.mp4"
             await run_ffmpeg(ctx, exe, env, ["-i", str(video), "-filter_complex", graph, "-map", "[vout]", "-map", "[aout]",
-                                             *encoder, "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
-                                             "-movflags", "+faststart", str(part)],
+                                             *encoder_args(nvenc, info["video_bitrate"]), "-c:a", "aac", "-b:a", "192k",
+                                             "-ar", "48000", "-ac", "2", "-movflags", "+faststart", str(part)],
                              dur, lo, hi, f"第 {k + 1}/{n} 集（{label}）：剪掉重复部分并转码…")
-            real = (await probe_video(cfg, part))["duration"]
+            done = await probe_video(cfg, part)
+            real = done["duration"]
             parts.append(part)
             rows.append({"episode": str(video), "label": label, "original_sec": round(info["duration"], 1),
                          "kept_sec": round(real, 1), "removed": plan["removed"], "note": plan["note"],
-                         "cut": bool(plan["ok"] and plan["removed"]), "label_shown": bool(font)})
+                         "cut": bool(plan["ok"] and plan["removed"]), "label_shown": bool(font),
+                         "source_kbps": round(info["video_bitrate"] / 1000), "kbps": round(done["video_bitrate"] / 1000)})
         ctx.progress(92, "拼接所有集并写入章节…")
         pos, chap = 0.0, []
         for r in rows:
@@ -384,7 +441,9 @@ async def merge_series(ctx: TaskContext, cfg: Config, sc: Any, *, videos: list[s
         lines.append(f"  {r['label']}  {clock(r['start_sec'])}  {r['kept_sec'] / 60:.1f} 分钟"
                      + (f"  {cut}" if cut else "") + (f"  注意：{r['note']}" if r["note"] else ""))
     elapsed = time.time() - t0
-    summary = (f"合并完成：{n} 集，共 {pos / 60:.1f} 分钟，{size_mb:.0f} MB，用时 {elapsed // 60:.0f} 分 {elapsed % 60:.0f} 秒。\n"
+    src_mb = sum(v.stat().st_size for v in vids) / 1024 / 1024
+    summary = (f"合并完成：{n} 集，共 {pos / 60:.1f} 分钟，{size_mb:.0f} MB（各集原片合计 {src_mb:.0f} MB，"
+               f"视频码率按各集原片的码率控制，不会比它们大很多），用时 {elapsed // 60:.0f} 分 {elapsed % 60:.0f} 秒。\n"
                + "\n".join(lines) + f"\n成片：{out}\n"
                + (f"分集时间（可当 YouTube 章节）：{stamps}\n" if chapters else "")
                + (f"注意：{label_note}\n" if label_note else ""))

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import shutil
 import subprocess
 import time
 from pathlib import Path
@@ -187,20 +188,107 @@ async def voiceover(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *, text: s
 
 async def export_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, *, path: str,
                        **options: Any) -> dict[str, Any]:
+    """options: vcodec ("auto" or none = the GPU when there is one, else x264; or a codec of ffmpeg's: exactly that one),
+    crf (x264 / x265 only), width, height."""
     await _require_timeline(sc)
     t0 = time.time()
-    job = await sc.call("export.start", {"path": path, "kind": "video", **options})
-    st = await wait_export(ctx, sc, job["job"], 0, 100, "导出视频")
+    options = {k: v for k, v in options.items() if v is not None}
+    vcodec = str(options.pop("vcodec", "auto") or "auto")
+    if vcodec == "auto":
+        cpu = {"crf": options.pop("crf")} if "crf" in options else None
+        options.pop("crf", None)
+        job = await start_export(sc, Path(path), cfg, cpu=cpu, **options)
+        how = "GPU（NVENC）" if job in _gpu_jobs else "CPU（x264）"
+        st, how = await _wait_with_cpu_retry(ctx, sc, job, 0, 100, "导出视频", how)
+    else:
+        job = (await sc.call("export.start", {"path": path, "kind": "video", "vcodec": vcodec, **options}))["job"]
+        st = await wait_export(ctx, sc, job, 0, 100, "导出视频")
+        how = vcodec
     size = st.get("size_bytes", 0) / 1024 / 1024
-    return {"summary": f"导出完成：{st['path']}（{size:.1f} MB，用时 {time.time() - t0:.0f} 秒）",
+    return {"summary": f"导出完成：{st['path']}（{size:.1f} MB，用时 {time.time() - t0:.0f} 秒，{how}）",
             "path": st["path"], "size_mb": round(size, 1)}
 
 
-async def start_export(sc: ShotcutClient, video: Path) -> int:
+# The timeline is rendered by Shotcut's melt, and its default is the CPU: x264, preset medium, crf 20, which on a laptop runs at
+# about 1.5 times the speed of the film (a 22 minute commentary took a quarter of an hour). With an NVIDIA GPU the encoding
+# goes to NVENC (the same settings Shotcut's own "hardware encoder" export uses: rate control vbr, constant quality), which
+# renders the same film at 12 times the speed on the same machine; decoding the pictures stays on the CPU.
+GPU_EXPORT: dict[str, Any] = {"vcodec": "h264_nvenc", "options": {"rc": "vbr", "cq": 24, "preset": "p5"}}
+GPU_PROBE_SEC = 10.0      # an encoder that cannot be opened makes the job fail within this long
+_gpu_jobs: dict[int, dict[str, Any]] = {}   # export job -> the parameters to render it again on the CPU
+
+
+def gpu_export_wanted(cfg: Config | None = None) -> bool:
+    """The GPU is tried first whenever there is an NVIDIA GPU (its driver is installed), unless the setting 一键解说 > 用 GPU
+    导出成片 is switched off. Whether Shotcut's encoder library can use it is found out by trying: see start_export."""
+    if cfg is not None:
+        try:
+            v = cfg.get("commentary", "export_gpu")
+        except (AttributeError, KeyError, StopIteration):
+            v = None
+        if v is not None and not bool(v):
+            return False
+    return shutil.which("nvidia-smi") is not None
+
+
+async def _gpu_export_running(sc: ShotcutClient, job: int) -> bool:
+    """False when the job fails at its start (the encoder could not be opened); True once it is rendering."""
+    t0 = time.time()
+    while time.time() - t0 < GPU_PROBE_SEC:
+        st = await sc.call("export.status", job=job)
+        if st["state"] == "failed":
+            return False
+        if st["state"] == "done" or st.get("percent", 0) > 0:
+            return True
+        await asyncio.sleep(0.5)
+    return True
+
+
+async def start_export(sc: ShotcutClient, video: Path, cfg: Config | None = None, *, cpu: dict[str, Any] | None = None,
+                       **common: Any) -> int:
     """Starts rendering the timeline to an MP4 and returns at once with the job. Shotcut renders a copy of the timeline,
-    so the project may be replaced while the job runs."""
-    job = await sc.call("export.start", {"path": str(video), "kind": "video"})
+    so the project may be replaced while the job runs. On the GPU when there is one (see GPU_EXPORT), else, or when the GPU
+    encoder cannot be opened, on the CPU. common: parameters of both (width, height); cpu: only of the CPU (crf)."""
+    cpu_params = {"path": str(video), "kind": "video", **common, **(cpu or {})}
+    if gpu_export_wanted(cfg):
+        try:
+            job = await sc.call("export.start", {"path": str(video), "kind": "video", **common, **GPU_EXPORT})
+            jid = int(job["job"])
+            if await _gpu_export_running(sc, jid):
+                _gpu_jobs[jid] = cpu_params
+                log.info("export of %s: GPU (%s)", video.name, GPU_EXPORT["vcodec"])
+                return jid
+            log.warning("the GPU export of %s did not start, rendering on the CPU", video.name)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:  # noqa: BLE001 - the CPU renders it
+            log.warning("the GPU export of %s could not be started (%s), rendering on the CPU", video.name, e)
+    job = await sc.call("export.start", cpu_params)
     return int(job["job"])
+
+
+async def retry_on_cpu(sc: ShotcutClient, job: int) -> int | None:
+    """A job that was rendered on the GPU and failed is rendered again on the CPU: its new job, None for any other job."""
+    params = _gpu_jobs.pop(job, None)
+    if params is None:
+        return None
+    log.warning("the GPU export %s failed, rendering %s again on the CPU", job, Path(params["path"]).name)
+    return int((await sc.call("export.start", params))["job"])
+
+
+async def _wait_with_cpu_retry(ctx: TaskContext, sc: ShotcutClient, job: int, lo: float, hi: float, label: str,
+                               how: str) -> tuple[dict[str, Any], str]:
+    """wait_export, and when a GPU render fails, the same render on the CPU. -> (state, "GPU（NVENC）" | "CPU（x264）")"""
+    try:
+        st = await wait_export(ctx, sc, job, lo, hi, label)
+        _gpu_jobs.pop(job, None)
+        return st, how
+    except RuntimeError:
+        again = await retry_on_cpu(sc, job)
+        if again is None:
+            raise
+        st = await wait_export(ctx, sc, again, lo, hi, label + "（GPU 失败，改用 CPU）")
+        return st, "CPU（x264，GPU 失败后重做）"
 
 
 def export_failed_line(video: Path, e: Exception | str) -> str:
@@ -208,24 +296,26 @@ def export_failed_line(video: Path, e: Exception | str) -> str:
     return f"导出成片失败：{str(e)[:300]}（工程已保存，可以用 AI > 快速导出 MP4 再试）"
 
 
-def export_done_line(st: dict[str, Any], seconds: float) -> str:
+def export_done_line(st: dict[str, Any], seconds: float, how: str = "") -> str:
     size = st.get("size_bytes", 0) / 1024 / 1024
-    return f"成片已导出：{st['path']}（{size:.1f} MB，导出用时 {seconds:.0f} 秒）"
+    return f"成片已导出：{st['path']}（{size:.1f} MB，导出用时 {seconds:.0f} 秒{'，' + how if how else ''}）"
 
 
-async def export_result(ctx: TaskContext, sc: ShotcutClient, video: Path, lo: float, hi: float) -> tuple[str | None, str]:
+async def export_result(ctx: TaskContext, sc: ShotcutClient, video: Path, lo: float, hi: float,
+                        cfg: Config | None = None) -> tuple[str | None, str]:
     """Last step of the one-click generators: render the new timeline to an MP4.
     Returns (path or None, one line for the summary). A failed export does not fail the task:
     the project is already saved and can be exported again by hand."""
     t0 = time.time()
     try:
-        job = await start_export(sc, video)
-        st = await wait_export(ctx, sc, job, lo, hi, "导出成片 MP4")
+        job = await start_export(sc, video, cfg)
+        how = "GPU（NVENC）" if job in _gpu_jobs else "CPU（x264）"
+        st, how = await _wait_with_cpu_retry(ctx, sc, job, lo, hi, "导出成片 MP4", how)
     except asyncio.CancelledError:
         raise
     except Exception as e:  # noqa: BLE001 - reported in the summary
         return None, export_failed_line(video, e)
-    return st["path"], export_done_line(st, time.time() - t0)
+    return st["path"], export_done_line(st, time.time() - t0, how)
 
 
 async def _check(name: str, coro) -> str:
@@ -415,6 +505,18 @@ async def research_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **par
     return await run(ctx, cfg, sc, **params)
 
 
+async def anim_plan(ctx: TaskContext, cfg: Config, sc: ShotcutClient | None, **params: Any) -> dict[str, Any]:
+    from .animvideo.pipeline import anim_plan as run
+
+    return await run(ctx, cfg, sc, **params)
+
+
+async def anim_video(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **params: Any) -> dict[str, Any]:
+    from .animvideo.pipeline import anim_video as run
+
+    return await run(ctx, cfg, sc, **params)
+
+
 def _muse(name: str):
     async def run(ctx: TaskContext, cfg: Config, sc: ShotcutClient | None, **params: Any) -> dict[str, Any]:
         from .muse import pipeline as muse_pipeline
@@ -427,6 +529,8 @@ PIPELINES = {
     "ppt_script": ppt_script,
     "ppt_video": ppt_video,
     "ppt_make": ppt_make,
+    "anim_plan": anim_plan,
+    "anim_video": anim_video,
     "research_script": research_script,
     "research_video": research_video,
     "muse_clip": _muse("muse_clip"),
@@ -459,7 +563,7 @@ PIPELINES = {
 
 
 # Tasks that never touch the editor (no remote-control connection).
-NO_EDITOR = {"publish_login", "meeting_notes", "merge_series", "ppt_script", "ppt_make", "research_script",
+NO_EDITOR = {"publish_login", "meeting_notes", "merge_series", "ppt_script", "ppt_make", "research_script", "anim_plan",
              "muse_login", "muse_check",
              "muse_story_plan",
              "muse_portraits", "muse_story_clips"}

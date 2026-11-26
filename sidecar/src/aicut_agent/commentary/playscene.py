@@ -36,7 +36,9 @@ MAX_CANDS = 10
 MAX_SCENES = 6
 MAX_SHARE = 0.4           # the scenes may take at most this share of the target length
 DUCK_DB = 40.0            # the music under a scene: practically off
-MAX_GAIN_DB = 6.0         # the film's own sound is brought to the voice's level, but never by more than this
+MAX_GAIN_DB = 12.0        # the film's own sound is brought to the voice's level, but never by more than this (the dialogue of a
+                          # film is mixed 10~15 dB under a narrator's voice: 6 dB left a scene that plays by itself 5 dB too quiet)
+PEAK_CEILING_DB = -1.5    # ... and never so far that its loudest moment goes over this (dBFS): no clipping, whatever the gain
 EVENT_WEIGHT = {3: 3.0, 2: 1.0, 1: 0.2}
 MIN_CUE_SEC = 1.0         # a subtitle of a scene stays up at least this long (when the next one leaves room)
 CLIMAX_OVERRUN = 12.0     # a scene may run this far past max_sec when it has to hold an important event to its end
@@ -46,6 +48,17 @@ TAIL_CUT_FWD = 6.0        # an end that had to move forward may go this far on t
 CLOSURE_ROUNDS = 2        # how many times the picture after a scene is looked at to see whether the scene was cut short
 CLOSURE_AFTER = (1.5, 4.0, 7.0, 10.0)   # seconds after the end of a scene that are shown to the vision model
 CLOSURE_LAND = 4.0        # the extended end moves on to a hard cut at most this far past the last frame of the action
+
+
+def match_gain(voice_lufs: float, clip_lufs: float | None, peak_db: float | None, top: float) -> float:
+    """dB to put on a clip of the film's own sound: its loudness brought to the narrator's, at most `top` louder (or 6 quieter),
+    and not so loud that its peak (dBFS, before the gain) passes PEAK_CEILING_DB. 0 for a clip whose loudness is not known."""
+    if clip_lufs is None:
+        return 0.0
+    gain = max(-6.0, min(top, voice_lufs - clip_lufs))
+    if peak_db is not None:
+        gain = min(gain, PEAK_CEILING_DB - peak_db)
+    return round(gain, 1)
 
 
 # ------------------------------------------------------------------------------------------------ settings

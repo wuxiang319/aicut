@@ -22,6 +22,8 @@ from typing import Any
 from ..client import ShotcutClient
 from ..config import Config
 from ..tasks import TaskContext
+from ..pipelines import retry_on_cpu
+from .names import is_label_name
 from .pipeline import make_commentary, output_video
 
 log = logging.getLogger("aicut.series")
@@ -81,6 +83,8 @@ def merge_cast(cast: dict[str, dict[str, str]], dossier_path: Path) -> None:
     for c in dossier.get("characters") or []:
         if isinstance(c, dict) and str(c.get("name") or "").strip():
             name = str(c["name"]).strip()
+            if is_label_name(name) and not c.get("orig"):   # "刺青男子" is a description, not a person
+                continue
             cast.setdefault(name, {"orig": str(c.get("orig") or ""), "note": str(c.get("note") or "")})
 
 
@@ -116,6 +120,9 @@ async def _poll_exports(ctx, sc, pending: list[dict[str, Any]], wait: bool) -> N
             if st["state"] == "done":
                 row.update(state="done", video=st["path"], exporting=False)
                 pending.remove(p)
+            elif st["state"] == "failed" and (again := await retry_on_cpu(sc, p["job"])) is not None:
+                p["job"] = again                # the GPU render failed: the same episode on the CPU
+                row["export_percent"] = 0
             elif st["state"] in ("failed", "cancelled"):
                 row.update(state="no_video", video=None, exporting=False,
                            error=f"导出成片失败：{str(st.get('log') or st['state'])[-300:]}")

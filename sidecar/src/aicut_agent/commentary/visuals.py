@@ -27,6 +27,17 @@ META_LEAD = re.compile(
 META_ANY = re.compile(r"(?:此时|这时|此刻)[，,]?(?:的)?(?:画面|图像|镜头|屏幕)|(?:画面|图像|镜头|屏幕)(?:中|里|上|内)"
                       r"(?:出现|显示|展示|呈现|是|有)|(?:可以|能够|能)看到|映入眼帘|画面(?:一转|切到|转向)|镜头(?:一转|切到|转向|拉)")
 
+# The narration talking about the text it was made from: "旁白道出…", "字幕显示…", "画面显示…", "台词里提到…". A line written from the
+# subtitles or from a description of the picture sometimes keeps the words of its source; the narrator IS the narration, and the
+# viewer sees the picture, so none of these belong in it.
+_SOURCE = r"(?:旁白|画外音|解说员?|字幕|屏幕|画面|台词|对白)"
+_SAYS = (r"(?:道出|说道|说出|说到|提到|提及|交代|讲述|讲到|点明|解释|透露|表示|写着|写道|显示|提示|告诉(?:我们|观众|大家)?|"
+         r"揭示|揭晓|呈现|展示|给出|介绍)")
+META_NARRATOR = re.compile(_SOURCE + r"(?:里|中|上|下方|上方)?[，,]?" + _SAYS + r"|解说员?(?:说|讲|认为|指出|提醒)")
+# the same words at the very start of a line, taken off with what follows them kept: "旁白道出，他早已…" -> "他早已…"
+NARRATOR_LEAD = re.compile(r"^[\s，,：:]*(?:(?:此时|这时|此刻|随后|接着|然后|紧接着)[，,]?\s*)?" + _SOURCE + r"(?:里|中|上|下方|上方)?[，,]?"
+                           + _SAYS + r"[，,：:]?\s*(?:了|着)?[，,：:]?\s*")
+
 
 # The tags the event chain puts in front of storyline facts ("【结局】…"). They are notes for the writer: the model sometimes
 # copies one into the line it writes, and it was then voiced and subtitled.
@@ -58,6 +69,7 @@ def plain(text: str) -> str:
         t = LEADING_TAG.sub("", t).strip()
         t = LEADING_COLON_TAG.sub("", t).strip()
         n = META_LEAD.sub("", t, count=1).lstrip("，,：:、 ")
+        n = NARRATOR_LEAD.sub("", n, count=1).lstrip("，,：:、 ")
         if n == t or len(n) < 6:
             break
         t = n
@@ -69,7 +81,7 @@ META_START = re.compile(r"^\s*(?:(?:此时|这时|此刻|随后|接着)[，,]?\s
 
 def is_meta(text: str) -> bool:
     """True when a narration line talks about the picture/camera instead of the story."""
-    return bool(META_START.match(text or "") or META_ANY.search(text or ""))
+    return bool(META_START.match(text or "") or META_ANY.search(text or "") or META_NARRATOR.search(text or ""))
 
 MIN_GAP = 8.0       # s without dialogue before the picture is described
 CHUNK = 30.0        # long silent stretches are described in parts of this length
@@ -292,7 +304,8 @@ def frame_times(s: float, e: float, cuts: list[float] | None, max_frames: int = 
 async def describe(cfg: Config, writer, src: Path, gaps: list[tuple[float, float]], cast: str,
                    progress=None, cuts: list[float] | None = None, known: list[dict[str, Any]] | None = None,
                    stats: dict[str, Any] | None = None, segments: list[dict[str, Any]] | None = None,
-                   sequence: bool = True, seer=None, climax_from: float | None = None) -> list[dict[str, Any]]:
+                   sequence: bool = True, seer=None, climax_from: float | None = None, faces=None,
+                   portraits: list[tuple[str, str]] | None = None) -> list[dict[str, Any]]:
     """-> [{id, start, end, text, important}] in time order. Every silent stretch is looked at in windows, shot by
     shot (see plan_windows / frame_times).
 
@@ -307,8 +320,13 @@ async def describe(cfg: Config, writer, src: Path, gaps: list[tuple[float, float
     turned a villain being dragged into a car to be burned into a rescue.
     segments: the dialogue (for the lines before a sequence).
     seer: the video model of the run (video.Seer) or None (the old, still-frame way): with it, the long sequences are
-    read as video and the "sudden" windows get a second look at the clip."""
+    read as video and the "sudden" windows get a second look at the clip.
+    faces: the face clusters of the file (faces.Faces) or None: every window is told which faces are on which of its frames
+    ("F03=姜在熙（第1、3帧）"), a face without a name is written "〔F07:黑衣男子〕" (resolved after the storyline), and the
+    portraits of the named people of a batch are shown with it.
+    portraits: [(name, data url)] of the main cast (castphotos.py), shown with every batch when there are no face clusters."""
     from .media import strip_jpeg
+    from .faces import RULE as FACE_RULE
 
     # The caps drop the shortest stretches first. Nothing from the showdown (climax_from..end) is dropped: a 10 s wordless
     # stretch in the last fight was cut by the cap, and with it the one shot in which the snake swallows the man.
@@ -343,6 +361,11 @@ async def describe(cfg: Config, writer, src: Path, gaps: list[tuple[float, float
     sem = asyncio.Semaphore(tuning.number(cfg, "gaps_concurrency", 6))
     done = 0
     failed_ids: set[str] = set(no_image)
+
+    def refs_for(batch: list[dict[str, Any]]) -> list[tuple[str, str]]:
+        if faces is not None:
+            return faces.portraits_for([(it["start"], it["end"]) for it in batch])
+        return list(portraits or [])
 
     def context_for(batch: list[dict[str, Any]]) -> str:
         t0 = batch[0]["start"]
@@ -383,14 +406,22 @@ async def describe(cfg: Config, writer, src: Path, gaps: list[tuple[float, float
             "同一个人在前后段里用同一个称呼（外貌一致就是同一个人，光线变了衣服颜色会变）；新出现的人才起新称呼，"
             "前文已经出现过的人要认出来。夹在动作戏里、光线和地点明显不同的短镜头多半是闪回或幻觉，写成“闪回：……”，"
             "不要当成现在发生的事。\n"
-            "important：这段画面是否交代了推动剧情的事（行动、发现、冲突、生死、关系变化、反转、关键物件）——"
+            "认不出名字的人，看得出身份就写身份（保镖、警察、医生、秘书），看不出才写外貌。\n"
+            + (FACE_RULE + "\n" if faces is not None else "")
+            + ("附的“参考照”是人物的样子，用来认人（参考照不是段落）。\n" if refs_for(batch) else "")
+            + "important：这段画面是否交代了推动剧情的事（行动、发现、冲突、生死、关系变化、反转、关键物件）——"
             "是 true；只是空镜、风景、转场、走路、片头片尾字幕是 false。\n"
             "sudden：这段里有没有一闪而过的突发事件（撞击、枪响、爆炸、有人闯入、有人突然倒下或消失）——有 true，没有 false。\n"
             + (f"人物表：{cast}\n" if cast else "")
             + '只输出 JSON：{"items": [{"id": "V001", "text": "…", "important": true, "sudden": false}]}')}]
+        for name, url in refs_for(batch):
+            content.append({"type": "text", "text": f"参考照：{name}"})
+            content.append({"type": "image_url", "image_url": {"url": url}})
         for it in batch:
             marks = "、".join(f"{m:g}" for m in it.get("marks", []))
-            content.append({"type": "text", "text": f"段落 {it['id']}（{it['end'] - it['start']:.0f} 秒；各帧距段首 {marks} 秒）"})
+            seen = faces.note(it["start"], it["end"], [it["start"] + m for m in it.get("marks", [])]) if faces is not None else ""
+            content.append({"type": "text", "text": f"段落 {it['id']}（{it['end'] - it['start']:.0f} 秒；各帧距段首 {marks} 秒）"
+                                                    + (f"｜{seen}" if seen else "")})
             content.append({"type": "image_url", "image_url": {"url": it["image"]}})
         data = None
         failed_batch = True
@@ -437,10 +468,10 @@ async def describe(cfg: Config, writer, src: Path, gaps: list[tuple[float, float
     await asyncio.gather(*(read_run(r) for r in runs))
     out.sort(key=lambda v: v["start"])
     if sequence:
-        await read_sequences(cfg, writer, src, out, segments or [], cast, progress=None, stats=stats, seer=seer)
+        await read_sequences(cfg, writer, src, out, segments or [], cast, progress=None, stats=stats, seer=seer, faces=faces)
         out.sort(key=lambda v: v["start"])
     if seer is not None and seer.usable:
-        looked = await second_look(seer, writer, out, segments or [], cast)
+        looked = await second_look(seer, writer, out, segments or [], cast, faces=faces)
         if stats is not None:
             stats["second_look"] = looked
     if stats is not None:
@@ -460,7 +491,18 @@ def has_action(chunk: list[dict[str, Any]]) -> bool:
     return any(v.get("sudden") for v in chunk) or bool(ACTION.search(" ".join(str(v.get("text", "")) for v in chunk)))
 
 
-async def second_look(seer, writer, out: list[dict[str, Any]], segments: list[dict[str, Any]], cast: str = "") -> int:
+def with_faces(cast: str, faces, a: float, b: float) -> str:
+    """The cast text of a request about a's..b's picture, with what the face clusters say about it (faces.py)."""
+    if faces is None:
+        return cast
+    from .faces import RULE
+
+    note = faces.note(a, b)
+    return "\n".join(x for x in (cast, RULE, note) if x)
+
+
+async def second_look(seer, writer, out: list[dict[str, Any]], segments: list[dict[str, Any]], cast: str = "",
+                      faces=None) -> int:
     """The windows marked "sudden" (a collision, someone bursting in or falling) that no long sequence covers: the clip is
     watched once more by the video model and its description merged with the one written from the stills (a transient
     detail - a pair of feet in a car window - is what a few stills miss). A failure leaves the window as it was.
@@ -476,7 +518,7 @@ async def second_look(seer, writer, out: list[dict[str, Any]], segments: list[di
         before = "\n".join(f"- {s['text'].strip()}" for s in lines)
         try:
             text = await seer.run("sudden", s0, min(b + 1.0 - s0, 40.0),
-                                  lambda url: writer.look_video(url, a, b, before, cast))
+                                  lambda url: writer.look_video(url, a, b, before, with_faces(cast, faces, a, b)))
         except Exception:  # noqa: BLE001 - the still-frame description stays
             seer.fell_back("sudden")
             return None
@@ -500,7 +542,8 @@ async def second_look(seer, writer, out: list[dict[str, Any]], segments: list[di
 
 
 async def read_sequences(cfg: Config, writer, src: Path, out: list[dict[str, Any]], segments: list[dict[str, Any]],
-                         cast: str = "", progress=None, stats: dict[str, Any] | None = None, seer=None) -> int:
+                         cast: str = "", progress=None, stats: dict[str, Any] | None = None, seer=None,
+                         faces=None) -> int:
     """Second reading of every long wordless run, as a whole: one frame per second of up to SEQ_CHUNK seconds at once,
     with the dialogue before it and the synopsis of the chunk before. Rewrites the windows' texts in place so that they
     agree with the sequence (see Writer.read_sequence). Returns how many windows were rewritten."""
@@ -538,11 +581,12 @@ async def read_sequences(cfg: Config, writer, src: Path, out: list[dict[str, Any
             # feels for on the ground; without it the model called it "a stone")
             seen = [v for v in out if a - 900 < v["end"] <= a + 0.5 and PROPS.search(v["text"])][-6:]
             props = "\n".join(f"- {v['start']:.0f} 秒：{v['text']}" for v in seen)
+            ccast = with_faces(cast, faces, a, b)
             res = None
             if seer is not None and seer.usable and has_action(ch):  # the whole chunk as one continuous clip
                 try:
                     res = await seer.run("sequence", a, b - a,
-                                         lambda url: writer.read_sequence_video(ch, url, before, earlier, cast, props))
+                                         lambda url: writer.read_sequence_video(ch, url, before, earlier, ccast, props))
                     if not res["windows"]:
                         raise ValueError("视频模型没有给出任何窗口")
                 except Exception:  # noqa: BLE001 - read from stills below, as without the video model
@@ -564,7 +608,7 @@ async def read_sequences(cfg: Config, writer, src: Path, out: list[dict[str, Any
                     continue
                 async with sem:
                     try:
-                        res = await writer.read_sequence(ch, sheets, before, earlier, cast, props)
+                        res = await writer.read_sequence(ch, sheets, before, earlier, ccast, props)
                     except Exception as e:  # noqa: BLE001 - the windows keep their own descriptions
                         log.warning("sequence %s-%s failed: %s", f"{a:.0f}", f"{b:.0f}", e)
                         continue
