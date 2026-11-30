@@ -66,7 +66,9 @@ def _text_call_payload(cfg: Config, messages: list[dict[str, Any]], vision: bool
     if think:   # a kind of call with its own thinking setting (commentary/tuning.py): the thinking counts towards max_tokens
         from .commentary import tuning
         llmcall.apply(cfg, payload, None, tuning.think_force(cfg, think))
-        payload["max_tokens"] += {"medium": 6000, "high": 14000}.get(str(payload.get("reasoning_effort") or ""), 0)
+        effort = str(payload.get("reasoning_effort") or "")
+        payload["max_tokens"] += 14000 if llmcall.thinks_fully(cfg, payload) else \
+            {"medium": 6000, "high": 14000}.get(effort, 0)
         return base, key, payload
     return base, key, llmcall.apply(cfg, payload)
 
@@ -79,7 +81,7 @@ async def ask_text(cfg: Config, messages: list[dict[str, Any]], vision: bool, th
                                  timeout=httpx.Timeout(timeout, connect=20)) as client:
         for _attempt in range(2):
             try:
-                r = await llmcall.post_chat(client, payload)
+                r = await llmcall.send(cfg, client, payload)
             except httpx.HTTPError as e:
                 last = f"大模型接口连接失败：{e}"
                 continue

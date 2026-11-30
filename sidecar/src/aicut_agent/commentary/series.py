@@ -19,6 +19,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from .. import usage as usage_lib
 from ..client import ShotcutClient
 from ..config import Config
 from ..tasks import TaskContext
@@ -194,6 +195,7 @@ async def _make_all(ctx, cfg, sc, eps, n, common, cast, results, pending, prev, 
             e0 = time.time()
             try:
                 res = await make_commentary(sub, cfg, sc, **params)
+                row.update(usage=res.get("llm_usage"))
                 row.update(state="done" if res.get("video") else "no_video", video=res.get("video"),
                            project=res.get("project"), minutes=round((res.get("duration_sec") or 0) / 60, 1),
                            elapsed_min=round((time.time() - e0) / 60, 1))
@@ -221,14 +223,16 @@ def _summary(eps, n, results, t0) -> dict[str, Any]:
         if r.get("video"):
             line += f" → {r['video']}"
         if r.get("minutes"):
-            line += f"（{r['minutes']} 分钟，用时 {r.get('elapsed_min', 0)} 分钟）"
+            line += f"（{r['minutes']} 分钟，用时 {r.get('elapsed_min', 0)} 分钟" + (
+                f"，{usage_lib.money(r['usage']['cost_usd'])}" if (r.get("usage") or {}).get("cost_usd") is not None else "") + "）"
         if r.get("error"):
             line += f"：{r['error']}"
         lines.append(line)
     elapsed = time.time() - t0
     summary = (f"剧集解说：共 {n} 集，完成 {len(done)} 集" + (f"，跳过 {len(skipped)} 集" if skipped else "")
                + (f"，失败 {len(bad)} 集" if bad else "") + f"，用时 {elapsed // 3600:.0f} 小时 {elapsed % 3600 / 60:.0f} 分钟。\n"
-               + "\n".join(lines) + f"\n成片都在原片旁边（<文件名>-解说.mp4）：{eps[0].parent}\n"
+               + "\n".join(lines) + "\n" + usage_lib.summary_line(usage_lib.combine([r.get("usage") for r in results]))
+               + f"成片都在原片旁边（<文件名>-解说.mp4）：{eps[0].parent}\n"
                + ("失败的集可以再运行一次（勾着“跳过已有成片的集”就只做没做完的）。\n" if bad else "")
                + "时间线上现在是最后一集的工程；每集的工程在各自的 <文件名>.aicut解说 文件夹里。")
     last_video = next((r["video"] for r in reversed(results) if r.get("video")), None)

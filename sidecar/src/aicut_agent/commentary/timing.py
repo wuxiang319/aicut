@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import time
 
+from .. import usage as usage_lib
+
 
 class Stages:
     """mark("name") ends the stage that is running and starts `name`; done() ends the last one."""
@@ -17,6 +19,7 @@ class Stages:
         now = time.time()
         self.spent[self.name] = self.spent.get(self.name, 0.0) + (now - self.t)
         self.t, self.name = now, name
+        usage_lib.set_stage(name)      # the large-model requests from now on are counted under this stage
 
     def done(self) -> dict[str, int]:
         self.mark("")

@@ -60,8 +60,10 @@ class OpenAICompat:
         payload = {"model": model, "messages": messages, **kwargs}
         if thinking and self._thinking:
             llmcall.apply(self._cfg, payload)
+        elif self._thinking:
+            llmcall.quiet(self._cfg, payload)   # a model that thinks unless told not to (GLM) is told not to
         for _ in range(2):
-            resp = await llmcall.post_chat(self._client, payload)
+            resp = await llmcall.send(self._cfg, self._client, payload)
             if resp.status_code >= 400 and llmcall.is_rejection(resp.status_code, resp.text, payload):
                 llmcall.drop(payload, resp.text)  # this model takes no reasoning_effort: ask again without
                 continue

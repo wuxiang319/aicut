@@ -135,7 +135,7 @@ async def run(writer: Any, units: list[Any], scenes: list[Any], segments: list[d
         async with sem:
             try:
                 data = await writer.ask_json("你是严谨的影视解说总校对，只依据素材判断，不凭印象。只输出 JSON。", user,
-                                             think=THINK, max_tokens=6000, temperature=0.2)
+                                             think=THINK, max_tokens=6000, temperature=0.2, light=True)
             except Exception as e:  # noqa: BLE001 - the narration stays as it is
                 stats["error"] = str(e)[:200]
                 return

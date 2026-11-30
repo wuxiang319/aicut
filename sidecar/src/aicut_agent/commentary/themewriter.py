@@ -307,7 +307,7 @@ class ThemeWriter(Writer):
 {material}
 
 输出 JSON：{{"lines": [{{"text": "…", "type": "fact", "events": ["E015"], "at": "12:34"}}]}}"""
-        data = await self.ask_json(system, user, max_tokens=7000, temperature=0.7, think=THINK)
+        data = await self.ask_json(system, user, max_tokens=7000, temperature=0.7, think=THINK, light=True)
         lines = data.get("lines") if isinstance(data, dict) else data
         return [ln for ln in (lines or []) if isinstance(ln, dict) and str(ln.get("text") or "").strip()]
 

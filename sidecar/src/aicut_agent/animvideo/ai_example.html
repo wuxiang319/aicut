@@ -1,0 +1,48 @@
+<style>
+#S .core { position: absolute; border-radius: 50%; }
+#S .tag { position: absolute; white-space: nowrap; font-family: var(--disp); font-weight: 800; }
+#S .orbit { position: absolute; border-radius: 50%; border: 2px dashed var(--line); }
+</style>
+<script>
+AE.custom("S", function (S) {
+  // An example shot (a concept with three properties): the word lands in the middle with a shock ring, an orbit
+  // draws around it, three tags fly onto the orbit on the cues, a light ring sweeps at the end.
+  const { tl, cam, T, W, H, u, P, B, cues, c, AE } = S;
+  const cx = B.cx, cy = B.cy, R = Math.min(B.w, B.h) * 0.36;
+  // 1) depth: a big soft glow behind everything that breathes for the whole shot
+  const glow = AE.mk("div", "core", "left:" + (cx - R * 1.3) + "px;top:" + (cy - R * 1.3) + "px;width:" + R * 2.6 + "px;height:" + R * 2.6 +
+    "px;background:radial-gradient(circle, " + AE.rgba(P.a, 0.35) + ", transparent 65%)", "", cam);
+  tl.fromTo(glow, { scale: 0.4, opacity: 0 }, { scale: 1, opacity: 1, duration: 1.2, ease: "expo.out" }, cues[0] - 0.2);
+  tl.to(glow, { scale: 1.12, duration: Math.max(0.5, T - cues[0] - 1), ease: "sine.inOut" }, cues[0] + 1);
+  // 2) the orbit is drawn, then turns slowly
+  const orbit = AE.mk("div", "orbit", "left:" + (cx - R) + "px;top:" + (cy - R) + "px;width:" + 2 * R + "px;height:" + 2 * R + "px", "", cam);
+  tl.fromTo(orbit, { scale: 0.2, opacity: 0, rotation: -90 }, { scale: 1, opacity: 1, rotation: 0, duration: 0.9, ease: "back.out(1.6)" }, cues[0] + 0.15);
+  tl.to(orbit, { rotation: 40, duration: Math.max(0.5, T - cues[0] - 1), ease: "none" }, cues[0] + 1.05);
+  // 3) the concept: big type with the style's own entrance, a shock ring and particles when it lands
+  const size = AE.fit(c.center, R * 1.4, 150 * u, 60 * u, 1);
+  const word = AE.mk("div", "tag", "left:" + (cx - R) + "px;width:" + 2 * R + "px;top:" + (cy - size * 0.62) + "px;font-size:" + size + "px;text-align:center;color:" + P.ink, "", cam);
+  const landed = AE.enterText(tl, word, c.center, cues[0], { T: T });
+  AE.ring(tl, cam, cx, cy, landed - 0.1, P.a, R * 1.2);
+  AE.burst(tl, cam, cx, cy, landed - 0.05, P.b, 16, R);
+  // 4) each property flies onto the orbit when the narration reaches it (cue i + 1)
+  c.items.slice(0, 3).forEach(function (txt, i) {
+    const a = -Math.PI / 2 + (i * 2 * Math.PI) / 3;
+    const x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R;
+    const fs = AE.fit(txt, 320 * u, 44 * u, 28 * u, 1);
+    const pill = AE.mk("div", "tag", "left:" + (x - 170 * u) + "px;width:" + 340 * u + "px;top:" + (y - fs) + "px;height:" + fs * 2 + "px;line-height:" + fs * 2 +
+      "px;font-size:" + fs + "px;text-align:center;color:" + P.ink + ";" + AE.cardCss(fs), "", cam);
+    pill.textContent = txt;
+    const t = cues[i + 1];
+    tl.fromTo(pill, { x: (cx - x) * 0.8, y: (cy - y) * 0.8, scale: 0.2, opacity: 0, rotation: (i - 1) * 25 },
+      { x: 0, y: 0, scale: 1, opacity: 1, rotation: 0, duration: 0.7, ease: "back.out(2)" }, t);
+    AE.ring(tl, cam, x, y, t + 0.45, P.b, 120 * u);
+  });
+  // 5) a closing beat: everything pulses once while a light sweeps across the word (hold after that)
+  const tEnd = cues[cues.length - 1] + 0.9;
+  if (tEnd < T - 0.8) {
+    tl.to(word, { scale: 1.08, duration: 0.25, ease: "power2.out" }, tEnd);
+    tl.to(word, { scale: 1, duration: 0.5, ease: "power2.inOut" }, tEnd + 0.25);
+    AE.sheen(tl, cam, { x: cx - R, y: cy - size * 0.62, w: 2 * R, h: size * 1.3 }, tEnd);
+  }
+});
+</script>

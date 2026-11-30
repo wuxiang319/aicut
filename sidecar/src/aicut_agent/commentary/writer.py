@@ -117,11 +117,14 @@ class Writer:
 
     async def ask_json(self, system: str, user: Any, *, vision: bool = False, retries: int = 2,
                        max_tokens: int | None = None, temperature: float = 0.6, think: str | None = None,
-                       model: str | None = None, stream: bool = True, usage: dict[str, Any] | None = None) -> Any:
+                       model: str | None = None, stream: bool = True, usage: dict[str, Any] | None = None,
+                       light: bool = False) -> Any:
         """think: the least thinking effort this call may run at (THINK for the calls whose quality depends on the model's
         own ability); the user's 思考模式 setting applies when it is higher, and when it is off.
         model: another model than the chat / vision model (the video model). stream=False: one plain request;
-        usage (a dict) is then filled with the answer's token counts."""
+        usage (a dict) is then filled with the answer's token counts.
+        light: a call that gains little from a model that has only thinking on or off (the outline: its plot points are
+        replaced by the event chain): such a model does not think here. Other models: no difference."""
         payload: dict[str, Any] = {
             "model": model or (self.vision_model if vision else self.model),
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
@@ -133,9 +136,17 @@ class Writer:
         if isinstance(think, str) and think.startswith("@"):   # a kind of call: its own setting (AI 设置 > 一键解说)
             force, think = tuning.think_force(self.cfg, think[1:]), None
         llmcall.apply(self.cfg, payload, think, force)  # 思考模式 (AI 设置 > 大模型), read for every call
+        if light:
+            payload[llmcall.LIGHT] = True
         asked = payload.get("max_tokens")
-        room = THINK_ROOM.get(str(payload.get("reasoning_effort") or ""), 0)
-        if asked and room:
+        effort = str(payload.get("reasoning_effort") or "")
+        room = THINK_ROOM.get(effort, 0)
+        if llmcall.thinks_fully(self.cfg, payload):
+            # GLM (on / off only) at 中 / 高 thinks as long as it likes: 60 000 tokens and more for a proofreading of one
+            # episode, so any limit empties the answer (three truncated tries in a row gave "没有返回有效的 JSON：").
+            # What bounds it is the time limit (AI 设置 > 大模型 > 思考最长等待), after which it is asked without thinking.
+            payload.pop("max_tokens", None)
+        elif asked and room:
             payload["max_tokens"] = min(MAX_OUT, int(asked) + room)
         last = None
         timeout = max(180.0, float(self.cfg.get("llm", "timeout") or 120))
@@ -145,8 +156,15 @@ class Writer:
             while attempt < retries:
                 attempt += 1
                 self.calls += 1
+                if attempt > 0 and attempt == retries and llmcall.thinks_fully(self.cfg, payload):
+                    # the thinking tries failed (a stream the gateway cut off after 15 minutes, three times in a row, left
+                    # an episode without its storyline): the last one is asked without thinking, which is fast and reliable
+                    llmcall.log.warning("%s: last try without thinking after: %s", payload.get("model"), str(last)[:160])
+                    payload["reasoning_effort"] = "none"
+                    if asked:
+                        payload["max_tokens"] = asked
                 try:
-                    resp = await llmcall.post_chat(client, payload, stream)
+                    resp = await llmcall.send(self.cfg, client, payload, stream)
                 except httpx.HTTPError as e:
                     last = LlmError(f"大模型接口连接失败：{e}")
                     await asyncio.sleep(min(10.0, 2.0 * (attempt + 1)))
@@ -224,7 +242,7 @@ class Writer:
   "events": [{{"event": "…", "scenes": ["S010", "S012"], "evidence": "…", "importance": 3}}],
   "acts": [{{"act": 1, "title": "…", "first_scene": "S001", "last_scene": "S030", "lines": 60, "bgm_mood": "悬疑"}}],
   "hook": {{"scene": "S120", "anchor": "逐字台词", "text": "≤14 字的钩子解说", "style": "所用钩子类型"}}}}"""
-        return await self.ask_json(system, user, think=THINK)
+        return await self.ask_json(system, user, think=THINK, light=True)
 
     async def act_lines(self, act: dict[str, Any], scenes_text: str, dossier: dict[str, Any],
                         s: dict[str, Any], is_first: bool, is_last: bool,
@@ -387,7 +405,7 @@ class Writer:
   {{"scene": "S012", "anchor": "逐字复制的台词片段", "text": "解说", "chapter": "小标题"{', "events": ["E031", "E032"]' if ledger else ''}}},
   {{"type": "quote", "scene": "S015", "anchor": "完整的一句原台词", "subtitle": "中文译文", "priority": "high"}}{outro_example}
 ]}}"""
-        data = await self.ask_json(f"你是资深的中文影视解说编剧，擅长{kind}。只输出 JSON。", user, think=THINK)
+        data = await self.ask_json(f"你是资深的中文影视解说编剧，擅长{kind}。只输出 JSON。", user, think=THINK, light=True)
         lines = data.get("lines") if isinstance(data, dict) else data
         return [ln for ln in (lines or []) if isinstance(ln, dict) and ln.get("anchor")]
 

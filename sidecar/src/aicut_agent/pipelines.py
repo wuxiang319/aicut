@@ -330,6 +330,21 @@ async def _check(name: str, coro) -> str:
         return f"[{tag}] {name}：{msg[:300]}"
 
 
+def _probe_image() -> dict[str, Any]:
+    """A 64x64 red PNG (no imaging library needed) for the 看图模型 check."""
+    import base64
+    import struct
+    import zlib
+
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
+
+    raw = b"".join(b"\x00" + b"\xdc\x14\x14" * 64 for _ in range(64))
+    png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 64, 64, 8, 2, 0, 0, 0))
+           + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+    return {"type": "image_url", "image_url": {"url": "data:image/png;base64," + base64.b64encode(png).decode()}}
+
+
 async def test_services(ctx: TaskContext, cfg: Config, sc: ShotcutClient) -> dict[str, Any]:
     async def shotcut():
         ping = await sc.call("system.ping")
@@ -360,10 +375,23 @@ async def test_services(ctx: TaskContext, cfg: Config, sc: ShotcutClient) -> dic
                 f"（{cfg.get('asr', 'local_device')}/{cfg.get('asr', 'local_compute_type')}）")
 
     async def llm():
+        # room for a model that thinks a little even when told not to (Muse): 5 tokens came back empty
         async with OpenAICompat(cfg, "llm") as api:
             reply = await api.chat([{"role": "user", "content": "回复“好”"}],
-                                   cfg.get("llm", "chat_model"), max_tokens=5, thinking=False)
-        return f"{api.base}，{cfg.get('llm', 'chat_model')} 回复：{reply.strip()[:20]}"
+                                   cfg.get("llm", "chat_model"), max_tokens=800, thinking=False)
+        from . import llmcall
+        return (f"{cfg.plan_label(cfg.active_llm())}（{llmcall.api_style(cfg)}），{api.base}，{cfg.get('llm', 'chat_model')} "
+                f"回复：{reply.strip()[:20]}")
+
+    async def vision():
+        from . import llmcall
+        model = cfg.get("llm", "vision_model") or cfg.get("llm", "chat_model")
+        messages = [{"role": "user", "content": [
+            {"type": "text", "text": "这张图主要是什么颜色？用一个词回答"}, _probe_image()]}]
+        async with OpenAICompat(cfg, "llm") as api:
+            reply = await api.chat(messages, model, max_tokens=800, thinking=False)
+        who = llmcall.route(cfg, {"model": model, "messages": messages}).model  # after a refusal (自动): the 看图模型
+        return f"{who} 回复：{reply.strip()[:20]}"
 
     async def azure():
         voices = await tts.azure_voices(cfg)
@@ -377,7 +405,7 @@ async def test_services(ctx: TaskContext, cfg: Config, sc: ShotcutClient) -> dic
 
     lines = []
     checks = [("Shotcut 遥控接口", shotcut()), ("ffmpeg", ffmpeg()), ("本地 Whisper", whisper()),
-              ("大模型 API", llm()), ("Azure 语音", azure()), ("Edge 在线语音", edge())]
+              ("大模型 API", llm()), ("看图模型", vision()), ("Azure 语音", azure()), ("Edge 在线语音", edge())]
     for i, (name, coro) in enumerate(checks):
         ctx.progress(i * 100 / len(checks), f"检查 {name}…")
         lines.append(await _check(name, coro))

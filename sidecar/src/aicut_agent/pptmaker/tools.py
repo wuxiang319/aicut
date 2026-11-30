@@ -112,7 +112,7 @@ async def ask(cfg: Config, messages: list[dict[str, Any]], *, vision: bool = Fal
                                  timeout=httpx.Timeout(timeout, connect=20)) as client:
         for attempt in range(3):
             try:
-                r = await llmcall.post_chat(client, payload)
+                r = await llmcall.send(cfg, client, payload)
             except httpx.HTTPError as e:
                 last = f"大模型接口连接失败：{e}"
                 await asyncio.sleep(3 + attempt * 5)

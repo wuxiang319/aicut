@@ -29,6 +29,7 @@ from ..ai import tts
 from ..ai.audio import wav_duration
 from ..ai.voiceconv import VoiceConverter
 from ..client import ShotcutClient
+from .. import usage as usage_lib
 from ..config import Config
 from ..subtitles import segments_to_cues, to_srt
 from ..tasks import TaskContext
@@ -1063,6 +1064,7 @@ async def _originals(ctx: TaskContext, cfg: Config, s: dict[str, Any], src: Path
 
 # ======================================================================================================== main
 
+@usage_lib.tracked("theme")
 async def make_theme_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient | None, **params: Any) -> dict[str, Any]:
     t_start = time.time()
     stages = Stages()
@@ -1085,7 +1087,7 @@ async def make_theme_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient
     (tdir / "tts").mkdir(parents=True, exist_ok=True)
     report: dict[str, Any] = {"settings": s, "source": meta, "mode": "theme"}
     writer = ThemeWriter(cfg)
-    poster_task = posters_lib.start(src, s["title"]) if build else None   # IMDb posters, in parallel with everything below
+    poster_task = posters_lib.start(src, s["title"], writer=writer) if build else None   # IMDb posters, in parallel with everything below
 
     stages.mark("读片（转写、字幕、故事线、事件链）")
     prep = await _prepare(ctx, cfg, s, src, meta, work, writer, report)
@@ -1368,7 +1370,8 @@ async def make_theme_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient
     report.update({"title": title, "elapsed_sec": round(time.time() - t_start), "timings": stages.done(), "llm_calls": writer.calls,
                    "narration_lines": len(lines), "tts_chars": sum(len(ln.text) for ln in lines),
                    "units": [asdict(u) for u in lines]})
-    report["posters"] = await posters_lib.finish(poster_task, src, [title, str(payload.get("title") or "")])
+    report["posters"] = await posters_lib.finish(poster_task, src, [title, str(payload.get("title") or "")], writer=writer)
+    report["llm_usage"] = usage_lib.snapshot()      # tokens and cost of this run (usage.py)
     (tdir / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     unresolved = review.get("unresolved") or []
     shots = sum(len(ln.pieces) for ln in lines)
@@ -1391,8 +1394,10 @@ async def make_theme_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient
                f"工程已保存：{result['project']}\n解说稿：{tdir / 'script.txt'}\n"
                f"用时 {(time.time() - t_start) // 60:.0f} 分 {(time.time() - t_start) % 60:.0f} 秒，大模型调用 {writer.calls} 次。\n"
                f"各步骤用时：{Stages.text(report.get('timings') or {})}\n"
+               + usage_lib.summary_line(report["llm_usage"])
                + result["export_line"])
     return {"summary": summary, "project": result["project"], "work_dir": str(tdir), "video": result["video"], "title": title,
+            "llm_usage": report["llm_usage"],
             "duration_sec": result["duration_sec"], "narration_lines": len(lines), "theme": theme["thesis"]}
 
 

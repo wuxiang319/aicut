@@ -34,6 +34,7 @@ import httpx
 from .ai.llm import _endpoint
 from . import llmcall, logs
 from .llmcall import StreamAccumulator, _merge_delta  # noqa: F401 - used here and by the tests
+from .responses_api import from_responses, to_responses
 from .config import Config, config_dir
 
 log = logging.getLogger("aicut.agent")
@@ -240,7 +241,18 @@ def _raise_http(status: int, body: str, payload: dict[str, Any]) -> None:
             and ("max_tokens" in low or "max_completion_tokens" in low or "output token" in low
                  or "maximum" in low and "token" in low)):
         raise _BadMaxTokens(body[:200])
-    raise RuntimeError(f"大模型接口 HTTP {status}: {body[:400]}")
+    raise _HttpError(status, body)
+
+
+class _HttpError(RuntimeError):
+    def __init__(self, status: int, body: str):
+        super().__init__(f"大模型接口 HTTP {status}: {body[:400]}")
+        self.status, self.body = status, body
+
+
+DESCRIBE_SYSTEM = """你是视频剪辑软件 AI 助手的“眼睛”。负责对话的大模型看不到图片，你替它看工具返回的图片，
+把它做决定需要的信息写成文字：snapshot 是时间线截帧（写清画面内容、人物和动作、画面上的文字和字幕、构图、色调和亮度、明显的问题），
+search_stock 是带编号的素材缩略图（按编号逐张写清内容和适合什么用途）。只写看得到的，不猜测，不提建议，用中文。"""
 
 
 class _NoStream(RuntimeError):
@@ -386,7 +398,19 @@ class ChatSession:
             timeout = httpx.Timeout(limit, connect=15) if limit else httpx.USE_CLIENT_DEFAULT
             self._streamed = False
             try:
-                return await self._llm_once(client, payload, timeout)
+                # the thinking parameter as this model understands it (AI 设置 > 大模型 > 对话模型的思考参数)
+                return await self._llm_once(client, llmcall.adapt(self.cfg, payload), timeout)
+            except _HttpError as e:
+                # 对话模型能看图 = 自动: a text-only chat model refuses the screenshots; from now on they are described
+                # by the 看图模型 and the chat model gets the description
+                if self._streamed or not llmcall.refused_images(
+                        self.cfg, payload, llmcall.Target(payload["model"]), llmcall.Resp(e.status, e.body)):
+                    raise
+                llmcall._text_only.add(payload["model"])
+                log.warning("chat model %s refused the screenshots (HTTP %s), describing them with %s",
+                            payload["model"], e.status, llmcall.vision_model(self.cfg))
+                await self._images_to_text(client)
+                return await self._llm(client, tools)
             except _BadReasoning as e:
                 # Not every model takes reasoning_effort (non-reasoning models answer 400): send without it.
                 llmcall.drop(payload, str(e))
@@ -415,10 +439,18 @@ class ChatSession:
             except _NoStream as e:
                 log.info("streaming not supported by the LLM endpoint, falling back: %s", e)
                 ChatSession._no_stream = True
-        resp = await client.post("/chat/completions", json=payload, timeout=timeout)
+        style = llmcall.api_style(self.cfg)
+        path, body = ("/responses", to_responses(payload)) if style == "responses" else ("/chat/completions", payload)
+        resp = await client.post(path, json=body, timeout=timeout)
         if resp.status_code >= 400:
             _raise_http(resp.status_code, resp.text, payload)
-        choice = resp.json()["choices"][0]
+        data = resp.json()
+        if style == "responses":
+            try:
+                data = from_responses(data)
+            except llmcall.StreamError as e:
+                _raise_http(e.status, str(e), payload)
+        choice = data["choices"][0]
         self._finish = choice.get("finish_reason") or ""
         return choice["message"]
 
@@ -436,9 +468,10 @@ class ChatSession:
     async def _llm_stream(self, client: httpx.AsyncClient, payload: dict[str, Any],
                           timeout: Any = httpx.USE_CLIENT_DEFAULT) -> dict[str, Any]:
         """SSE chat completion; text arrives as 'delta' events while the model writes."""
-        acc = StreamAccumulator()
-        async with client.stream("POST", "/chat/completions", json={**payload, "stream": True},
-                                 timeout=timeout) as resp:
+        style = llmcall.api_style(self.cfg)
+        acc = llmcall.new_accumulator(style)
+        path, body = ("/responses", to_responses(payload)) if style == "responses" else ("/chat/completions", payload)
+        async with client.stream("POST", path, json={**body, "stream": True}, timeout=timeout) as resp:
             if resp.status_code >= 400:
                 body = (await resp.aread()).decode("utf-8", "replace")
                 if resp.status_code in (400, 404, 422) and "stream" in body.lower():
@@ -447,6 +480,8 @@ class ChatSession:
             if "text/event-stream" not in resp.headers.get("content-type", "") and \
                     "json" in resp.headers.get("content-type", ""):
                 data = json.loads(await resp.aread())  # the server ignored stream=true
+                if style == "responses":
+                    data = from_responses(data)
                 self._finish = data["choices"][0].get("finish_reason") or ""
                 return data["choices"][0]["message"]
             async for line in resp.aiter_lines():
@@ -454,8 +489,9 @@ class ChatSession:
                 if text:
                     self._streamed = True
                     self.emit("delta", text=text)
-        self._finish = acc.finish_reason
-        return acc.message()
+        msg = acc.message()
+        self._finish = acc.finish_reason or ("tool_calls" if msg.get("tool_calls") else "stop" if style == "responses" else "")
+        return msg
 
     async def _context(self) -> str:
         from .mcp_server import _call
@@ -481,6 +517,44 @@ class ChatSession:
         for item in (info.get("playlist") or [])[:20]:
             lines.append(f"播放列表 #{item['index']}：{item['path']}（{item['duration']['sec']} 秒）")
         return "\n".join(lines)
+
+    async def _images_to_text(self, client: httpx.AsyncClient) -> None:
+        """Replaces the images in the history by the 看图模型's description of them (for a text-only chat model)."""
+        for m in self.messages:
+            content = m.get("content")
+            if m.get("role") != "user" or not isinstance(content, list) or not llmcall.has_images([m]):
+                continue
+            text = "\n".join(p.get("text", "") for p in content if isinstance(p, dict) and p.get("type") == "text")
+            images = [p for p in content if isinstance(p, dict) and p.get("type") in llmcall._IMAGE_TYPES]
+            seen = await self._describe_images(client, images, text)
+            m["content"] = (f"{text}\n（你看不到图片，下面是看图模型 {llmcall.vision_model(self.cfg) or '?'} "
+                            f"对这 {len(images)} 张图的描述）\n{seen}").strip()
+
+    async def _describe_images(self, client: httpx.AsyncClient, images: list[dict[str, Any]], note: str) -> str:
+        vision = llmcall.vision_model(self.cfg)
+        if not vision or vision == self.cfg.get("llm", "chat_model"):
+            return "（对话模型看不到图片，也没有配置看图模型：AI 设置 > 大模型 > 看图模型）"
+        question = next((m["content"] for m in reversed(self.messages)
+                         if m.get("role") == "user" and isinstance(m.get("content"), str)), "")
+        payload = {"model": vision, "max_tokens": 4000, "temperature": 0.2, "messages": [
+            {"role": "system", "content": DESCRIBE_SYSTEM},
+            {"role": "user", "content": [{"type": "text", "text": f"用户这一轮的要求：{question[:1500]}\n{note}"},
+                                         *images]}]}
+        llmcall.apply(self.cfg, payload)
+        self.emit("status", text="看图模型正在看截图…")
+        try:
+            r = await llmcall.send(self.cfg, client, payload)
+        except httpx.HTTPError as e:
+            log.warning("vision model failed: %s", e)
+            return f"（看图模型没有回应：{describe_error(e)}）"
+        if r.status_code >= 400:
+            log.warning("vision model HTTP %s: %s", r.status_code, r.text[:300])
+            return f"（看图模型出错：HTTP {r.status_code} {r.text[:200]}）"
+        try:
+            text = r.json()["choices"][0]["message"].get("content") or ""
+        except (ValueError, KeyError, IndexError):
+            text = ""
+        return text.strip() or "（看图模型没有给出描述）"
 
     def _trim_images(self) -> None:
         image_msgs = [m for m in self.messages if m.get("role") == "user" and isinstance(m.get("content"), list)]
@@ -609,6 +683,8 @@ class ChatSession:
                             {"type": "text", "text": "（上面工具返回的图片：snapshot 是截帧，search_stock 是带编号的素材缩略图）"},
                             *({"type": "image_url", "image_url": {"url": u}} for u in pending_images)]})
                         self._trim_images()
+                        if llmcall.text_only(self.cfg, self.cfg.get("llm", "chat_model")):
+                            await self._images_to_text(client)   # the chat model cannot see them: a description
                     self._take_pending()
             self.emit("done")
         except asyncio.CancelledError:

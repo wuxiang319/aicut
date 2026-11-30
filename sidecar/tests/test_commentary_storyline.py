@@ -168,11 +168,11 @@ def test_apply_uses_the_user_setting_without_at_least_and_falls_back_when_refuse
     assert llmcall.apply(Cfg("medium"), {})["reasoning_effort"] == "medium"
     assert llmcall.apply(Cfg("medium"), {}, "high")["reasoning_effort"] == "high"
     assert "reasoning_effort" not in llmcall.apply(Cfg("default"), {})
-    llmcall._rejected.add("high")
+    llmcall._rejected.add(("", "high"))   # (model, value): the payload names no model here
     try:
         assert llmcall.apply(Cfg("medium"), {}, "high")["reasoning_effort"] == "medium"   # endpoint refused 'high'
     finally:
-        llmcall._rejected.discard("high")
+        llmcall._rejected.discard(("", "high"))
     json.dumps(llmcall.apply(Cfg("low"), {}, "high"))
 
 

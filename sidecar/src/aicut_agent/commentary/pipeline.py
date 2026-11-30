@@ -18,6 +18,7 @@ from ..ai.audio import wav_duration
 from ..ai.voiceconv import VoiceConverter
 from ..client import ShotcutClient
 from ..pipelines import export_failed_line, export_result, start_export
+from .. import usage as usage_lib
 from ..config import Config
 from ..subtitles import segments_to_cues, to_srt
 from ..tasks import TaskContext
@@ -840,6 +841,7 @@ def _extra_summary(report: dict[str, Any]) -> str:
     return "".join(x + "\n" for x in lines)
 
 
+@usage_lib.tracked("commentary")
 async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **params: Any) -> dict[str, Any]:
     from .writer import Writer  # needs LLM config only when actually used
 
@@ -859,8 +861,6 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
     work = src.parent / f"{src.stem}.aicut解说"
     (work / "tts").mkdir(parents=True, exist_ok=True)
     report: dict[str, Any] = {"settings": s, "source": meta}
-    # official posters from IMDb, next to the video; runs beside everything below, so the run is not longer
-    poster_task = None if s["story_only"] else posters_lib.start(src, s["title"])
 
     # One Chinese name per character for the whole series: the registry next to the episodes (or, the first time, the
     # dossiers of the episodes before this one) decides, whatever batch or single run this is
@@ -920,6 +920,11 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
     if not segments:
         raise RuntimeError("没有识别到台词")
     writer = Writer(cfg)
+    # official posters from IMDb, next to the video; runs beside everything below, so the run is not longer (a series: the
+    # official poster of the series with its name and the episode written on it, made in finish())
+    poster_task = None if s["story_only"] else posters_lib.start(
+        src, s["title"], series=s["kind"] == "recap", writer=writer,
+        imdb_id=s["imdb_id"] or (str(cast_reg.imdb.get("id") or "") if cast_reg is not None else ""))
     seer = video_lib.Seer(cfg, writer, src) if s["video_model"] else None
     last_speech = float(segments[-1]["end"])
     if s["cutoff_sec"]:
@@ -2307,7 +2312,14 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
     report["markers"] = [{"text": m["text"], "start_sec": round(m["start"] / fps, 2)} for m in marks]
 
     title = (outline.get("title") or "").strip()
-    if title in ("", "本片", "未知", "片名"):  # the outline prompt says "本片" when it cannot tell
+    if title in storyline_lib.NO_TITLE:  # the outline prompt says "本片" when it cannot tell
+        # named from the storyline (the file name "04" made the video, project and poster all "04")
+        series_name = re.sub(r"^[A-Za-z]-|【[^】]*】", "", src.parent.name).strip() if s["kind"] == "recap" else ""
+        title = await storyline_lib.episode_title(
+            writer, str(storyline.get("logline") or outline.get("logline") or ""), str(storyline.get("structure") or ""),
+            series_name)
+        report["title_from"] = "storyline" if title else "file name"
+    if not title:
         title = src.stem
     safe = re.sub(r'[\\/:*?"<>|\s]+', "_", title).strip("_")[:60] or src.stem
     project = work / f"{safe}-解说.mlt"
@@ -2349,7 +2361,11 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
         "bgm": bgm_used, "llm_calls": writer.calls, "tts_chars": sum(len(u.text) for u in narr_units),
         "elapsed_sec": round(time.time() - t_start), "timings": stages.done(), "units": [asdict(u) for u in units],
     })
-    report["posters"] = await posters_lib.finish(poster_task, src, [title])
+    report["posters"] = await posters_lib.finish(
+        poster_task, src, [title], series=s["kind"] == "recap", cfg=cfg, writer=writer, given=s["title"],
+        imdb_id=s["imdb_id"] or str((photos.get("imdb") or {}).get("id") or "")
+        or (str(cast_reg.imdb.get("id") or "") if cast_reg is not None else ""))
+    report["llm_usage"] = usage_lib.snapshot()      # tokens and cost of this run (usage.py)
     (work / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     mins = report["duration_sec"] / 60
     hs = report.get("hardsub") or {}
@@ -2387,8 +2403,9 @@ async def make_commentary(ctx: TaskContext, cfg: Config, sc: ShotcutClient, **pa
                f"中间文件（转写、场景、大纲、报告）：{work}\n"
                f"用时 {(time.time() - t_start) // 60:.0f} 分 {(time.time() - t_start) % 60:.0f} 秒，大模型调用 {writer.calls} 次，配音 {report['tts_chars']} 字。\n"
                f"各步骤用时：{Stages.text(report.get('timings') or {})}\n"
+               + usage_lib.summary_line(report["llm_usage"])
                + export_line)
-    return {"summary": summary, "project": str(project), "work_dir": str(work), "video": video,
+    return {"summary": summary, "project": str(project), "work_dir": str(work), "video": video, "llm_usage": report["llm_usage"],
             "export_job": export_job, "export_path": str(output_video(src)), "export_started": time.time(),
             "title": title,
             "duration_sec": report["duration_sec"], "narration_lines": len(narr_units), "quotes": report["quotes"]}

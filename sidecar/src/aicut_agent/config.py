@@ -63,14 +63,65 @@ def _detect_bgm_library() -> str:
     return ""
 
 
-SCHEMA: tuple[Section, ...] = (
-    Section("llm", "大模型", help="OpenAI 兼容接口（/v1/chat/completions），用于文案、粗剪决策和画面理解。", fields=(
+PROFILES = ("llm", "llm2", "llm3")   # the 大模型方案: sections with the same fields; llm.profile says which one is in use
+
+
+def _llm_fields(n: int) -> tuple[Field, ...]:
+    """The fields of one 大模型方案. The plans (llm, llm2, llm3) have the same fields; the one chosen in 当前使用的大模型方案
+    (llm.profile) is what Config.get("llm", ...) reads, so no caller has to know about the plans."""
+    env = (f"AICUT_LLM{n}_API_KEY",) if n > 1 else ("AICUT_LLM_API_KEY", "OPENAI_API_KEY")
+    vision_env = (f"AICUT_VISION{n}_API_KEY",) if n > 1 else ("AICUT_VISION_API_KEY",)
+    head: tuple[Field, ...] = (
+        Field("name", "方案名称", f"方案 {n}",
+              help="只用来在“当前使用的大模型方案”里认出这个方案，随便写，例如 GLM + Muse、GPT-6 Luna"),
+    )
+    if n == 1:
+        head += (Field("profile", "当前使用的大模型方案", "llm", type="choice",
+                       choices=(("llm", "方案 1"), ("llm2", "方案 2"), ("llm3", "方案 3")),
+                       help="几个方案的设置都保留着，在这里选用哪一个：保存后下一次调用就换过去，不用重启 AICut（正在跑的任务里已发出的请求不变，"
+                            "任务里之后的调用会用新方案，所以最好不要在生成解说的途中切换）。方案 1 的设置在本页下面，方案 2、3 在“大模型·方案 2 / 方案 3”页"),)
+    return head + (
         Field("base_url", "Base URL", "https://api.openai.com/v1",
-              help="服务商的 OpenAI 兼容地址，通常以 /v1 结尾"),
-        Field("api_key", "API Key", type="secret", env=("AICUT_LLM_API_KEY", "OPENAI_API_KEY")),
+              help="服务商的 OpenAI 兼容地址，通常以 /v1 结尾；Responses 接口填到 /v1 为止（程序会补上 /responses）"),
+        Field("api_style", "接口类型", "chat", type="choice",
+              choices=(("chat", "Chat Completions：POST {Base URL}/chat/completions（多数 OpenAI 兼容服务，GLM / Muse / Gemini 网关）"),
+                       ("responses", "Responses：POST {Base URL}/responses（Azure OpenAI v1、OpenAI 新接口，如 gpt-6-luna）")),
+              help="服务商只给了 /responses 地址、没有 chat completions 地址时选 Responses。两种接口下文案、看图、AI 助手的工具调用都能用；"
+                   "Responses 不接受 temperature，程序会自动不发；思考档位 最少 会按 低 发送"),
+        Field("api_key", "API Key", type="secret", env=env),
         Field("chat_model", "对话模型", "gpt-4o-mini"),
-        Field("vision_model", "视觉模型", "", placeholder="留空 = 同对话模型",
-              help="用于看截帧的多模态模型"),
+        Field("chat_vision", "对话模型能看图", "auto", type="choice",
+              choices=(("auto", "自动：先发给对话模型，它拒收图片时改用看图模型（之后一直用看图模型）"),
+                       ("yes", "能：带图的请求也发给对话模型"),
+                       ("no", "不能：带图的请求一律发给看图模型（如 GLM 这类纯文本模型）")),
+              help="对话模型是纯文本模型时选“不能”，并在下面填一个多模态的看图模型：写文案、规划、核对仍由对话模型做，"
+                   "看截帧、读字幕、看图审查、AI 助手的截图都交给看图模型。AI 助手里截图会先由看图模型写成文字描述再给对话模型"),
+        Field("chat_thinking_style", "对话模型的思考参数", "auto", type="choice",
+              choices=(("auto", "自动：GLM 用“只有开关”，其它用“分档”"),
+                       ("effort", "分档：把思考模式作为 reasoning_effort 原样发送（Gemini / GPT / Muse）"),
+                       ("switch", "只有开关：高、中 = 不发参数让模型充分思考（很慢）；低、最少、关闭 = 发 reasoning_effort 关掉思考"),
+                       ("never", "从不发送思考参数")),
+              help="只有“思考”和“不思考”两种状态的模型（经网关的 GLM：收到任何 reasoning_effort 都几乎不思考，不发才会充分思考）选“只有开关”，"
+                   "自动 = 模型名里有 glm 就是它。一键解说各步骤的思考强度、以及下面的思考模式，对它的含义是：高 / 中 = 充分思考，"
+                   "低 / 最少 / 关闭 = 不思考；思考比不思考慢 10 到 50 倍，所以默认只有写故事线、写作和规划这类“高”的步骤会思考。"
+                   "Gemini、Muse、GPT 这类有分档的模型选“分档”（自动 = 默认），按原来的方式把档位原样发给它，这一项对它们没有影响"),
+        Field("think_budget", "思考最长等待（分钟）", 30, type="number",
+              help="只对“只有开关”的模型（GLM）：一次思考超过这个时间还没有答案，就停下来改成不思考重问一次（它有时会想 50 分钟以上"
+                   "也不出结果）。故事线一般要 20 分钟左右，所以默认 30。0 = 不限制"),
+        Field("vision_model", "看图模型", "", placeholder="留空 = 同对话模型",
+              help="用于看截帧的多模态模型。对话模型不能看图时必须填，例如 rits/meta-models/Muse-Spark-Open-816B-A42B-NVFP4"),
+        Field("vision_base_url", "看图模型 Base URL", "", placeholder="留空 = 同上面的 Base URL",
+              help="看图模型在另一个服务商时才填"),
+        Field("vision_api_style", "看图模型的接口类型", "chat", type="choice",
+              choices=(("chat", "Chat Completions"), ("responses", "Responses")),
+              help="只在看图模型有自己的 Base URL 时用；和对话模型在同一个地址时，用上面的接口类型"),
+        Field("vision_api_key", "看图模型 API Key", type="secret", placeholder="留空 = 同上面的 API Key",
+              env=vision_env),
+        Field("vision_thinking_style", "看图模型的思考参数", "auto", type="choice",
+              choices=(("auto", "自动：GLM 用“只有开关”，其它用“分档”"),
+                       ("effort", "分档：reasoning_effort 原样发送"),
+                       ("switch", "只有开关：高、中 = 不发参数让模型充分思考（很慢）；低、最少、关闭 = 发 reasoning_effort 关掉思考"),
+                       ("never", "从不发送思考参数"))),
         Field("timeout", "超时（秒）", 120, type="number"),
         Field("stream", "AI 助手流式输出", True, type="bool",
               help="回复边写边显示；接口不支持时会自动改回一次性返回"),
@@ -87,7 +138,35 @@ SCHEMA: tuple[Section, ...] = (
         Field("chat_max_tokens", "AI 助手单次回复上限（token）", 16000, type="number",
               help="很多接口不传这个值时默认只给几百到几千 token，长回复会被截断。回复仍被截断时 AI 会自动接着写；"
                    "接口不接受这个值时会自动改成不传。0 = 不传，用接口默认值"),
-    )),
+        Field("price_in", "输入单价（美元 / 100 万 token）", 0, type="number",
+              help="填了单价，每集 / 每部电影解说做完会统计用了多少 token、花了多少钱（写在摘要和 report.json 的 llm_usage 里，剧集解说还会合计）。"
+                   "只统计对话模型；0 = 不填，只统计 token。例：gpt-6-luna 输入 0.10"),
+        Field("price_cached", "缓存输入单价（美元 / 100 万 token）", 0, type="number",
+              help="命中缓存的那部分输入的单价。例：gpt-6-luna 0.01"),
+        Field("price_out", "输出单价（美元 / 100 万 token）", 0, type="number",
+              help="输出（含思考）的单价。例：gpt-6-luna 0.50"),
+        Field("long_ctx_tokens", "长请求门槛（输入 token 数）", 0, type="number",
+              help="一次请求的输入超过这个数，这一次请求整单（不只是超出的部分）按下面两个倍数计费。0 = 没有加价。例：gpt-6-luna 272000"),
+        Field("long_in_mult", "长请求：输入和缓存单价的倍数", 2, type="number",
+              help="例：gpt-6-luna 输入 0.10 → 0.20，缓存 0.01 → 0.02，所以是 2"),
+        Field("long_out_mult", "长请求：输出单价的倍数", 1.5, type="number",
+              help="例：gpt-6-luna 输出 0.50 → 0.75，所以是 1.5"),
+    )
+
+
+def _llm_section(sid: str) -> Section:
+    n = PROFILES.index(sid) + 1
+    return Section(sid, f"大模型·方案{n}",
+                   help=(f"第 {n} 套大模型设置（接口、模型、思考方式都和别的方案分开）。在“大模型·方案1”页最上面的“当前使用的大模型方案”选用它。"
+                         if n > 1 else
+                         "OpenAI 兼容接口（/chat/completions 或 /responses），用于文案、粗剪决策和画面理解。可以存几套方案，本页最上面一项选用哪一套。"),
+                   fields=_llm_fields(n))
+
+
+SCHEMA: tuple[Section, ...] = (
+    _llm_section("llm"),
+    _llm_section("llm2"),
+    _llm_section("llm3"),
     Section("chat", "AI 助手", help="AICut 里的“AI 助手”面板。", fields=(
         Field("confirm", "执行前确认", "never", type="choice",
               choices=(("never", "不确认，AI 直接做（删除、替换工程、录制、发布也一样；可 Ctrl+Z 撤销的都能撤销）"),
@@ -350,6 +429,11 @@ SCHEMA: tuple[Section, ...] = (
 )
 
 _SECTIONS = {s.id: s for s in SCHEMA}
+_PLAN_ONLY = ("profile", "name")    # keys of the llm section that belong to the section itself, not to the plan in use
+
+
+def _field_default(section: str, key: str) -> Any:
+    return next((f.default for f in _SECTIONS[section].fields if f.key == key), "")
 
 
 def config_dir() -> Path:
@@ -390,7 +474,14 @@ class Config:
         if not self.path.exists():
             self.save()
 
+    def active_llm(self) -> str:
+        """The section of the 大模型方案 in use (the file only: a plan is chosen on purpose, not through an environment variable)."""
+        v = self._data.get("llm", {}).get("profile")
+        return v if v in PROFILES else "llm"
+
     def get(self, section: str, key: str) -> Any:
+        if section == "llm" and key not in _PLAN_ONLY:
+            section = self.active_llm()      # every caller reads ("llm", ...): the plan in use answers
         fld = next(f for f in _SECTIONS[section].fields if f.key == key)
         value = self._data.get(section, {}).get(key)
         if value not in (None, ""):
@@ -440,11 +531,30 @@ class Config:
                     if value is None:
                         value = "" if f.type == "secret" else f.default
                     lines.append(f"{f.key} = {_toml_value(value)}")
+                known = {f.key for f in section.fields}
+                extra = {k: v for k, v in self._data.get(section.id, {}).items() if k not in known and not isinstance(v, dict)}
+                if extra:
+                    lines.append("# ---- 这个版本的 AICut 不认识的设置，原样保留 ----")
+                    lines.extend(f"{k} = {_toml_value(v)}" for k, v in extra.items())
+                lines.append("")
+            for sid, vals in self._data.items():
+                if sid in _SECTIONS or not isinstance(vals, dict):
+                    continue
+                lines.append(f"# ---- {sid}：这个版本的 AICut 不认识的设置，原样保留 ----")
+                lines.append(f"[{sid}]")
+                lines.extend(f"{k} = {_toml_value(v)}" for k, v in vals.items() if not isinstance(v, dict))
                 lines.append("")
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text("\n".join(lines), encoding="utf-8")
         os.replace(tmp, self.path)
+
+    def plan_label(self, sid: str) -> str:
+        """"方案 1 · rits/zai-org/glm-5-3" for the chooser of the 大模型方案."""
+        data = self._data.get(sid, {})
+        name = str(data.get("name") or f"方案 {PROFILES.index(sid) + 1}")
+        model = str(data.get("chat_model") or _field_default(sid, "chat_model") or "")
+        return f"{name} · {model}" if model else name
 
     def schema(self) -> dict[str, Any]:
         """Schema with current values for the settings dialog; secrets are never returned."""
@@ -456,6 +566,8 @@ class Config:
                                         "help": f.help, "placeholder": f.placeholder}
                 if f.choices:
                     item["choices"] = [{"value": v, "label": label} for v, label in f.choices]
+                if s.id == "llm" and f.key == "profile":
+                    item["choices"] = [{"value": sid, "label": self.plan_label(sid)} for sid in PROFILES]
                 if f.type == "secret":
                     item["has_value"] = self.has_value(s.id, f.key)
                 else:

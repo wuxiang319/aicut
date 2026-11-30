@@ -23,6 +23,7 @@ the story. The result is cached next to the other work files and written as text
 from __future__ import annotations
 
 import logging
+import re
 from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
@@ -217,6 +218,34 @@ def cast_text(sl: dict[str, Any]) -> str:
         also = f"，转写里也写作{'、'.join(c['aliases'])}" if c.get("aliases") else ""
         rows.append(f"{c['name']}（{c.get('orig', '')}{also}）：{'；'.join(x for x in (c.get('look'), c.get('role')) if x)}")
     return "\n".join(rows)
+
+
+NO_TITLE = ("", "本片", "未知", "片名")
+
+
+def clean_title(raw: Any) -> str:
+    """The title a model wrote, made fit for a file name and a poster; "" when it is not a title."""
+    if isinstance(raw, dict):
+        raw = raw.get("title")
+    t = re.sub(r"[\\/:*?\"<>|\r\n]+", " ", str(raw or "")).strip(" 　《》“”\"'·-—_")
+    t = re.sub(r"\s+", " ", t)
+    return t[:24] if 2 <= len(t) <= 40 and t not in NO_TITLE else ""
+
+
+async def episode_title(writer, logline: str, structure: str = "", series: str = "") -> str:
+    """A title for the video when the outline answered "本片": named from the storyline, one small call without thinking.
+    "" when there is nothing to name it from or the call fails (the caller then keeps the file name)."""
+    if not (logline or "").strip():
+        return ""
+    user = (f"剧集：{series}\n" if series else "") + f"这一集的剧情：{logline.strip()}\n" + (f"讲述结构：{structure.strip()[:200]}\n" if structure else "") + (
+        "给这一集的解说视频起一个标题：6 到 14 个汉字，点出这一集最抓人的事件或矛盾，像“皇后与假笔友”这样，"
+        "不要写集数、不要加书名号、不要剧透结局。只输出 JSON：{\"title\": \"…\"}")
+    try:
+        return clean_title(await writer.ask_json("你是影视解说账号的编辑，擅长起标题。只输出 JSON。", user,
+                                                 max_tokens=300, temperature=0.7, retries=1))
+    except Exception as e:  # noqa: BLE001 - the file name stays the title
+        log.warning("episode title failed: %s", e)
+        return ""
 
 
 def to_text(sl: dict[str, Any], full: bool = True) -> str:
