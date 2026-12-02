@@ -108,8 +108,11 @@ class Labeller:
 def run_end(monkeypatch, labeller, last_speech, duration, cuts=None):
     async def strip(cfg, src, times, width=224):
         return "img"
+    async def no_black(cfg, path, start=0.0, min_dur=1.0):
+        return []
     import aicut_agent.commentary.media as M
     monkeypatch.setattr(M, "strip_jpeg", strip)
+    monkeypatch.setattr(M, "black_runs", no_black)
     return asyncio.run(E.story_end(None, labeller, "film.mp4", last_speech, duration, cuts))
 
 

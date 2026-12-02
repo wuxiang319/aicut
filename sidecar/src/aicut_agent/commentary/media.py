@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+import logging
 import re
 import subprocess
 from pathlib import Path
@@ -13,14 +14,33 @@ from ..ai.audio import find_ffmpeg
 from ..config import Config
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+log = logging.getLogger("aicut.media")
 
 
-async def _run(exe: str, args: list[str], env: dict[str, str]) -> tuple[int, str, str]:
+async def _reap(proc: asyncio.subprocess.Process) -> None:
+    """Collect a killed process without waiting long: a wedged event loop once missed the exit
+    notification and the whole task hung on a dead ffmpeg nobody reaped."""
+    try:
+        await asyncio.wait_for(proc.wait(), 10)
+    except Exception:  # noqa: BLE001 - nothing left to do; the OS reaps it when we exit
+        pass
+
+
+async def _run(exe: str, args: list[str], env: dict[str, str], timeout: float = 900.0) -> tuple[int, str, str]:
+    """Runs a subprocess and returns (returncode, stdout, stderr); a call that is still running after
+    `timeout` seconds is killed and reported as a failure (rc 1, 'timeout') instead of hanging the task
+    forever. 900 s by default: shot detection and loudness legitimately scan a whole film."""
     proc = await asyncio.create_subprocess_exec(exe, *args, stdout=asyncio.subprocess.PIPE,
                                                 stderr=asyncio.subprocess.PIPE, env=env,
                                                 creationflags=NO_WINDOW)
     try:
-        out, err = await proc.communicate()
+        out, err = await asyncio.wait_for(proc.communicate(), timeout)
+    except asyncio.TimeoutError:
+        proc.kill()
+        await _reap(proc)
+        log.warning("ffmpeg still running after %.0f s, killed: %s %s", timeout, exe,
+                    " ".join(args[:8])[:160])
+        return 1, "", "timeout"
     except asyncio.CancelledError:
         proc.kill()
         raise
@@ -82,13 +102,21 @@ async def peak_db(cfg: Config, path: Path, start: float = 0.0, dur: float | None
     return float(m[-1]) if rc == 0 and m else None
 
 
-async def _pipe(cfg: Config, args: list[str]) -> bytes | None:
+async def _pipe(cfg: Config, args: list[str], timeout: float = 180.0) -> bytes | None:
+    """Runs a subprocess and returns its stdout; killed and counted as a failure after `timeout`
+    seconds (frame grabs take seconds - 180 s is failure, not slowness)."""
     exe, env = find_ffmpeg(cfg)
     proc = await asyncio.create_subprocess_exec(exe, *args, stdout=asyncio.subprocess.PIPE,
                                                 stderr=asyncio.subprocess.DEVNULL, env=env,
                                                 creationflags=NO_WINDOW)
     try:
-        data, _ = await proc.communicate()
+        data, _ = await asyncio.wait_for(proc.communicate(), timeout)
+    except asyncio.TimeoutError:
+        proc.kill()
+        await _reap(proc)
+        log.warning("ffmpeg still running after %.0f s, killed: %s %s", timeout, exe,
+                    " ".join(args[:8])[:160])
+        return None
     except asyncio.CancelledError:
         proc.kill()
         raise
@@ -149,6 +177,24 @@ async def shot_cuts(cfg: Config, path: Path, threshold: float = 0.28, start: flo
     return [float(m) + start for m in re.findall(r"pts_time:\s*([0-9.]+)", err)]
 
 
+async def black_runs(cfg: Config, path: Path, start: float = 0.0, min_dur: float = 1.0) -> list[tuple[float, float]]:
+    """Stretches of (almost) black picture of at least `min_dur` seconds, as (start, end) in seconds of the file, from
+    `start` to the end of it. The end credits of a film or episode sit on black: where such a stretch begins is where the
+    story stops, whatever a vision model says about the frames (it called credit cards 'story' in one run and 'credits' in
+    the next). Cards of text on black count as black (98% of the picture is enough)."""
+    exe, env = find_ffmpeg(cfg)
+    args = ["-hide_banner", "-nostats", "-loglevel", "info"]
+    if start > 0:
+        args += ["-ss", f"{start:.3f}"]
+    args += ["-i", str(path), "-an", "-sn",
+             "-vf", f"scale=160:90,blackdetect=d={min_dur:g}:pic_th=0.98:pix_th=0.10", "-f", "null", "-"]
+    rc, _, err = await _run(exe, args, env)
+    if rc != 0:
+        raise RuntimeError(f"黑场检测失败：{err.strip()[-300:]}")
+    return [(float(a) + start, float(b) + start)
+            for a, b in re.findall(r"black_start:\s*([0-9.]+)\s+black_end:\s*([0-9.]+)", err)]
+
+
 async def extract_wav(cfg: Config, path: Path, start: float, dur: float, out: Path, rate: int = 16000) -> bool:
     """Mono 16-bit PCM section of a file's audio."""
     exe, env = find_ffmpeg(cfg)
@@ -160,13 +206,7 @@ async def extract_wav(cfg: Config, path: Path, start: float, dur: float, out: Pa
 
 async def frame_jpeg(cfg: Config, path: Path, at: float, width: int = 448) -> str | None:
     """Grabs one frame as a data: URL (JPEG)."""
-    exe, env = find_ffmpeg(cfg)
     args = ["-hide_banner", "-loglevel", "error", "-ss", f"{max(0.0, at):.3f}", "-i", str(path),
             "-frames:v", "1", "-vf", f"scale={width}:-2", "-q:v", "6", "-f", "image2pipe", "-vcodec", "mjpeg", "-"]
-    proc = await asyncio.create_subprocess_exec(exe, *args, stdout=asyncio.subprocess.PIPE,
-                                                stderr=asyncio.subprocess.DEVNULL, env=env,
-                                                creationflags=NO_WINDOW)
-    data, _ = await proc.communicate()
-    if proc.returncode != 0 or not data:
-        return None
-    return "data:image/jpeg;base64," + base64.b64encode(data).decode()
+    data = await _pipe(cfg, args)
+    return "data:image/jpeg;base64," + base64.b64encode(data).decode() if data else None

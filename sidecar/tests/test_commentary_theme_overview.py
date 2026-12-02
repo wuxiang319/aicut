@@ -26,8 +26,10 @@ def beat(i, role, events, lines=12):
 
 
 def prep(storyline="", brief=""):
-    return T.Prep(tr={}, segments=[{"start": 0.0, "end": 5.0, "text": "x"}], scenes=[], cuts=[], cutoff=5000.0, band=None,
-                  visuals=[], vis_by={}, ledger=[], key={"path": "film.mkv", "size": 1, "mtime": 1},
+    return T.Prep(tr={}, segments=[{"start": 0.0, "end": 5.0, "text": "x"}],
+                  speech=[{"start": 0.0, "end": 5.0, "text": "x"}],
+                  scenes=[], cuts=[], cutoff=5000.0, band=None, visuals=[], vis_by={},
+                  ledger=[], key={"path": "film.mkv", "size": 1, "mtime": 1},
                   storyline=storyline, storyline_brief=brief)
 
 

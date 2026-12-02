@@ -171,6 +171,7 @@ def output_video(src: Path) -> Path:
 class Prep:
     tr: dict[str, Any]
     segments: list[dict[str, Any]]
+    speech: list[dict[str, Any]]     # the dialogue as the play-scene planner sees it (segments + OCR'd subtitles)
     scenes: list[Any]
     cuts: list[float]
     cutoff: float
@@ -230,7 +231,7 @@ async def _prepare(ctx: TaskContext, cfg: Config, s: dict[str, Any], src: Path, 
             return await ending_lib.story_end(cfg, writer, src, last_speech, meta["duration"], cuts)
         ctx.progress(30, "检查最后一句台词之后还有没有剧情，找出片尾字幕从哪里开始…")
         try:
-            end_info = await _cached(work / "ending.json", {**key, "v": 3, "last": round(last_speech, 1)}, find_end)
+            end_info = await _cached(work / "ending.json", {**key, "v": 4, "last": round(last_speech, 1)}, find_end)
         except Exception as e:  # noqa: BLE001 - the last spoken line
             end_info = {"cutoff": min(meta["duration"], last_speech + 2.0), "tail": 0.0, "error": str(e)[:200]}
         cutoff = float(end_info["cutoff"])
@@ -373,7 +374,7 @@ async def _prepare(ctx: TaskContext, cfg: Config, s: dict[str, Any], src: Path, 
                        "must_tell": sum(1 for e in ledger if e["importance"] >= 3)}
     if seer is not None:
         report["video_model"] = seer.report()
-    return Prep(tr, segments, scenes, cuts, cutoff, band, visuals, vis_by, ledger, key, story_full, story_brief)
+    return Prep(tr, segments, speech, scenes, cuts, cutoff, band, visuals, vis_by, ledger, key, story_full, story_brief)
 
 
 def _event_rows(ledger: list[dict[str, Any]], cutoff: float) -> list[dict[str, Any]]:
@@ -718,7 +719,7 @@ async def _plan_play(ctx: TaskContext, cfg: Config, s: dict[str, Any], prep: Pre
     reveal = (theme.get("reveal") or {}).get("event") or ""
     avoid = [(float(r["start"]), float(r["end"])) for r in rows if r["id"] == cold]
     language = str(prep.tr.get("language") or "")
-    key = {**prep.key, "v": 3, "n": n, "min": s["play_min_sec"], "max": s["play_max_sec"], "gap": s["play_gap_sec"],
+    key = {**prep.key, "v": 4, "n": n, "min": s["play_min_sec"], "max": s["play_max_sec"], "gap": s["play_gap_sec"],
            "lang": language, "start": s["start_sec"], "cutoff": round(prep.cutoff, 1), "reveal": reveal,
            "avoid": [list(a) for a in avoid], "thesis": _hash(theme.get("thesis", "")),
            "events": _hash(*[f"{e['id']}:{e['start']:.0f}:{e['importance']}" for e in prep.ledger])}
@@ -728,7 +729,7 @@ async def _plan_play(ctx: TaskContext, cfg: Config, s: dict[str, Any], prep: Pre
         max_chars = 18
 
     async def make() -> dict[str, Any]:
-        return await PS.plan(writer, prep.ledger, prep.segments, prep.cuts, s["start_sec"], prep.cutoff, n=n,
+        return await PS.plan(writer, prep.ledger, prep.speech, prep.cuts, s["start_sec"], prep.cutoff, n=n,
                              thesis=str(theme.get("thesis") or ""), min_sec=s["play_min_sec"], max_sec=s["play_max_sec"],
                              min_gap=s["play_gap_sec"], avoid=avoid, reveal=reveal, max_chars=max_chars,
                              grab=lambda t: frame_jpeg(cfg, Path(s["source"]), t))

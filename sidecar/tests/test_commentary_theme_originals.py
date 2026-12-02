@@ -130,8 +130,8 @@ class Ctx:
 
 
 def prep_stub():
-    return T.Prep(tr={"language": "ko"}, segments=SEGS, scenes=[], cuts=[], cutoff=1000.0, band=None, visuals=[], vis_by={},
-                  ledger=[], key={"path": "film.mkv", "size": 1, "mtime": 1})
+    return T.Prep(tr={"language": "ko"}, segments=SEGS, speech=SEGS, scenes=[], cuts=[], cutoff=1000.0, band=None,
+                  visuals=[], vis_by={}, ledger=[], key={"path": "film.mkv", "size": 1, "mtime": 1})
 
 
 def settings(**kw):

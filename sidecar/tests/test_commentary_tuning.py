@@ -130,8 +130,9 @@ def test_the_beats_are_fact_checked_side_by_side():
     beats = [{"id": f"B{k}", "role": "story", "events": [f"E{k:03d}"]} for k in range(1, 9)]
     lines = [{"id": f"L{k:03d}", "text": TEXTS[k - 1], "type": "fact", "beat": f"B{k}", "events": [f"E{k:03d}"],
               "at": 100.0 * k, "role": ""} for k in range(1, 9)]
-    prep = T.Prep(tr={}, segments=[{"start": 0.0, "end": 5.0, "text": "x"}], scenes=[], cuts=[], cutoff=5000.0, band=None,
-                  visuals=[], vis_by={}, ledger=[], key={})
+    prep = T.Prep(tr={}, segments=[{"start": 0.0, "end": 5.0, "text": "x"}],
+                  speech=[{"start": 0.0, "end": 5.0, "text": "x"}],
+                  scenes=[], cuts=[], cutoff=5000.0, band=None, visuals=[], vis_by={}, ledger=[], key={})
     w = Slow()
     s = {"rate": 22.0, "target_sec": 6000.0, "check_concurrency": 4}
     asyncio.run(T._tidy(Ctx(), s, lines, rows, {"characters": []}, w, {}, prep, beats))

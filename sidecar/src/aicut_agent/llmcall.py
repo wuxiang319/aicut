@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -28,6 +29,7 @@ log = logging.getLogger("aicut.llm")
 _rejected: set[tuple[str, str]] = set()  # (model, reasoning_effort value) pairs the endpoint answered 400 to
 _text_only: set[str] = set()  # chat models that refused a request with images (setting 对话模型能看图 = 自动)
 _dropped: set[tuple[str, str]] = set()  # (model, parameter) the model refused (temperature on a reasoning model): left out from then on
+_throttles: dict[str, "_Throttle"] = {}  # per model: how many requests may be on their way at once (see _Throttle)
 _no_stream = False  # the endpoint refused stream=true once
 _no_stream_responses = False  # the same for the /responses endpoint
 
@@ -287,6 +289,61 @@ async def _timed(cfg: Any, client: httpx.AsyncClient, target: Target, payload: d
         return await _post(client, target, {**body, "reasoning_effort": "none"}, stream)
 
 
+def is_rate_limit(text: str) -> bool:
+    low = (text or "").lower()
+    return "rate_limit" in low or "rate limit" in low or "too many requests" in low or "tokens per minute" in low
+
+
+def is_token_rate_limit(text: str) -> bool:
+    """A quota of tokens per minute (Azure: "exceeded token rate limit"): it refills within a minute, so the wait is long."""
+    low = (text or "").lower()
+    return is_rate_limit(low) and ("token" in low or "rate_limit_exceeded" in low)
+
+
+def retry_hint(text: str) -> float | None:
+    """Seconds the service asked to wait ("Please retry after 20 seconds"), None when it did not say."""
+    m = re.search(r"retry[- ]after[^0-9]{0,12}(\d+(?:\.\d+)?)", text or "", re.I)
+    return float(m.group(1)) if m else None
+
+
+class _Throttle:
+    """How many requests of one model may be on their way at once. 'max_parallel' of the plan sets the ceiling (0 = none); a
+    rate limit halves what is allowed (a quota of tokens per minute is shared by all the requests of a stage), and every 8
+    answers in a row allow one more again, up to the ceiling. Nothing here when nothing was limited: the requests go out as
+    before."""
+
+    def __init__(self, ceiling: int = 0):
+        self.ceiling = ceiling
+        self.limit: int | None = ceiling or None
+        self.active = 0
+        self.peak = 0      # the most requests that were on their way at once since the last rate limit
+        self.ok = 0
+
+    def hit(self) -> None:
+        self.limit = max(1, (self.limit or max(self.peak, 2)) // 2)
+        self.peak = 0
+        self.ok = 0
+
+    def success(self) -> None:
+        self.ok += 1
+        if self.limit is not None and self.ok >= 8:
+            self.ok = 0
+            self.limit += 1
+            if self.limit >= (self.ceiling or 16):
+                self.limit = self.ceiling or None
+
+
+def _throttle(cfg: Any, model: str) -> "_Throttle":
+    try:
+        ceiling = max(0, int(float(cfg.get("llm", "max_parallel") or 0)))
+    except (AttributeError, KeyError, StopIteration, TypeError, ValueError):
+        ceiling = 0
+    th = _throttles.get(model)
+    if th is None or th.ceiling != ceiling:
+        th = _throttles[model] = _Throttle(ceiling)
+    return th
+
+
 def refused_param(status: int, body: str, request: dict[str, Any]) -> str:
     """The optional parameter of `request` that the model answered 400 "Unsupported parameter" to ('' = none): temperature
     on a reasoning model, or max_tokens where max_completion_tokens is the name (Azure OpenAI)."""
@@ -322,7 +379,20 @@ async def send(cfg: Any, client: httpx.AsyncClient, payload: dict[str, Any], str
         body = adapt(cfg, {**payload, "model": target.model})
         if target.style == "chat" and stream and usage_lib.prices_set(cfg):
             body = {**body, "stream_options": {"include_usage": True}}    # a chat stream reports no usage unless asked
-        resp = await _timed(cfg, client, target, payload, body, stream)
+        th = _throttle(cfg, target.model)
+        while th.limit is not None and th.active >= th.limit:
+            await asyncio.sleep(0.25)
+        th.active += 1
+        th.peak = max(th.peak, th.active)
+        try:
+            resp = await _timed(cfg, client, target, payload, body, stream)
+        finally:
+            th.active -= 1
+        if resp.status_code == 429:
+            th.hit()
+            log.warning("%s is rate limited, at most %d requests at once from now on: %s", target.model, th.limit, resp.text[:160])
+        elif resp.status_code < 400:
+            th.success()
         if resp.status_code < 400:
             _record(cfg, target.model, resp)
             return resp
@@ -369,6 +439,12 @@ class StreamError(RuntimeError):
         super().__init__(f"大模型接口出错：{str(error)[:300]}")
         code = error.get("code") if isinstance(error, dict) else None
         self.status = int(code) if str(code).isdigit() and 400 <= int(code) <= 599 else 500
+        blank = isinstance(error, dict) and not (error.get("message") or error.get("code"))
+        if self.status == 500 and (is_rate_limit(str(error)) or blank):
+            # "rate_limit_exceeded ... exceeded token rate limit" inside a 200 stream: wait, do not hammer. An error event with
+            # no message and no code arrived in the same bursts (episode 4: dozens of them next to the named ones): a
+            # congested deployment, not a broken request, so it is waited out the same way (4, 8, 16 s), with fewer requests at once
+            self.status = 429
 
 
 class StreamAccumulator:

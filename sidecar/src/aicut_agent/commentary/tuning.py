@@ -26,6 +26,15 @@ def think_force(cfg: Any, kind: str) -> str | None:
     return v if v in EFFORTS else None
 
 
+def ratio(cfg: Any, key: str, default: float, lo: float, hi: float, section: str = "commentary") -> float:
+    """A decimal setting of [section] kept within [lo, hi]; `default` when it is missing or not a number."""
+    try:
+        v = float(cfg.get(section, key))
+    except (AttributeError, KeyError, StopIteration, TypeError, ValueError):
+        return default
+    return min(hi, max(lo, v))
+
+
 def number(cfg: Any, key: str, default: int, lo: int = 1, hi: int = 16, section: str = "commentary") -> int:
     """An integer setting of [section] (default: [commentary]), kept within [lo, hi]; `default` when it is missing or not
     a number."""

@@ -463,8 +463,10 @@ class TaggingWriter:
 
 
 def prep_stub(tmp_path):
-    return T.Prep(tr={}, segments=[{"start": 0.0, "end": 5.0, "text": "x"}], scenes=[], cuts=[], cutoff=5000.0, band=None,
-                  visuals=[], vis_by={}, ledger=[], key={"path": "film.mkv", "size": 1, "mtime": 1})
+    return T.Prep(tr={}, segments=[{"start": 0.0, "end": 5.0, "text": "x"}],
+                  speech=[{"start": 0.0, "end": 5.0, "text": "x"}],
+                  scenes=[], cuts=[], cutoff=5000.0, band=None, visuals=[], vis_by={},
+                  ledger=[], key={"path": "film.mkv", "size": 1, "mtime": 1})
 
 
 def test_eras_are_asked_once_cached_and_dropped_for_a_film_with_one_time_line(tmp_path):

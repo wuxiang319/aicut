@@ -85,6 +85,7 @@ MIN_VIDEO_PROMPT_TOKENS = 300
 THINK_ROOM = {"medium": 6000, "high": 14000}
 MAX_OUT = 65536
 RATE_RETRIES = 3   # a 429 (rate limit / quota) is waited out up to this many times: 4, 8, 16 s; it costs no retry
+TOKEN_RATE_RETRIES = 6   # a quota of tokens per minute (Azure) refills within a minute: 15, 30, 60, 60, 60, 60 s (or what the service asks)
 
 
 class LlmError(RuntimeError):
@@ -178,10 +179,13 @@ class Writer:
                             and "max" in resp.text.lower() and "token" in resp.text.lower():
                         payload["max_tokens"] = asked   # a model with a smaller limit: the caller's own number
                         continue
-                    if resp.status_code == 429 and limited < RATE_RETRIES:
+                    by_tokens = resp.status_code == 429 and llmcall.is_token_rate_limit(resp.text)
+                    if resp.status_code == 429 and limited < (TOKEN_RATE_RETRIES if by_tokens else RATE_RETRIES):
                         limited += 1
                         attempt -= 1   # waiting out a rate limit does not use up one of the retries
-                        await asyncio.sleep(min(30.0, 4.0 * 2 ** (limited - 1)))
+                        wait = min(60.0, 15.0 * 2 ** (limited - 1)) if by_tokens else min(30.0, 4.0 * 2 ** (limited - 1))
+                        hint = llmcall.retry_hint(resp.text)
+                        await asyncio.sleep(min(120.0, max(wait, hint + 1)) if hint else wait)
                         continue
                     if resp.status_code in (400, 401, 403, 404):
                         break
@@ -291,6 +295,9 @@ class Writer:
    只能同时拍到相隔很近的事；这句的 anchor 取其中最早的那个事件所在的台词或画面段（画面段写它的编号 V###）。
    相隔更远的事件分成两句讲。
 4. ★★★ 事件（尤其是突然发生的意外：撞击、枪响、闯入、倒下）必须有一句讲到，不能被前后句带过。
+4b. ★★★ 事件如果发生在没有台词的画面里（场景素材里标着 V### 的画面段），这一拍必须有一句解说以那个 V### 为 anchor，让这个画面真的演在成片里：
+   不能把它塞进事后某句台词所在的那一句里（解说讲“鱼雷击中艇体”，配的却是三十秒后德克尔低头看控制台的反应镜头）。
+   一次性动作（击中、爆炸、牺牲、倒下、坠毁、击毙）尤其如此：动作本身或它的直接结果必须在画面上。
 5. ★★★ 事件后面的“至少 N 句”是这件事该得到的最少句数：事件挤在一起的地方（打斗、追逐、爆炸、坍塌、对决）是全片的高潮，
    要把过程讲完——谁对谁做了什么、转折在哪、结果怎样——不能用一句话带过一整场戏，更不能把最后的结果（爆炸、坠落、死亡、得救）漏掉。
    其它事件可以合并，高潮处不行。
@@ -447,7 +454,11 @@ class Writer:
             "5. 解说点明的主体是什么，画面里的就得是什么：解说说的是一个人（死者、遗体、某个名字、男子、女子），"
             "三帧里清楚看到的却是动物（鳄鱼、蛇、鱼）或别的东西，或者是另一个人，判 mismatch，issue=subject，"
             "seen 里要明确写出画面里实际是什么（如“甲板上一条死鳄鱼”）。只有三帧里看得清楚才判，看不清就不要判。\n"
-            "其余对不上的，issue=content。拿不准内容时，只要画面与台词情境一致就判 ok。\n"
+            "其余对不上的，issue=content。\n"
+            "6. 解说讲的是一次性的动作（击中、爆炸、开枪、击毙、倒下、坠毁、牺牲）时，三帧里必须能看到这个动作本身或它的直接结果"
+            "（火光、烟雾、进水、倒地的人、受伤的样子）；三帧里只有旁观者的反应特写、人物站着看或低头看别处，动作和结果都不在画面里，"
+            "判 mismatch，issue=content，seen 写你看到的反应镜头。\n"
+            "拿不准内容时，只要画面与台词情境一致就判 ok（规则 6 说的动作句除外：动作句看不到动作和结果就不算 ok）。\n"
             "seen 用 12~40 字写你在三帧里看到的：谁、在哪、在做什么、景别；不要抄解说和台词。\n"
             + (f"人物表（帮助认人）：{cast}\n" if cast else "") +
             '只输出 JSON：{"results": [{"id": "u_001", "verdict": "ok", "issue": "", "seen": "…", "speaker_ok": "yes"}]}')}]
@@ -1094,6 +1105,31 @@ class Writer:
         return {str(r["id"]): " ".join(str(r["text"]).split())
                 for r in ((data.get("lines") if isinstance(data, dict) else data) or [])
                 if isinstance(r, dict) and r.get("id") and r.get("text")}
+
+    async def judge_repeats(self, items: list[dict[str, str]]) -> dict[str, bool]:
+        """Is the second line of each pair only the first one said again? items: [{id, first, second}] -> {id: True when yes}.
+        A line that starts with 原声： is the film's own voice (a quote, in the Chinese subtitle), the others are narration."""
+        if not items:
+            return {}
+        rows = "\n".join(f"{it['id']} | 前：{it['first']} | 后：{it['second']}" for it in items)
+        user = f"""下面每一组是影视解说里前后靠得很近的两句（“前”先播，“后”紧跟着播）。观众会把它们连着听下来。
+请判断“后”是不是只把“前”已经说过的事换个说法再讲了一遍，让观众把同一个信息听了两遍：
+- same=true：“后”讲的还是“前”的那件事，没有新的动作、结果、原因或细节：换词复述；解说把原声的台词翻译 / 转述了一遍
+  （原声就是片里人物自己说的那句话，解说不该先替他说一遍，也不该在他说完后再说一遍）；同一个事件被讲了两次；
+- same=false：“后”补了新的信息（新的动作、后果、原因、时间往前推进了），或者两句讲的是不同的事，或者“后”是接着“前”往下讲的下一步；
+  解说先提半句、原声给出完整说法的设问式铺垫，不算重复；两句里有同样的人名、地名、道具，不等于重复；
+- 拿不准就判 false。
+
+{rows}
+
+输出 JSON：{{"pairs": [{{"id": "p1", "same": true}}]}}"""
+        data = await self.ask_json("你是严谨的中文影视解说编辑，负责找出解说里把同一件事讲了两遍的地方。只输出 JSON。", user,
+                                   max_tokens=3000, temperature=0.1)
+        out: dict[str, bool] = {}
+        for r in (data.get("pairs") if isinstance(data, dict) else data) or []:
+            if isinstance(r, dict) and r.get("id") is not None:
+                out[str(r["id"])] = r.get("same") is True or str(r.get("same")).lower() == "true"
+        return out
 
     async def polish_narration_flow(self, items: list[dict[str, Any]], cast: str = "") -> dict[str, str]:
         """Polish narration for natural pronoun references (co-reference chain) and smoother transitions.

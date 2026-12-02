@@ -1,4 +1,6 @@
-"""Play-through scenes must not end in the middle of the action they show (the second card of a showdown that was cut off)."""
+"""Play-through scenes must not end in the middle of the action they show (the second card of a showdown that was cut off),
+and must not play bare-voiced: dialogue the transcript missed but the burned subtitles show (subocr speech_marks) still
+becomes their subtitles."""
 
 from __future__ import annotations
 
@@ -124,3 +126,35 @@ def test_a_failing_model_leaves_the_scene_alone():
 def test_nonsense_answers_do_not_move_the_end():
     for bad in ({"complete": False, "last_frame": 99}, {"complete": False}, "x", None):
         assert _run(_Writer([bad]))["end"] == 6863.0
+
+
+# --- a scene whose dialogue only the burned subtitles saw ---------------------------------------------------------------
+
+def test_ocr_lines_the_transcript_missed_still_become_the_subs_of_a_scene():
+    """The film of the bug: Whisper heard nothing in the scene (the voices sit under fire SFX), so the old flow gave the
+    play-through scene no subtitles; the OCR'd subtitle events (Chinese, 2 s apart samples) are the dialogue."""
+    scene = {"start": 3545.0, "end": 3595.5}
+    speech = [{"start": 3544.0, "end": 3546.0, "text": "滚回你的国家，快滚"},
+              {"start": 3554.0, "end": 3556.0, "text": "继续待在这里，你也会没命的"},
+              {"start": 3584.0, "end": 3586.0, "text": "你还好吗？"},
+              {"start": 3594.0, "end": 3596.0, "text": "站得起来吗？"}]
+    cues, note = asyncio.run(PS.scene_subs(None, scene, speech, 18))
+    assert not note
+    assert [c["text"] for c in cues] == ["滚回你的国家，快滚", "继续待在这里，你也会没命的", "你还好吗？", "站得起来吗？"]
+    assert cues[0]["start"] >= 3545.0 and cues[-1]["end"] <= 3595.5
+
+
+def test_the_scene_planner_sees_ocr_lines_as_speech():
+    """build_candidates must not call a stretch wordless that the burned subtitles show dialogue in: the speech list it
+    gets is the transcript plus the OCR events."""
+    evs = [_ev(1, 3546, end=3576, text="崩溃闪回")]
+    segs = [{"start": 3544.0, "end": 3546.0, "text": "滚回你的国家，快滚"},
+            {"start": 3554.0, "end": 3556.0, "text": "继续待在这里，你也会没命的"},
+            {"start": 3558.0, "end": 3560.0, "text": "乖乖听话"},
+            {"start": 3568.0, "end": 3572.0, "text": "平悦害死我爸"}]
+    cands = PS.build_candidates(evs, segs, [], 3400.0, 3700.0)
+    assert cands, "the OCR'd lines must build a dialogue candidate"
+    run = next((c for c in cands if c["start"] < 3550 < c["end"]), None)
+    assert run is not None
+    assert not run["wordless"], "a stretch with burned-subtitle dialogue is not wordless"
+    assert run["lines"], "the picker must be shown the lines it will hear"

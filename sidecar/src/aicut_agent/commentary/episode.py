@@ -211,7 +211,7 @@ async def load_prev(cfg: Config, path: Path, model: str | None, language: str | 
 
         try:
             ekey = {"path": str(path), "size": st.st_size, "mtime": int(st.st_mtime), "last": round(segs[-1]["end"], 1),
-                    "v": 1}
+                    "v": 2}
             ecache = work / "ending-prev.json"
             info = None
             if ecache.exists():
